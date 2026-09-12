@@ -1,0 +1,18 @@
+[project]
+name = "crm-worker"
+version = "0.1.0"
+description = "Celery background workflows for the AI CRM"
+requires-python = ">=3.13"
+dependencies = [
+    "celery>=5.4,<6.0",
+    "redis>=5.2,<6.0",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.9,<1.0",
+    "pytest>=8.3,<9.0",
+]
+
+[tool.ruff]
+line-length = 100
