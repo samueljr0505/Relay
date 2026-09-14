@@ -41,16 +41,15 @@ kbd { border: 1px solid #8e9e9e; border-radius: 4px; color: #bcc8c7; font-size: 
 .avatar { align-items: center; background: #edc2a8; border-radius: 50%; color: #704a3b; display: flex; font-size: 11px; font-weight: 700; height: 28px; justify-content: center; width: 28px; }
 .profile-name { color: #dbe5e3; font-size: 12px; }
 .sidebar { background: #eaf0ef; border-right: 1px solid #dce4e3; bottom: 0; display: flex; flex-direction: column; left: 0; position: absolute; top: 58px; width: 74px; }
-.workspace-switcher { align-items: center; border-bottom: 1px solid #dce4e3; display: flex; height: 70px; justify-content: center; position: relative; }
-.workspace-logo { align-items: center; background: #245b5a; border-radius: 8px; color: white; display: flex; font-size: 17px; font-weight: 700; height: 34px; justify-content: center; width: 34px; }
-.workspace-switcher .icon { bottom: 13px; color: #829491; position: absolute; right: 10px; }
+.account-mark { align-items: center; border-bottom: 1px solid #dce4e3; display: flex; height: 70px; justify-content: center; }
+.account-logo { align-items: center; background: #245b5a; border-radius: 8px; color: white; display: flex; font-size: 17px; font-weight: 700; height: 34px; justify-content: center; width: 34px; }
 .primary-nav { display: flex; flex-direction: column; gap: 8px; padding-top: 17px; }
 .nav-item { align-items: center; background: none; border: 0; border-left: 3px solid transparent; color: #68807d; display: flex; height: 42px; justify-content: center; padding: 0; position: relative; width: 100%; }
 .nav-item:hover, .nav-item.active { color: var(--teal); }
 .nav-item.active { background: #dbe9e7; border-left-color: var(--coral); }
 .sidebar-bottom { align-items: center; display: flex; flex-direction: column; gap: 15px; margin-top: auto; padding-bottom: 20px; }
 .sidebar-help { align-items: center; border: 1px solid #aebfbc; border-radius: 50%; color: #6e817e; display: flex; font-size: 12px; height: 20px; justify-content: center; width: 20px; }
-.workspace { margin-left: 74px; padding: 32px 36px 44px; }
+.main-content { margin-left: 74px; padding: 32px 36px 44px; }
 .page-heading { align-items: flex-end; display: flex; justify-content: space-between; margin: 0 auto; max-width: 1450px; }
 .eyebrow { color: #8b999c; font-size: 11px; font-weight: 700; letter-spacing: .08em; margin: 0 0 8px; text-transform: uppercase; }
 h1 { color: #1c3036; font-size: 29px; font-weight: 650; letter-spacing: -.04em; margin: 0; }
@@ -118,3 +117,15 @@ th:nth-child(3) { width: 180px; } th:nth-child(4) { width: 190px; } th:nth-child
 .per-page .icon { vertical-align: -3px; }
 .footer-icon { border: 1px solid #d6dfdf; border-radius: 50%; height: 32px; padding: 0; width: 32px; }
 .footer-button { border: 1px solid #d6dfdf; border-radius: 6px; margin-left: 9px; }
+.modal-backdrop { align-items: center; background: #18363d66; display: flex; inset: 0; justify-content: center; position: fixed; z-index: 10; }
+.create-modal { background: white; border: 1px solid #dce4e4; border-radius: 10px; box-shadow: 0 20px 60px #18363d33; padding: 26px; width: 440px; }
+.modal-header { align-items: flex-start; display: flex; justify-content: space-between; margin-bottom: 22px; }
+.create-modal h2 { color: #1c3036; font-size: 22px; letter-spacing: -.03em; margin: 0; }
+.modal-close { background: none; border: 0; color: #758488; font-size: 26px; line-height: 20px; padding: 0 2px; }
+.create-modal form { display: flex; flex-direction: column; gap: 15px; }
+.create-modal label { color: #506367; display: flex; flex-direction: column; font-size: 12px; font-weight: 700; gap: 6px; }
+.create-modal input, .create-modal select { background: white; border: 1px solid #cbd7d7; border-radius: 5px; color: #263f44; font: inherit; font-weight: 400; height: 38px; outline: none; padding: 0 10px; }
+.create-modal input:focus, .create-modal select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px #147d771a; }
+.form-error { background: #fff0ed; border: 1px solid #f0c5bb; border-radius: 5px; color: #ae5948; font-size: 12px; margin: 0; padding: 9px 10px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 8px; }
+.primary-button:disabled { cursor: wait; opacity: .6; }

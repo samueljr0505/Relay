@@ -45,5 +45,52 @@ Start local infrastructure from the repository root:
 docker compose -f infrastructure/compose.yml --env-file .env up -d
 ```
 
-The frontend will be available at `http://localhost:3000`. The planned backend URL is
-`http://localhost:8000`; application code and routes will be added next.
+The frontend will be available at `http://localhost:3000`. The backend is
+available at `http://localhost:8000` when started locally.
+
+See [docs/api.md](docs/api.md) for the complete API workflow, endpoint examples,
+Postman instructions, TablePlus database inspection, and troubleshooting.
+
+## Run the prototype API
+
+Start Docker Desktop first, then start PostgreSQL from the repository root:
+
+```bash
+docker compose -f infrastructure/compose.yml up -d postgres
+```
+
+Start the FastAPI application in a second terminal:
+
+```bash
+cd backend
+PYTHONPATH=. ../.venv/bin/uvicorn app.main:app --reload --port 8000
+```
+
+The first prototype bootstraps the PostgreSQL tables from the SQLAlchemy models.
+The API documentation is available at `http://localhost:8000/docs`.
+
+Create an investor organization:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/organizations \
+	-H 'Content-Type: application/json' \
+	-d '{"name":"Endurance","organization_type":"investor"}'
+```
+
+Create a search fund and target company:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/organizations \
+	-H 'Content-Type: application/json' \
+	-d '{"name":"ABC Search Fund","organization_type":"search_fund"}'
+
+curl -X POST http://localhost:8000/api/v1/organizations \
+	-H 'Content-Type: application/json' \
+	-d '{"name":"Apple","organization_type":"operating_company"}'
+```
+
+List organizations:
+
+```bash
+curl 'http://localhost:8000/api/v1/organizations'
+```
