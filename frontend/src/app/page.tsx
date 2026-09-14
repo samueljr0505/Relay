@@ -1,3 +1,7 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+
 type IconName =
   | "activity"
   | "bell"
@@ -50,11 +54,79 @@ const companies = [
   ["Cedar & Stone", "Iris Jackson", "Consumer goods", "Aug 20, 2026", "Inactive", "#b4a28d"],
 ];
 
+type Company = (typeof companies)[number];
+
+type Organization = {
+  id: string;
+  name: string;
+  organization_type: string;
+  industry: string | null;
+  created_at: string;
+};
+
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
 function NavItem({ name, label, active = false }: { name: IconName; label: string; active?: boolean }) {
   return <button className={`nav-item ${active ? "active" : ""}`} aria-label={label} title={label}><Icon name={name} size={19} /></button>;
 }
 
 export default function Home() {
+  const [companyRows, setCompanyRows] = useState<Company[]>(companies);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [form, setForm] = useState({
+    name: "",
+    industry: "",
+    website: "",
+  });
+
+  async function openCreateCompany() {
+    setFormError("");
+    setIsCreateOpen(true);
+  }
+
+  async function createCompany(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError("");
+    setIsSaving(true);
+
+    try {
+      const response = await fetch(`${apiUrl}/api/v1/organizations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name,
+          organization_type: "operating_company",
+          industry: form.industry || null,
+          website: form.website || null,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => null);
+        throw new Error(errorBody?.detail ?? "Could not create company.");
+      }
+
+      const organization: Organization = await response.json();
+      const newCompany: Company = [
+        organization.name,
+        "Unassigned",
+        organization.industry ?? "Uncategorized",
+        "Just now",
+        "New",
+        "#5ea7a1",
+      ];
+      setCompanyRows((current) => [newCompany, ...current]);
+      setForm({ name: "", industry: "", website: "" });
+      setIsCreateOpen(false);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not create company.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -70,7 +142,7 @@ export default function Home() {
       </header>
 
       <aside className="sidebar">
-        <div className="workspace-switcher"><div className="workspace-logo">N</div><Icon name="chevronDown" size={14} /></div>
+        <div className="account-mark"><div className="account-logo">N</div></div>
         <nav className="primary-nav">
           <NavItem name="activity" label="Overview" />
           <NavItem name="building" label="Companies" active />
@@ -81,17 +153,18 @@ export default function Home() {
         <div className="sidebar-bottom"><NavItem name="settings" label="Settings" /><div className="sidebar-help">?</div></div>
       </aside>
 
-      <section className="workspace">
-        <div className="page-heading"><div><p className="eyebrow">Workspace / Records</p><h1>Companies <button className="inline-chevron" aria-label="Company views"><Icon name="chevronDown" size={16} /></button></h1></div><div className="heading-actions"><button className="outline-button"><Icon name="grid" size={16} />Import</button><button className="primary-button"><Icon name="plus" size={16} />Add company</button></div></div>
+      <section className="main-content">
+        <div className="page-heading"><div><p className="eyebrow">Company records</p><h1>Companies <button className="inline-chevron" aria-label="Company views"><Icon name="chevronDown" size={16} /></button></h1></div><div className="heading-actions"><button className="outline-button"><Icon name="grid" size={16} />Import</button><button className="primary-button" onClick={openCreateCompany}><Icon name="plus" size={16} />Add company</button></div></div>
         <div className="view-tabs"><button className="tab active">All companies <span>153</span></button><button className="tab">My companies <span>27</span></button><button className="tab">Recently viewed</button><button className="tab">Needs attention <span className="tab-dot" /></button><button className="add-tab" aria-label="Add view"><Icon name="plus" size={17} /></button></div>
         <div className="toolbar"><div className="table-search"><Icon name="search" size={17} /><span>Search companies</span><kbd>/</kbd></div><button className="toolbar-button"><Icon name="filter" size={16} />Filters <strong>1</strong></button><button className="toolbar-button">Sort by <Icon name="chevronDown" size={15} /></button><div className="toolbar-spacer" /><button className="view-button active" aria-label="Table view"><Icon name="layout" size={17} /></button><button className="view-button" aria-label="Grid view"><Icon name="grid" size={17} /></button><button className="view-button" aria-label="Table settings"><Icon name="settings" size={17} /></button></div>
         <div className="filter-strip"><span className="filter-label">Filtered by</span><span className="filter-chip">Company owner <b>is known</b><button aria-label="Remove filter">×</button></span><button className="add-filter"><Icon name="plus" size={14} />Add filter</button></div>
 
         <div className="table-card">
-          <div className="table-scroll"><table><thead><tr><th className="checkbox-col"><span className="checkbox" /></th><th className="company-col">Company name <Icon name="chevronDown" size={13} /></th><th>Company owner <Icon name="chevronDown" size={13} /></th><th>Industry</th><th>Last activity <Icon name="chevronDown" size={13} /></th><th>Status</th><th className="actions-col" /></tr></thead><tbody>{companies.map(([company, owner, industry, activity, status, color]) => <tr key={company}><td className="checkbox-col"><span className="checkbox" /></td><td className="company-cell"><span className="company-avatar" style={{ backgroundColor: color }}>{company.charAt(0)}</span><strong>{company}</strong><Icon name="chevronRight" size={15} /></td><td>{owner}</td><td><span className="industry-pill">{industry}</span></td><td className="muted-cell">{activity}</td><td><span className={`status status-${status.toLowerCase().replace(" ", "-")}`}><i />{status}</span></td><td className="row-menu">•••</td></tr>)}</tbody></table></div>
+          <div className="table-scroll"><table><thead><tr><th className="checkbox-col"><span className="checkbox" /></th><th className="company-col">Company name <Icon name="chevronDown" size={13} /></th><th>Company owner <Icon name="chevronDown" size={13} /></th><th>Industry</th><th>Last activity <Icon name="chevronDown" size={13} /></th><th>Status</th><th className="actions-col" /></tr></thead><tbody>{companyRows.map(([company, owner, industry, activity, status, color]) => <tr key={company}><td className="checkbox-col"><span className="checkbox" /></td><td className="company-cell"><span className="company-avatar" style={{ backgroundColor: color }}>{company.charAt(0)}</span><strong>{company}</strong><Icon name="chevronRight" size={15} /></td><td>{owner}</td><td><span className="industry-pill">{industry}</span></td><td className="muted-cell">{activity}</td><td><span className={`status status-${status.toLowerCase().replace(" ", "-")}`}><i />{status}</span></td><td className="row-menu">•••</td></tr>)}</tbody></table></div>
           <footer className="table-footer"><span className="record-count">153 companies</span><div className="pagination"><button disabled>← Prev</button><button className="page-number active">1</button><button className="page-number">2</button><button>Next →</button><span className="per-page">50 per page <Icon name="chevronDown" size={13} /></span></div><button className="footer-icon" aria-label="Refresh"><Icon name="clock" size={16} /></button><button className="footer-button">Export</button></footer>
         </div>
       </section>
+      {isCreateOpen && <div className="modal-backdrop" role="presentation" onMouseDown={() => setIsCreateOpen(false)}><section className="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-company-title" onMouseDown={(event) => event.stopPropagation()}><div className="modal-header"><div><p className="eyebrow">New record</p><h2 id="create-company-title">Add company</h2></div><button className="modal-close" onClick={() => setIsCreateOpen(false)} aria-label="Close">×</button></div><form onSubmit={createCompany}><label>Company name<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. Northstar Health" required /></label><label>Industry<input value={form.industry} onChange={(event) => setForm({ ...form, industry: event.target.value })} placeholder="e.g. Healthcare" /></label><label>Website<input type="url" value={form.website} onChange={(event) => setForm({ ...form, website: event.target.value })} placeholder="https://example.com" /></label>{formError && <p className="form-error">{formError}</p>}<div className="modal-actions"><button type="button" className="outline-button" onClick={() => setIsCreateOpen(false)}>Cancel</button><button type="submit" className="primary-button" disabled={isSaving}>{isSaving ? "Saving..." : "Create company"}</button></div></form></section></div>}
     </main>
   );
 }

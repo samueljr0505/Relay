@@ -234,3 +234,6 @@ yarn-error.log*
 .env.local
 .env.*.local
 *.log
+*.sqlite3
+*.db
+*.dump

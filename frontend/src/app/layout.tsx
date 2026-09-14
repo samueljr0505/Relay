@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Nexus CRM | Companies",
-  description: "A focused workspace for managing customer relationships.",
+  description: "A focused CRM for managing acquisition targets and relationships.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

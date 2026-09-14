@@ -1,0 +1,40 @@
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+
+from app.models.entities import OrganizationType
+
+
+class OrganizationCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=250)
+    organization_type: OrganizationType
+    parent_organization_id: UUID | None = None
+    website: HttpUrl | None = None
+    industry: str | None = Field(default=None, max_length=150)
+    headquarters: str | None = Field(default=None, max_length=250)
+
+
+class OrganizationUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=250)
+    organization_type: OrganizationType | None = None
+    parent_organization_id: UUID | None = None
+    website: HttpUrl | None = None
+    industry: str | None = Field(default=None, max_length=150)
+    headquarters: str | None = Field(default=None, max_length=250)
+    status: str | None = Field(default=None, max_length=50)
+
+
+class OrganizationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    organization_type: OrganizationType
+    parent_organization_id: UUID | None
+    website: str | None
+    industry: str | None
+    headquarters: str | None
+    status: str
+    created_at: datetime
+    updated_at: datetime
