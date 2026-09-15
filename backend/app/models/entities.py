@@ -57,6 +57,15 @@ class RoleType(StrEnum):
     OTHER = "other"
 
 
+class PersonLifecycleStage(StrEnum):
+    PROSPECT = "prospect"
+    SEARCHER = "searcher"
+    OPERATOR = "operator"
+    INVESTOR = "investor"
+    EXITED_OPERATOR = "exited_operator"
+    OTHER = "other"
+
+
 class OpportunityStage(StrEnum):
     SOURCED = "sourced"
     CONTACTED = "contacted"
@@ -87,6 +96,10 @@ class Person(TimestampMixin, Base):
     email: Mapped[str | None] = mapped_column(String(320), nullable=True, index=True)
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
     linkedin_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    mba_school: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    lifecycle_stage: Mapped[str] = mapped_column(String(50), default=PersonLifecycleStage.PROSPECT, nullable=False)
+    prospect_score: Mapped[int | None] = mapped_column(nullable=True)
 
     roles: Mapped[list[OrganizationRole]] = relationship(back_populates="person")
     owned_opportunities: Mapped[list[Opportunity]] = relationship(back_populates="owner")
@@ -245,6 +258,7 @@ __all__ = [
     "OrganizationType",
     "OwnershipRelationship",
     "Person",
+    "PersonLifecycleStage",
     "RoleType",
     "SearchFund",
     "SearchPhase",

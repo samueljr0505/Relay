@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Nexus CRM | Companies",
-  description: "A focused CRM for managing acquisition targets and relationships.",
+  title: "Endurance ETA CRM",
+  description: "Endurance's search fund, operating company, and people CRM.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

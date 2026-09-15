@@ -72,6 +72,31 @@ account, so there is no workspace endpoint and users do not send an account ID.
 The database will gain authentication and account boundaries later if the
 product expands to multiple customers.
 
+## Resource routes
+
+The application API uses resource-oriented paths under `/api`; it does not
+expose a placeholder version segment. OpenAPI is available at
+`http://localhost:8000/docs`.
+
+Current resources:
+
+```text
+/api/organizations
+/api/people
+```
+
+## Database migrations
+
+Run the checked-in SQL migration before starting the backend against an existing
+database:
+
+```bash
+psql "$DATABASE_URL" -f backend/migrations/001_people_profile_fields.sql
+```
+
+The migration is idempotent and adds the People profile fields used by the UI:
+MBA school, country, lifecycle stage, and prospect score.
+
 ## Organizations
 
 An organization represents an investor, search fund, operating company, holding
@@ -94,7 +119,7 @@ other
 ### Create an organization
 
 ```http
-POST /api/v1/organizations
+POST /api/organizations
 Content-Type: application/json
 ```
 
@@ -124,13 +149,13 @@ Successful response: `201 Created` with the created organization.
 ### List organizations
 
 ```http
-GET /api/v1/organizations
+GET /api/organizations
 ```
 
 Optional filter:
 
 ```http
-GET /api/v1/organizations?organization_type=investor
+GET /api/organizations?organization_type=investor
 ```
 
 Organizations are returned alphabetically by name.
@@ -138,13 +163,13 @@ Organizations are returned alphabetically by name.
 ### Read one organization
 
 ```http
-GET /api/v1/organizations/{organization_id}
+GET /api/organizations/{organization_id}
 ```
 
 ### Update an organization
 
 ```http
-PATCH /api/v1/organizations/{organization_id}
+PATCH /api/organizations/{organization_id}
 Content-Type: application/json
 ```
 
@@ -160,10 +185,80 @@ Only supplied fields are changed:
 ### Delete an organization
 
 ```http
-DELETE /api/v1/organizations/{organization_id}
+DELETE /api/organizations/{organization_id}
 ```
 
 Successful response: `204 No Content`.
+
+## People
+
+People are first-class records. Organization affiliations remain normalized in
+`organization_roles`, so one person can hold multiple roles across organizations.
+
+### Create a person
+
+```http
+POST /api/people
+Content-Type: application/json
+```
+
+```json
+{
+  "first_name": "Sarah",
+  "last_name": "Chen",
+  "email": "schen@example.com",
+  "linkedin_url": "https://www.linkedin.com/in/sarah-chen",
+  "mba_school": "Stanford GSB",
+  "country": "United States",
+  "lifecycle_stage": "searcher",
+  "prospect_score": 5,
+  "roles": []
+}
+```
+
+Supported lifecycle stages are `prospect`, `searcher`, `operator`, `investor`,
+`exited_operator`, and `other`. `prospect_score` is optional and must be from
+`0` through `5`.
+
+An affiliation can be created with the person by adding an existing organization
+ID to `roles`:
+
+```json
+[{"organization_id": "ORGANIZATION_ID", "role_type": "searcher", "title": "Founder"}]
+```
+
+Unknown organization IDs return `422`.
+
+### List people
+
+```http
+GET /api/people?page=1&page_size=25&q=sarah&lifecycle_stage=searcher&role_type=searcher
+```
+
+The response contains `items`, `total`, `lifecycle_counts`, `page`, `page_size`,
+and `has_next`. `lifecycle_counts` contains counts for each lifecycle stage
+matching the current search query, independent of the selected lifecycle filter,
+so the People tabs can display comparable totals.
+`q` searches name, email, MBA school, and country. Results are ordered by last
+name and then first name.
+
+### Read, update, and delete a person
+
+```http
+GET /api/people/{person_id}
+PATCH /api/people/{person_id}
+DELETE /api/people/{person_id}
+```
+
+PATCH is partial. For example:
+
+```json
+{
+  "linkedin_url": "https://www.linkedin.com/in/sarah-chen-updated",
+  "prospect_score": 4,
+  "lifecycle_stage": "operator"
+}
+```
 
 ## ETA example workflow
 
@@ -178,9 +273,8 @@ Create these records in order:
 6. Later: create an operator person and assign the operator role to Apple
 ```
 
-The current API implements the organization steps. Investments, opportunities,
-people, and roles are represented in the SQLAlchemy model layer but do not have
-HTTP routes yet.
+The current API implements organization and people CRUD. Investments,
+opportunities, and dedicated role mutation routes remain the next API slice.
 
 ## Postman
 
@@ -197,7 +291,7 @@ Requests can then use:
 
 ```text
 {{base_url}}/health
-{{base_url}}/api/v1/organizations
+{{base_url}}/api/organizations
 ```
 
 For organization filtering, use the **Params** tab for `organization_type`:
