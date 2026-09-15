@@ -1,0 +1,40 @@
+export type LifecycleStage = "prospect" | "searcher" | "operator" | "exited_operator";
+
+export type PersonRole = {
+  role_type: string;
+  title: string | null;
+  organization_name: string;
+};
+
+export type PersonRecord = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  linkedin_url: string | null;
+  mba_school: string | null;
+  country: string | null;
+  lifecycle_stage: LifecycleStage;
+  prospect_score: number | null;
+  roles: PersonRole[];
+};
+
+export type PeopleResponse = {
+  items: PersonRecord[];
+  total: number;
+  lifecycle_counts: Record<string, number>;
+  page: number;
+  page_size: number;
+  has_next: boolean;
+};
+
+export type PersonFormValues = {
+  first_name: string;
+  last_name: string;
+  email: string;
+  linkedin_url: string;
+  mba_school: string;
+  country: string;
+  lifecycle_stage: LifecycleStage;
+  prospect_score: string;
+};
