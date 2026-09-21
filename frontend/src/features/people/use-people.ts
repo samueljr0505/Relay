@@ -2,35 +2,104 @@
 
 import { useEffect, useState } from "react";
 
-import { fetchPeople, savePerson } from "./api";
+import { bulkDeletePeople, deletePerson, fetchPeople, PeopleSort, savePerson } from "./api";
 import { PeopleResponse, PersonFormValues, PersonRecord } from "./types";
 
 export const PEOPLE_PAGE_SIZE = 25;
 
-export function usePeople(query: string, lifecycleStage: string) {
-  const [response, setResponse] = useState<PeopleResponse>({ items: [], total: 0, lifecycle_counts: {}, page: 1, page_size: PEOPLE_PAGE_SIZE, has_next: false });
+const EMPTY_RESPONSE: PeopleResponse = { items: [], total: 0, lifecycle_counts: {}, page: 1, page_size: PEOPLE_PAGE_SIZE, has_next: false };
+
+function lastPageFor(total: number) {
+  return Math.max(1, Math.ceil(total / PEOPLE_PAGE_SIZE));
+}
+
+/** Mirrors the backend list filters so an optimistic insert only happens when the record belongs in the current view. */
+function matchesActiveFilters(person: PersonRecord, query: string, lifecycleStage: string) {
+  if (lifecycleStage && person.lifecycle_stage !== lifecycleStage) return false;
+  const search = query.trim().toLowerCase();
+  if (!search) return true;
+  return [person.first_name, person.last_name, person.email, person.mba_school, person.country].some((field) =>
+    field?.toLowerCase().includes(search),
+  );
+}
+
+export function usePeople(query: string, lifecycleStage: string, sort: PeopleSort) {
+  const [response, setResponse] = useState<PeopleResponse>(EMPTY_RESPONSE);
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
+  const [refreshToken, setRefreshToken] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchPeople(page, PEOPLE_PAGE_SIZE, query, lifecycleStage, controller.signal)
-      .then(setResponse)
+    fetchPeople(page, PEOPLE_PAGE_SIZE, query, lifecycleStage, sort, controller.signal)
+      .then((next) => {
+        setResponse(next);
+        setError("");
+      })
       .catch((reason: unknown) => {
         if (reason instanceof Error && reason.name !== "AbortError") setError(reason.message);
       });
     return () => controller.abort();
-  }, [lifecycleStage, page, query]);
+  }, [lifecycleStage, page, query, refreshToken, sort]);
+
+  function refresh() {
+    setRefreshToken((token) => token + 1);
+  }
 
   async function save(values: PersonFormValues, personId?: string) {
-    const saved = await savePerson(values, personId);
-    setPage(1);
-    return saved;
+    return savePerson(values, personId);
+  }
+
+  /**
+   * Shows a freshly created person without waiting for a refetch. The record only lands on the
+   * current page when the active sort puts it there, so anything else moves to the page it belongs
+   * on (which refetches) or refreshes the facet counts.
+   */
+  function add(person: PersonRecord) {
+    if (!matchesActiveFilters(person, query, lifecycleStage)) {
+      refresh();
+      return;
+    }
+    // Newest-first puts the record at the top of page 1; oldest-first puts it at the end of the last page.
+    const destinationPage = sort === "newest" ? 1 : lastPageFor(response.total + 1);
+    if (destinationPage !== page) {
+      setPage(destinationPage);
+      return;
+    }
+    setResponse((current) => ({
+      ...current,
+      // Trimming keeps the page at its size; the displaced record moves to the next page.
+      items: sort === "newest" ? [person, ...current.items].slice(0, PEOPLE_PAGE_SIZE) : [...current.items, person],
+      total: current.total + 1,
+      lifecycle_counts: { ...current.lifecycle_counts, [person.lifecycle_stage]: (current.lifecycle_counts[person.lifecycle_stage] ?? 0) + 1 },
+      has_next: current.page * PEOPLE_PAGE_SIZE < current.total + 1,
+    }));
+  }
+
+  async function remove(personIds: string[]) {
+    if (personIds.length === 1) await deletePerson(personIds[0]);
+    else await bulkDeletePeople(personIds);
+    const deleted = response.items.filter((person) => personIds.includes(person.id));
+    setResponse((current) => {
+      const lifecycleCounts = { ...current.lifecycle_counts };
+      for (const person of deleted) {
+        lifecycleCounts[person.lifecycle_stage] = Math.max(0, (lifecycleCounts[person.lifecycle_stage] ?? 0) - 1);
+      }
+      return {
+        ...current,
+        items: current.items.filter((person) => !personIds.includes(person.id)),
+        total: Math.max(0, current.total - deleted.length),
+        lifecycle_counts: lifecycleCounts,
+      };
+    });
+    // Refetch so the following page backfills the gap, staying put unless this page no longer exists.
+    setPage((current) => Math.min(current, lastPageFor(Math.max(0, response.total - deleted.length))));
+    refresh();
   }
 
   function replace(person: PersonRecord) {
-    setResponse((current) => ({ ...current, items: current.items.map((item) => item.id === person.id ? person : item) }));
+    setResponse((current) => ({ ...current, items: current.items.map((item) => (item.id === person.id ? person : item)) }));
   }
 
-  return { ...response, page, error, setPage, save, replace };
+  return { ...response, page, error, setPage, save, add, remove, replace };
 }

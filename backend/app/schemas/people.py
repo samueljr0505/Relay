@@ -74,3 +74,11 @@ class PersonListResponse(BaseModel):
     page: int
     page_size: int
     has_next: bool
+
+
+class PersonBulkDeleteRequest(BaseModel):
+    person_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+class PersonBulkDeleteResponse(BaseModel):
+    deleted_count: int

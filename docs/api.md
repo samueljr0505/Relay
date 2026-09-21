@@ -232,7 +232,7 @@ Unknown organization IDs return `422`.
 ### List people
 
 ```http
-GET /api/people?page=1&page_size=25&q=sarah&lifecycle_stage=searcher&role_type=searcher
+GET /api/people?page=1&page_size=25&q=sarah&lifecycle_stage=searcher&role_type=searcher&sort=newest
 ```
 
 The response contains `items`, `total`, `lifecycle_counts`, `page`, `page_size`,
@@ -241,6 +241,7 @@ matching the current search query, independent of the selected lifecycle filter,
 so the People tabs can display comparable totals.
 `q` searches name, email, MBA school, and country. Results are ordered by last
 name and then first name.
+The `sort` parameter accepts `newest` or `oldest` and orders by creation time.
 
 ### Read, update, and delete a person
 
@@ -249,6 +250,29 @@ GET /api/people/{person_id}
 PATCH /api/people/{person_id}
 DELETE /api/people/{person_id}
 ```
+
+Deleting an individual person also removes their normalized organization roles.
+
+### Delete multiple people
+
+```http
+DELETE /api/people/bulk
+Content-Type: application/json
+```
+
+```json
+{"person_ids": ["PERSON_ID_1", "PERSON_ID_2"]}
+```
+
+The operation deletes the selected people and their organization roles in one
+database transaction and returns the number deleted:
+
+```json
+{"deleted_count": 2}
+```
+
+The request accepts between 1 and 100 IDs. Unknown IDs are ignored; the
+response reports only records that existed and were deleted.
 
 PATCH is partial. For example:
 
