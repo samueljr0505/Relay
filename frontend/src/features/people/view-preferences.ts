@@ -2,48 +2,65 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-const VISIBLE_COLUMNS_KEY = "crm.people.visible-columns";
+type Store = { listeners: Set<() => void>; snapshot: string | null; loaded: boolean };
+const stores = new Map<string, Store>();
 
-const listeners = new Set<() => void>();
-let snapshot: string | null = null;
-let snapshotLoaded = false;
+function getStore(storageKey: string): Store {
+  let store = stores.get(storageKey);
+  if (!store) {
+    store = { listeners: new Set(), snapshot: null, loaded: false };
+    stores.set(storageKey, store);
+  }
+  return store;
+}
 
-function readStoredValue(): string | null {
+function readStoredValue(storageKey: string): string | null {
   try {
-    return window.localStorage.getItem(VISIBLE_COLUMNS_KEY);
+    return window.localStorage.getItem(storageKey);
   } catch {
     // Storage can be unavailable (private mode, blocked cookies); fall back to defaults.
     return null;
   }
 }
 
-function publish(value: string | null) {
-  snapshot = value;
-  snapshotLoaded = true;
-  for (const listener of listeners) listener();
+function publish(storageKey: string, value: string | null) {
+  const store = getStore(storageKey);
+  store.snapshot = value;
+  store.loaded = true;
+  for (const listener of store.listeners) listener();
 }
 
-function handleStorageEvent(event: StorageEvent) {
-  if (event.key === null || event.key === VISIBLE_COLUMNS_KEY) publish(readStoredValue());
-}
+const subscribers = new Map<string, (listener: () => void) => () => void>();
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  // Keep other tabs of the same workspace in sync.
-  window.addEventListener("storage", handleStorageEvent);
-  return () => {
-    listeners.delete(listener);
-    if (!listeners.size) window.removeEventListener("storage", handleStorageEvent);
+/** Cached per storageKey so useSyncExternalStore doesn't resubscribe on every render. */
+function subscribe(storageKey: string) {
+  const cached = subscribers.get(storageKey);
+  if (cached) return cached;
+  const subscribeFn = (listener: () => void) => {
+    const store = getStore(storageKey);
+    store.listeners.add(listener);
+    function handleStorageEvent(event: StorageEvent) {
+      // Keep other tabs of the same workspace in sync.
+      if (event.key === null || event.key === storageKey) publish(storageKey, readStoredValue(storageKey));
+    }
+    window.addEventListener("storage", handleStorageEvent);
+    return () => {
+      store.listeners.delete(listener);
+      window.removeEventListener("storage", handleStorageEvent);
+    };
   };
+  subscribers.set(storageKey, subscribeFn);
+  return subscribeFn;
 }
 
 /** Returns the raw stored string so the snapshot stays referentially stable between renders. */
-function getSnapshot(): string | null {
-  if (!snapshotLoaded) {
-    snapshot = readStoredValue();
-    snapshotLoaded = true;
+function getSnapshot(storageKey: string): string | null {
+  const store = getStore(storageKey);
+  if (!store.loaded) {
+    store.snapshot = readStoredValue(storageKey);
+    store.loaded = true;
   }
-  return snapshot;
+  return store.snapshot;
 }
 
 function getServerSnapshot(): string | null {
@@ -67,23 +84,32 @@ function parseColumns(raw: string | null, available: string[]): string[] {
 }
 
 /**
- * Persisted "which columns are shown" preference for the people table. Backed by localStorage,
- * read through `useSyncExternalStore` so server rendering and hydration both start from the
- * default column set before the stored preference is applied.
+ * Persisted "which columns are shown" preference for a table. Backed by localStorage, read
+ * through `useSyncExternalStore` so server rendering and hydration both start from the default
+ * column set before the stored preference is applied.
  *
+ * @param storageKey Unique key for this table's preference, e.g. "crm.people.visible-columns".
  * @param available Canonical, referentially stable list of every selectable column.
  */
-export function usePeopleColumnPreference(available: string[]): [string[], (columns: string[]) => void] {
-  const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+export function useColumnPreference(storageKey: string, available: string[]): [string[], (columns: string[]) => void] {
+  const raw = useSyncExternalStore(subscribe(storageKey), () => getSnapshot(storageKey), getServerSnapshot);
   const columns = useMemo(() => parseColumns(raw, available), [raw, available]);
   const setColumns = useCallback((next: string[]) => {
     const value = JSON.stringify(next);
     try {
-      window.localStorage.setItem(VISIBLE_COLUMNS_KEY, value);
+      window.localStorage.setItem(storageKey, value);
     } catch {
       // Persisting is best effort; the in-memory snapshot still drives the current session.
     }
-    publish(value);
-  }, []);
+    publish(storageKey, value);
+  }, [storageKey]);
   return [columns, setColumns];
+}
+
+export function usePeopleColumnPreference(available: string[]): [string[], (columns: string[]) => void] {
+  return useColumnPreference("crm.people.visible-columns", available);
+}
+
+export function useSearchFundColumnPreference(available: string[]): [string[], (columns: string[]) => void] {
+  return useColumnPreference("crm.funds.visible-columns", available);
 }
