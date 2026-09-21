@@ -21,6 +21,9 @@ dev = [
     "mypy>=1.15,<2.0",
 ]
 
+[tool.setuptools.packages.find]
+include = ["app*"]
+
 [tool.ruff]
 line-length = 100
 
