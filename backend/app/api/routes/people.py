@@ -1,7 +1,8 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from typing import Literal
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -9,6 +10,8 @@ from app.db.session import get_db_session
 from app.models import Organization, OrganizationRole, Person, RoleType
 from app.schemas.people import (
     PersonCreate,
+    PersonBulkDeleteRequest,
+    PersonBulkDeleteResponse,
     PersonListResponse,
     PersonRead,
     PersonRoleRead,
@@ -99,6 +102,7 @@ async def list_people(
     role_type: RoleType | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    sort: Literal["newest", "oldest"] = "newest",
     session: AsyncSession = Depends(get_db_session),
 ) -> PersonListResponse:
     filters = []
@@ -126,11 +130,13 @@ async def list_people(
         .group_by(Person.lifecycle_stage)
     )
     lifecycle_counts = {stage: count for stage, count in lifecycle_rows.all()}
+    ordering = Person.created_at.desc() if sort == "newest" else Person.created_at.asc()
+    tie_breaker = Person.id.desc() if sort == "newest" else Person.id.asc()
     query = (
         select(Person)
         .where(*filters)
         .options(selectinload(Person.roles).joinedload(OrganizationRole.organization))
-        .order_by(Person.created_at.desc(), Person.id.desc())
+        .order_by(ordering, tie_breaker)
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
@@ -143,6 +149,29 @@ async def list_people(
         page_size=page_size,
         has_next=page * page_size < total,
     )
+
+
+@router.delete("/bulk", response_model=PersonBulkDeleteResponse)
+async def bulk_delete_people(
+    payload: PersonBulkDeleteRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> PersonBulkDeleteResponse:
+    people = list(
+        (
+            await session.scalars(
+                select(Person.id).where(Person.id.in_(payload.person_ids))
+            )
+        ).all()
+    )
+    if not people:
+        return PersonBulkDeleteResponse(deleted_count=0)
+
+    await session.execute(
+        delete(OrganizationRole).where(OrganizationRole.person_id.in_(people))
+    )
+    await session.execute(delete(Person).where(Person.id.in_(people)))
+    await session.commit()
+    return PersonBulkDeleteResponse(deleted_count=len(people))
 
 
 @router.get("/{person_id}", response_model=PersonRead)
@@ -170,5 +199,11 @@ async def delete_person(
     person_id: UUID, session: AsyncSession = Depends(get_db_session)
 ) -> None:
     person = await get_person_or_404(person_id, session)
+    await session.execute(delete(OrganizationRole).where(OrganizationRole.person_id == person.id))
     await session.delete(person)
     await session.commit()
+
+
+
+
+
