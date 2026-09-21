@@ -1,6 +1,18 @@
 import { PeopleResponse, PersonFormValues, PersonRecord } from "./types";
 
-export type PeopleSort = "newest" | "oldest";
+export type PeopleSort =
+  | "newest"
+  | "oldest"
+  | "name_asc"
+  | "name_desc"
+  | "email_asc"
+  | "email_desc"
+  | "country_asc"
+  | "country_desc"
+  | "prospect_score_asc"
+  | "prospect_score_desc"
+  | "lifecycle_stage_asc"
+  | "lifecycle_stage_desc";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 

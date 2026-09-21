@@ -20,6 +20,39 @@ from app.schemas.people import (
 
 router = APIRouter(prefix="/people", tags=["people"])
 
+SORT_COLUMNS = {
+    "name": (Person.first_name, Person.last_name),
+    "email": (Person.email,),
+    "country": (Person.country,),
+    "prospect_score": (Person.prospect_score,),
+    "lifecycle_stage": (Person.lifecycle_stage,),
+}
+PersonSort = Literal[
+    "newest",
+    "oldest",
+    "name_asc",
+    "name_desc",
+    "email_asc",
+    "email_desc",
+    "country_asc",
+    "country_desc",
+    "prospect_score_asc",
+    "prospect_score_desc",
+    "lifecycle_stage_asc",
+    "lifecycle_stage_desc",
+]
+
+
+def build_ordering(sort: PersonSort):
+    if sort == "newest":
+        return [Person.created_at.desc(), Person.id.desc()]
+    if sort == "oldest":
+        return [Person.created_at.asc(), Person.id.asc()]
+    column_key, _, direction = sort.rpartition("_")
+    columns = SORT_COLUMNS[column_key]
+    tie_breaker = Person.id.desc() if direction == "desc" else Person.id.asc()
+    return [column.desc() if direction == "desc" else column.asc() for column in columns] + [tie_breaker]
+
 
 async def get_person_or_404(person_id: UUID, session: AsyncSession) -> Person:
     query = (
@@ -102,7 +135,7 @@ async def list_people(
     role_type: RoleType | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
-    sort: Literal["newest", "oldest"] = "newest",
+    sort: PersonSort = "newest",
     session: AsyncSession = Depends(get_db_session),
 ) -> PersonListResponse:
     filters = []
@@ -130,13 +163,11 @@ async def list_people(
         .group_by(Person.lifecycle_stage)
     )
     lifecycle_counts = {stage: count for stage, count in lifecycle_rows.all()}
-    ordering = Person.created_at.desc() if sort == "newest" else Person.created_at.asc()
-    tie_breaker = Person.id.desc() if sort == "newest" else Person.id.asc()
     query = (
         select(Person)
         .where(*filters)
         .options(selectinload(Person.roles).joinedload(OrganizationRole.organization))
-        .order_by(ordering, tie_breaker)
+        .order_by(*build_ordering(sort))
         .offset((page - 1) * page_size)
         .limit(page_size)
     )

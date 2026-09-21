@@ -3,13 +3,13 @@
 import { FormEvent, ReactNode, useMemo, useState } from "react";
 
 import Dropdown from "@/components/dropdown";
-import { PEOPLE_PAGE_SIZE, usePeople } from "@/features/people/use-people";
+import { PEOPLE_PAGE_SIZE, PEOPLE_PAGE_SIZE_OPTIONS, usePeople } from "@/features/people/use-people";
 import { PeopleSort } from "@/features/people/api";
 import { LifecycleStage } from "@/features/people/types";
 import { usePeopleColumnPreference, useSearchFundColumnPreference } from "@/features/people/view-preferences";
 
 type View = "people" | "funds" | "companies";
-type MenuName = "filter" | "sort";
+type MenuName = "filter";
 type IconName = "bell" | "building" | "chevronDown" | "chevronRight" | "clock" | "filter" | "grid" | "home" | "layout" | "link" | "plus" | "search" | "users" | "activity";
 
 type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string };
@@ -45,10 +45,15 @@ const rows: Record<View, Row[]> = {
   ],
 };
 
-const PEOPLE_SORT_OPTIONS: { value: PeopleSort; label: string }[] = [
-  { value: "newest", label: "Newest added" },
-  { value: "oldest", label: "Oldest added" },
-];
+/** Columns backed by a plain, directly-sortable Person field. Roles/LinkedIn/Search Fund/Operating Co
+ * are derived from related tables and aren't included since the API has no simple column to sort by. */
+const PEOPLE_SORTABLE_COLUMNS: Record<string, string> = {
+  Name: "name",
+  Email: "email",
+  "ETA Lifecycle Stage": "lifecycle_stage",
+  Country: "country",
+  "Prospect Score": "prospect_score",
+};
 /** One predicate per Search Funds tab, in the same order as `configs.funds.tabs`. */
 const FUND_TAB_FILTERS: ((row: Row) => boolean)[] = [
   () => true,
@@ -78,6 +83,13 @@ function compareFundRows(a: Row, b: Row, column: string, direction: "asc" | "des
 const columnSlug = (column: string) => column.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 /** The primary column identifies the row, so it stays visible and cannot be toggled off. Same position (0) in both the people and search fund column lists. */
 const PINNED_COLUMN_INDEX = 0;
+/** ETA Lifecycle Stage cells only carry the display text ("exited operator"), so map it back to a pill tone. */
+function stageTone(display: string): string {
+  if (display.startsWith("exited")) return "exited";
+  if (display === "searcher" || display === "operator" || display === "investor") return display;
+  return "prospect";
+}
+const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
@@ -99,12 +111,14 @@ export default function CrmWorkspace() {
   const [fundsSortDirection, setFundsSortDirection] = useState<"asc" | "desc">("desc");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>([]);
+  const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; message: string } | null>(null);
   const [peopleSort, setPeopleSort] = useState<PeopleSort>("newest");
+  const [peoplePageSize, setPeoplePageSize] = useState<number>(PEOPLE_PAGE_SIZE);
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
   const [visiblePeopleColumns, setVisiblePeopleColumns] = usePeopleColumnPreference(configs.people.columns);
   const [visibleFundColumns, setVisibleFundColumns] = useSearchFundColumnPreference(configs.funds.columns);
   const config = configs[view];
-  const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, save: savePersonRecord, add: addPerson, remove: removePeople, replace: replacePerson, error: peopleError } = usePeople(query, lifecycleStage, peopleSort);
+  const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, save: savePersonRecord, add: addPerson, remove: removePeople, replace: replacePerson, error: peopleError } = usePeople(query, lifecycleStage, peopleSort, peoplePageSize);
   const peopleRows: Row[] = peopleRecords?.map((person): Row => ({ id: person.id, name: `${person.first_name} ${person.last_name}`, values: [person.email ?? "—", person.linkedin_url ? "Profile" : "—", person.lifecycle_stage.replaceAll("_", " "), person.roles.map((role) => role.title || role.role_type).join("\n"), person.country ?? "—", person.prospect_score === null ? "—" : `${person.prospect_score} / 5`, person.roles.find((role) => role.role_type === "searcher")?.organization_name ?? "—", person.roles.find((role) => role.role_type === "operator")?.organization_name ?? "—"], color: "#8ba7a2" })) ?? rows.people;
   const filteredRows = useMemo(() => {
     const matched = (view === "people" ? peopleRows : rows[view]).filter((row) => {
@@ -117,13 +131,23 @@ export default function CrmWorkspace() {
   }, [peopleRows, query, view, fundsTabIndex, fundsSortColumn, fundsSortDirection]);
   const navigation = [{ view: "people" as const, label: "People", icon: "users" as const }, { view: "funds" as const, label: "Search Funds", icon: "clock" as const }, { view: "companies" as const, label: "Operating Companies", icon: "building" as const }];
   const peopleCountLabel = peopleTotal.toLocaleString();
-  const peoplePageCount = Math.max(1, Math.ceil(peopleTotal / PEOPLE_PAGE_SIZE));
+  const peoplePageCount = Math.max(1, Math.ceil(peopleTotal / peoplePageSize));
   function openCreate() { setEditingPersonId(null); setFormError(""); setForm({ lifecycle_stage: "prospect" }); setModal(true); }
   function openEdit(personId: string) { const person = peopleRecords?.find((item) => item.id === personId); if (!person) return; setEditingPersonId(personId); setForm({ first_name: person.first_name, last_name: person.last_name, email: person.email ?? "", linkedin_url: person.linkedin_url ?? "", mba_school: person.mba_school ?? "", country: person.country ?? "", lifecycle_stage: person.lifecycle_stage, prospect_score: person.prospect_score?.toString() ?? "" }); setFormError(""); setModal(true); }
   function togglePerson(personId: string) { setSelectedPersonIds((current) => current.includes(personId) ? current.filter((id) => id !== personId) : [...current, personId]); }
   function toggleCurrentPage() { const pageIds = peopleRecords.map((person) => person.id); setSelectedPersonIds((current) => pageIds.every((id) => current.includes(id)) ? current.filter((id) => !pageIds.includes(id)) : Array.from(new Set([...current, ...pageIds]))); }
-  async function deleteSelected() { if (!selectedPersonIds.length || !window.confirm(`Delete ${selectedPersonIds.length} ${selectedPersonIds.length === 1 ? "person" : "people"}? This cannot be undone.`)) return; try { await removePeople(selectedPersonIds); setSelectedPersonIds([]); } catch (error) { setFormError(error instanceof Error ? error.message : "Could not delete people."); } }
-  async function deleteOne(personId: string, name: string) { if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return; try { await removePeople([personId]); setSelectedPersonIds((current) => current.filter((id) => id !== personId)); } catch (error) { setFormError(error instanceof Error ? error.message : "Could not delete person."); } }
+  function deleteSelected() { if (!selectedPersonIds.length) return; setFormError(""); setPendingDelete({ ids: selectedPersonIds, message: `Delete ${selectedPersonIds.length} ${selectedPersonIds.length === 1 ? "person" : "people"}? This cannot be undone.` }); }
+  function deleteOne(personId: string, name: string) { setFormError(""); setPendingDelete({ ids: [personId], message: `Delete ${name}? This cannot be undone.` }); }
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    try {
+      await removePeople(pendingDelete.ids);
+      setSelectedPersonIds((current) => current.filter((id) => !pendingDelete.ids.includes(id)));
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not delete.");
+    }
+    setPendingDelete(null);
+  }
   function toggleColumn(column: string) {
     if (column === config.columns[PINNED_COLUMN_INDEX]) return;
     // Re-add in the canonical order so toggling a column back does not reshuffle the table.
@@ -141,6 +165,24 @@ export default function CrmWorkspace() {
     setFundsSortColumn(column);
     setFundsSortDirection(column === "Launch date" ? "desc" : "asc");
   }
+  function togglePeopleSort(column: string) {
+    const key = PEOPLE_SORTABLE_COLUMNS[column];
+    if (!key) return;
+    const next = (peopleSort === `${key}_asc` ? `${key}_desc` : peopleSort === `${key}_desc` ? "newest" : `${key}_asc`) as PeopleSort;
+    setPeopleSort(next);
+    setPeoplePage(1);
+  }
+  function renderPeopleCell(row: Row, value: string, index: number): ReactNode {
+    if (value === "—") return <span className="cell-line placeholder">—</span>;
+    if (index === 2) return <span className={`stage-pill ${stageTone(value)}`}><i />{titleCase(value)}</span>;
+    if (index === 3) return value.split("\n").map((role, roleIndex) => <span key={role} className={`role-chip ${roleIndex === 0 ? "primary" : "secondary"}`}>{role}</span>);
+    if (index === 5) {
+      const [score, max] = value.split(" / ");
+      const accent = stageTone(row.values[2] ?? "") !== "prospect";
+      return <><span className={`score-value ${accent ? "accent" : ""}`}>{score}</span><span className="score-suffix">/ {max}</span></>;
+    }
+    return value.split("\n").map((line) => <span className="cell-line" key={line}>{line}</span>);
+  }
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setFormError(""); try { if (view !== "people") { setModal(false); return; } const savedPerson = await savePersonRecord({ first_name: form.first_name, last_name: form.last_name, email: form.email ?? "", linkedin_url: form.linkedin_url ?? "", mba_school: form.mba_school ?? "", country: form.country ?? "", lifecycle_stage: (form.lifecycle_stage as LifecycleStage) || "prospect", prospect_score: form.prospect_score ?? "" }, editingPersonId ?? undefined); if (editingPersonId) replacePerson(savedPerson); else addPerson(savedPerson); setModal(false); setEditingPersonId(null); } catch (error) { setFormError(error instanceof Error ? error.message : "Could not save person."); } }
   return <main className="stitch-app">
     <header className="stitch-topbar"><button className="top-icon" aria-label="Notifications"><Icon name="bell" /></button><div className="user-dot">JD</div><Icon name="chevronDown" size={13} /></header>
@@ -155,18 +197,12 @@ export default function CrmWorkspace() {
               {config.columns.map((column, index) => <label key={column}><input type="checkbox" checked={isColumnVisible(index)} disabled={index === PINNED_COLUMN_INDEX} onChange={() => toggleColumn(column)} />{column}{index === PINNED_COLUMN_INDEX && <small>Pinned</small>}</label>)}
             </Dropdown>
           : <button type="button" className="control-button"><Icon name="filter" />Filter <b>2</b></button>}
-        {view === "people"
-          ? <Dropdown open={openMenu === "sort"} onToggle={() => toggleMenu("sort")} onDismiss={closeMenu} label={<>↕ Sort: {PEOPLE_SORT_OPTIONS.find((option) => option.value === peopleSort)?.label} <Icon name="chevronDown" size={13} /></>}>
-              {PEOPLE_SORT_OPTIONS.map((option) => <button type="button" key={option.value} className={peopleSort === option.value ? "menu-selected" : ""} onClick={() => { setPeopleSort(option.value); setPeoplePage(1); closeMenu(); }}>{option.label}</button>)}
-            </Dropdown>
-          : view === "companies"
-          ? <button type="button" className="control-button">↕ Sort: Deal Close Date (Newest) <Icon name="chevronDown" size={13} /></button>
-          : null}
+        {view === "companies" && <button type="button" className="control-button">↕ Sort: Deal Close Date (Newest) <Icon name="chevronDown" size={13} /></button>}
         {view === "companies" && <button type="button" className="control-button">▥ Columns (9/12)</button>}
         {view === "people" && selectedPersonIds.length > 0 && <button type="button" className="danger-action" onClick={deleteSelected}>Delete {selectedPersonIds.length}</button>}</div>
-      {view === "people" && <div className="criteria-row"><span>APPLIED CRITERIA:</span><b>Lead: Alex Vance, Claire Sterling ×</b><b>MBA: Top 10 ×</b><a>Reset all</a></div>}
-      <div className={`data-card ${view}`}><table><thead><tr><th className="check-col">{view === "people" ? <input className="table-checkbox" type="checkbox" checked={peopleRecords.length > 0 && peopleRecords.every((person) => selectedPersonIds.includes(person.id))} onChange={toggleCurrentPage} aria-label="Select all people on this page" /> : <span className="checkbox" />}</th>{displayedColumns.map((column) => <th key={column} data-col={view === "people" || view === "funds" ? columnSlug(column) : undefined}>{column}{view === "funds" && <button type="button" className={`sort-arrow ${fundsSortColumn === column ? "active" : ""}`} onClick={() => toggleFundsSort(column)} aria-label={`Sort by ${column}`}>{fundsSortColumn === column ? (fundsSortDirection === "asc" ? "↑" : "↓") : "↕"}</button>}</th>)}{view === "people" && <th className="actions-col"><span className="visually-hidden">Row actions</span></th>}</tr></thead><tbody>{filteredRows.map((row) => <tr key={row.id ?? row.name}><td className="check-col">{view === "people" && row.id ? <input className="table-checkbox" type="checkbox" checked={selectedPersonIds.includes(row.id)} onChange={() => togglePerson(row.id!)} aria-label={`Select ${row.name}`} /> : <span className="checkbox" />}</td><td className="primary-cell"><span className="person-avatar" style={{ background: row.color }}>{row.initials ?? row.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</span><strong title={row.name}>{row.name}</strong>{view !== "people" && <Icon name="chevronRight" size={14} />}{row.stage && <small>{row.stage}</small>}</td>{row.values.map((value, index) => isColumnVisible(index + 1) && <td key={`${row.id ?? row.name}-${index}`} data-col={view === "people" || view === "funds" ? columnSlug(config.columns[index + 1]) : undefined} className={index === 1 || (view !== "people" && index === 2) ? "accent-cell" : ""}>{view === "people" && index === 1 && row.id && peopleRecords?.find((person) => person.id === row.id)?.linkedin_url ? <a className="linkedin-link" href={peopleRecords.find((person) => person.id === row.id)?.linkedin_url ?? "#"} target="_blank" rel="noreferrer">↗ Profile</a> : value.split("\n").map((line) => <span className="cell-line" key={line}>{line}</span>)}</td>)}{view === "people" && <td className="actions-cell">{row.id && <><button type="button" className="row-edit" onClick={() => row.id && openEdit(row.id)}>Edit</button><button type="button" className="row-delete" onClick={() => row.id && deleteOne(row.id, row.name)} aria-label={`Delete ${row.name}`}>Delete</button></>}</td>}</tr>)}</tbody></table><footer className="data-footer"><span>Showing <b>{filteredRows.length ? (peoplePage - 1) * PEOPLE_PAGE_SIZE + 1 : 0}–{(peoplePage - 1) * PEOPLE_PAGE_SIZE + filteredRows.length}</b> of {view === "people" ? peopleCountLabel : config.count} {config.title.toLowerCase()}</span><span>Per page: <b>{PEOPLE_PAGE_SIZE}⌄</b></span><div className="pager">{view === "people" && <button disabled={peoplePage === 1} onClick={() => setPeoplePage((page) => Math.max(1, page - 1))}>‹</button>}{view === "people" ? Array.from({ length: peoplePageCount }, (_, index) => index + 1).map((page) => <button key={page} className={page === peoplePage ? "current" : ""} onClick={() => setPeoplePage(page)}>{page}</button>) : <><button>‹</button><button className="current">1</button><button>2</button><button>3</button><span>...</span><button>13</button><button>›</button></>}{view === "people" && <button disabled={!peopleHasNext} onClick={() => setPeoplePage((page) => page + 1)}>›</button>}</div></footer></div>
+      <div className={`data-card ${view}`}><div className="table-scroll"><table><thead><tr><th className="check-col">{view === "people" ? <input className="table-checkbox" type="checkbox" checked={peopleRecords.length > 0 && peopleRecords.every((person) => selectedPersonIds.includes(person.id))} onChange={toggleCurrentPage} aria-label="Select all people on this page" /> : <span className="checkbox" />}</th>{displayedColumns.map((column) => { const peopleSortKey = view === "people" ? PEOPLE_SORTABLE_COLUMNS[column] : undefined; const peopleActive = peopleSortKey ? peopleSort.startsWith(`${peopleSortKey}_`) : false; return <th key={column} data-col={view === "people" || view === "funds" ? columnSlug(column) : undefined}>{column}{view === "funds" && <button type="button" className={`sort-arrow ${fundsSortColumn === column ? "active" : ""}`} onClick={() => toggleFundsSort(column)} aria-label={`Sort by ${column}`}>{fundsSortColumn === column ? (fundsSortDirection === "asc" ? "↑" : "↓") : "↕"}</button>}{peopleSortKey && <button type="button" className={`sort-arrow ${peopleActive ? "active" : ""}`} onClick={() => togglePeopleSort(column)} aria-label={`Sort by ${column}`}>{peopleActive ? (peopleSort.endsWith("_asc") ? "↑" : "↓") : "↕"}</button>}</th>; })}{view === "people" && <th className="actions-col"><span className="visually-hidden">Row actions</span></th>}</tr></thead><tbody>{filteredRows.map((row) => <tr key={row.id ?? row.name}><td className="check-col">{view === "people" && row.id ? <input className="table-checkbox" type="checkbox" checked={selectedPersonIds.includes(row.id)} onChange={() => togglePerson(row.id!)} aria-label={`Select ${row.name}`} /> : <span className="checkbox" />}</td><td className="primary-cell"><span className="person-avatar" style={{ background: row.color }}>{row.initials ?? row.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</span><strong title={row.name}>{row.name}</strong>{view !== "people" && <Icon name="chevronRight" size={14} />}{row.stage && <small>{row.stage}</small>}</td>{row.values.map((value, index) => isColumnVisible(index + 1) && <td key={`${row.id ?? row.name}-${index}`} data-col={view === "people" || view === "funds" ? columnSlug(config.columns[index + 1]) : undefined} className={index === 1 || (view !== "people" && index === 2) || (view === "people" && (index === 6 || index === 7) && value !== "—") ? "accent-cell" : ""}>{view === "people" && index === 1 && row.id && peopleRecords?.find((person) => person.id === row.id)?.linkedin_url ? <a className="linkedin-link" href={peopleRecords.find((person) => person.id === row.id)?.linkedin_url ?? "#"} target="_blank" rel="noreferrer">↗ Profile</a> : view === "people" ? renderPeopleCell(row, value, index) : value.split("\n").map((line) => <span className="cell-line" key={line}>{line}</span>)}</td>)}{view === "people" && <td className="actions-cell">{row.id && <><button type="button" className="row-edit" onClick={() => row.id && openEdit(row.id)}>Edit</button><button type="button" className="row-delete" onClick={() => row.id && deleteOne(row.id, row.name)} aria-label={`Delete ${row.name}`}>Delete</button></>}</td>}</tr>)}</tbody></table></div><footer className="data-footer"><span>Showing <b>{filteredRows.length ? (peoplePage - 1) * peoplePageSize + 1 : 0}–{(peoplePage - 1) * peoplePageSize + filteredRows.length}</b> of {view === "people" ? peopleCountLabel : config.count} {config.title.toLowerCase()}</span><label className="per-page">Per page: <select value={view === "people" ? peoplePageSize : PEOPLE_PAGE_SIZE} onChange={(event) => { setPeoplePageSize(Number(event.target.value)); setPeoplePage(1); }} disabled={view !== "people"}>{PEOPLE_PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="pager">{view === "people" && <button disabled={peoplePage === 1} onClick={() => setPeoplePage((page) => Math.max(1, page - 1))}>‹</button>}{view === "people" ? Array.from({ length: peoplePageCount }, (_, index) => index + 1).map((page) => <button key={page} className={page === peoplePage ? "current" : ""} onClick={() => setPeoplePage(page)}>{page}</button>) : <><button>‹</button><button className="current">1</button><button>2</button><button>3</button><span>...</span><button>13</button><button>›</button></>}{view === "people" && <button disabled={!peopleHasNext} onClick={() => setPeoplePage((page) => page + 1)}>›</button>}</div></footer></div>
     </section>
     {modal && <div className="modal-backdrop" onMouseDown={() => setModal(false)}><section className="stitch-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><div className="modal-title"><div><span>{editingPersonId ? "UPDATE RECORD" : "NEW RECORD"}</span><h2>{editingPersonId ? "Edit Person" : config.action}</h2></div><button onClick={() => setModal(false)} aria-label="Close">×</button></div><form onSubmit={submit}>{config.fields.map((field) => <label key={field.key}>{field.label}{field.type === "select" ? <select value={form[field.key] ?? ""} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} required><option value="">{field.placeholder}</option>{field.options?.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select> : <input type={field.type ?? "text"} min={field.type === "number" ? 0 : undefined} max={field.type === "number" ? 5 : undefined} value={form[field.key] ?? ""} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} placeholder={field.placeholder} required={field.key === "first_name" || field.key === "last_name"} />}</label>)}{(formError || peopleError) && <p className="form-error">{formError || peopleError}</p>}<div className="modal-buttons"><button type="button" className="light-action" onClick={() => setModal(false)}>Cancel</button><button className="dark-action">{editingPersonId ? "Save changes" : "Create record"}</button></div></form></section></div>}
+    {pendingDelete && <div className="modal-backdrop" onMouseDown={() => setPendingDelete(null)}><section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><div className="modal-title"><div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div><button onClick={() => setPendingDelete(null)} aria-label="Close">×</button></div><p>{pendingDelete.message}</p><div className="modal-buttons"><button type="button" className="light-action" onClick={() => setPendingDelete(null)}>Cancel</button><button type="button" className="danger-action confirm-delete" onClick={confirmDelete}>Delete</button></div></section></div>}
   </main>;
 }
