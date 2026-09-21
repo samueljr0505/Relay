@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import { bulkDeletePeople, deletePerson, fetchPeople, PeopleSort, savePerson } from "./api";
 import { PeopleResponse, PersonFormValues, PersonRecord } from "./types";
 
-export const PEOPLE_PAGE_SIZE = 25;
+export const PEOPLE_PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
+export const PEOPLE_PAGE_SIZE = PEOPLE_PAGE_SIZE_OPTIONS[0];
 
 const EMPTY_RESPONSE: PeopleResponse = { items: [], total: 0, lifecycle_counts: {}, page: 1, page_size: PEOPLE_PAGE_SIZE, has_next: false };
 
-function lastPageFor(total: number) {
-  return Math.max(1, Math.ceil(total / PEOPLE_PAGE_SIZE));
+function lastPageFor(total: number, pageSize: number) {
+  return Math.max(1, Math.ceil(total / pageSize));
 }
 
 /** Mirrors the backend list filters so an optimistic insert only happens when the record belongs in the current view. */
@@ -23,7 +24,7 @@ function matchesActiveFilters(person: PersonRecord, query: string, lifecycleStag
   );
 }
 
-export function usePeople(query: string, lifecycleStage: string, sort: PeopleSort) {
+export function usePeople(query: string, lifecycleStage: string, sort: PeopleSort, pageSize: number = PEOPLE_PAGE_SIZE) {
   const [response, setResponse] = useState<PeopleResponse>(EMPTY_RESPONSE);
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
@@ -31,7 +32,7 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchPeople(page, PEOPLE_PAGE_SIZE, query, lifecycleStage, sort, controller.signal)
+    fetchPeople(page, pageSize, query, lifecycleStage, sort, controller.signal)
       .then((next) => {
         setResponse(next);
         setError("");
@@ -40,7 +41,7 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
         if (reason instanceof Error && reason.name !== "AbortError") setError(reason.message);
       });
     return () => controller.abort();
-  }, [lifecycleStage, page, query, refreshToken, sort]);
+  }, [lifecycleStage, page, pageSize, query, refreshToken, sort]);
 
   function refresh() {
     setRefreshToken((token) => token + 1);
@@ -61,7 +62,7 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
       return;
     }
     // Newest-first puts the record at the top of page 1; oldest-first puts it at the end of the last page.
-    const destinationPage = sort === "newest" ? 1 : lastPageFor(response.total + 1);
+    const destinationPage = sort === "newest" ? 1 : lastPageFor(response.total + 1, pageSize);
     if (destinationPage !== page) {
       setPage(destinationPage);
       return;
@@ -69,10 +70,10 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
     setResponse((current) => ({
       ...current,
       // Trimming keeps the page at its size; the displaced record moves to the next page.
-      items: sort === "newest" ? [person, ...current.items].slice(0, PEOPLE_PAGE_SIZE) : [...current.items, person],
+      items: sort === "newest" ? [person, ...current.items].slice(0, pageSize) : [...current.items, person],
       total: current.total + 1,
       lifecycle_counts: { ...current.lifecycle_counts, [person.lifecycle_stage]: (current.lifecycle_counts[person.lifecycle_stage] ?? 0) + 1 },
-      has_next: current.page * PEOPLE_PAGE_SIZE < current.total + 1,
+      has_next: current.page * pageSize < current.total + 1,
     }));
   }
 
@@ -93,7 +94,7 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
       };
     });
     // Refetch so the following page backfills the gap, staying put unless this page no longer exists.
-    setPage((current) => Math.min(current, lastPageFor(Math.max(0, response.total - deleted.length))));
+    setPage((current) => Math.min(current, lastPageFor(Math.max(0, response.total - deleted.length), pageSize)));
     refresh();
   }
 
