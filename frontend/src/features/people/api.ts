@@ -66,6 +66,43 @@ export async function savePerson(
   return response.json();
 }
 
+export type NewPersonRole = { organization_id: string; role_type: string };
+
+export type NewPersonPayload = {
+  first_name: string;
+  last_name: string;
+  email?: string | null;
+  linkedin_url?: string | null;
+  lifecycle_stage: string;
+  prospect_score?: number | null;
+  lead_source?: string | null;
+  country?: string | null;
+  endurance_leads?: string[] | null;
+  endurance_backed?: boolean;
+  mba_school?: string | null;
+  undergrad_school?: string | null;
+  graduation_year?: number | null;
+  roles?: NewPersonRole[];
+};
+
+export async function createPerson(payload: NewPersonPayload): Promise<PersonRecord> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/people`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail ?? "Could not create person.");
+  }
+  return response.json();
+}
+
 export async function deletePerson(personId: string): Promise<void> {
   const response = await fetch(`${apiUrl}/api/people/${personId}`, { method: "DELETE" });
   if (!response.ok) throw new Error("Could not delete person.");

@@ -21,9 +21,14 @@ class PersonCreate(BaseModel):
     phone: str | None = Field(default=None, max_length=50)
     linkedin_url: HttpUrl | None = None
     mba_school: str | None = Field(default=None, max_length=200)
+    undergrad_school: str | None = Field(default=None, max_length=200)
+    graduation_year: int | None = Field(default=None, ge=1950, le=2100)
     country: str | None = Field(default=None, max_length=100)
     lifecycle_stage: PersonLifecycleStage = PersonLifecycleStage.PROSPECT
     prospect_score: int | None = Field(default=None, ge=0, le=5)
+    lead_source: str | None = Field(default=None, max_length=150)
+    endurance_leads: list[str] | None = None
+    endurance_backed: bool = False
     roles: list[PersonRoleCreate] = Field(default_factory=list)
 
 
@@ -59,9 +64,14 @@ class PersonRead(BaseModel):
     phone: str | None
     linkedin_url: str | None
     mba_school: str | None
+    undergrad_school: str | None
+    graduation_year: int | None
     country: str | None
     lifecycle_stage: PersonLifecycleStage
     prospect_score: int | None
+    lead_source: str | None
+    endurance_leads: list[str] | None
+    endurance_backed: bool
     created_at: datetime
     updated_at: datetime
     roles: list[PersonRoleRead]

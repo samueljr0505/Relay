@@ -75,9 +75,14 @@ def serialize_person(person: Person) -> PersonRead:
         phone=person.phone,
         linkedin_url=person.linkedin_url,
         mba_school=person.mba_school,
+        undergrad_school=person.undergrad_school,
+        graduation_year=person.graduation_year,
         country=person.country,
         lifecycle_stage=person.lifecycle_stage,
         prospect_score=person.prospect_score,
+        lead_source=person.lead_source,
+        endurance_leads=person.endurance_leads,
+        endurance_backed=person.endurance_backed,
         created_at=person.created_at,
         updated_at=person.updated_at,
         roles=[
@@ -104,7 +109,8 @@ async def validate_role_organizations(
     result = await session.scalars(
         select(Organization.id).where(Organization.id.in_(organization_ids))
     )
-    existing_ids = set(result.all())
+    # organization_ids holds JSON-mode strings; str() the returned UUID objects so the set diff is apples-to-apples.
+    existing_ids = {str(value) for value in result.all()}
     missing_ids = organization_ids - existing_ids
     if missing_ids:
         raise HTTPException(
