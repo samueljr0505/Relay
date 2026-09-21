@@ -1,6 +1,7 @@
 export type LifecycleStage = "prospect" | "searcher" | "operator" | "exited_operator";
 
 export type PersonRole = {
+  organization_id: string;
   role_type: string;
   title: string | null;
   organization_name: string;
@@ -13,9 +14,14 @@ export type PersonRecord = {
   email: string | null;
   linkedin_url: string | null;
   mba_school: string | null;
+  undergrad_school: string | null;
+  graduation_year: number | null;
   country: string | null;
   lifecycle_stage: LifecycleStage;
   prospect_score: number | null;
+  lead_source: string | null;
+  endurance_leads: string[] | null;
+  endurance_backed: boolean;
   roles: PersonRole[];
 };
 

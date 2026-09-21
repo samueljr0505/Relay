@@ -1,0 +1,33 @@
+export type OrganizationType = "search_fund" | "operating_company";
+
+export type OrganizationRecord = {
+  id: string;
+  name: string;
+  organization_type: OrganizationType;
+};
+
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export async function fetchOrganizations(type: OrganizationType): Promise<OrganizationRecord[]> {
+  const response = await fetch(`${apiUrl}/api/organizations?organization_type=${type}`);
+  if (!response.ok) throw new Error("Could not load organizations.");
+  return response.json();
+}
+
+export async function createOrganization(name: string, type: OrganizationType): Promise<OrganizationRecord> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/organizations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, organization_type: type }),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail ?? "Could not create organization.");
+  }
+  return response.json();
+}
