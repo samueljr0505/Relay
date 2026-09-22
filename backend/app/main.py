@@ -5,16 +5,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.api.router import api_router
-from app.db.base import Base
 from app.db.session import engine
-from app.models import entities as _entities
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Prototype bootstrap; replace with Alembic migrations before production use.
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
+    # Schema is owned by Alembic: run `alembic upgrade head` before starting.
+    # create_all() used to run here, but it only ever creates missing *tables*,
+    # never missing columns, so model changes silently skipped existing databases.
     yield
     await engine.dispose()
 
