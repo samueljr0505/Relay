@@ -176,3 +176,14 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_organizations_name'), table_name='organizations')
     op.drop_table('organizations')
     # ### end Alembic commands ###
+    # Autogenerate never drops Postgres enum types, so without this a downgrade leaves them
+    # behind and the next upgrade fails with "type ... already exists".
+    for enum_name in (
+        'opportunitysource',
+        'opportunitystage',
+        'searchphase',
+        'searchtype',
+        'roletype',
+        'organizationtype',
+    ):
+        sa.Enum(name=enum_name).drop(op.get_bind(), checkfirst=True)

@@ -1,31 +1,52 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from typing import Literal
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.db.session import get_db_session
-from app.models import Organization, OrganizationRole, Person, RoleType
+from app.models import (
+    LifecyclePeriod,
+    Organization,
+    OrganizationRole,
+    Person,
+    PersonLifecycleStage,
+    RoleType,
+)
 from app.schemas.people import (
-    PersonCreate,
+    LifecyclePeriodRead,
     PersonBulkDeleteRequest,
     PersonBulkDeleteResponse,
+    PersonCreate,
     PersonListResponse,
     PersonRead,
     PersonRoleRead,
     PersonUpdate,
 )
+from app.services.lifecycle import (
+    InitialLifecycle,
+    LifecycleError,
+    build_initial_periods,
+    lock_person_for_lifecycle,
+    update_current_prospect_score,
+)
 
 router = APIRouter(prefix="/people", tags=["people"])
+
+# Every list query joins each person to their single current period, so stage filters, sorts,
+# and tab counts read one indexed row per person.
+CurrentPeriod = aliased(LifecyclePeriod, name="current_period")
+CURRENT_PERIOD_JOIN = and_(CurrentPeriod.person_id == Person.id, CurrentPeriod.is_current)
 
 SORT_COLUMNS = {
     "name": (Person.first_name, Person.last_name),
     "email": (Person.email,),
     "country": (Person.country,),
-    "prospect_score": (Person.prospect_score,),
-    "lifecycle_stage": (Person.lifecycle_stage,),
+    "prospect_score": (CurrentPeriod.prospect_score,),
+    # A native enum sorts in declaration order: prospect, searcher, operator, exited.
+    "lifecycle_stage": (CurrentPeriod.stage,),
 }
 PersonSort = Literal[
     "newest",
@@ -42,6 +63,11 @@ PersonSort = Literal[
     "lifecycle_stage_desc",
 ]
 
+PERSON_LOAD_OPTIONS = (
+    selectinload(Person.roles).joinedload(OrganizationRole.organization),
+    selectinload(Person.lifecycle_periods).joinedload(LifecyclePeriod.organization),
+)
+
 
 def build_ordering(sort: PersonSort):
     if sort == "newest":
@@ -51,14 +77,19 @@ def build_ordering(sort: PersonSort):
     column_key, _, direction = sort.rpartition("_")
     columns = SORT_COLUMNS[column_key]
     tie_breaker = Person.id.desc() if direction == "desc" else Person.id.asc()
-    return [column.desc() if direction == "desc" else column.asc() for column in columns] + [tie_breaker]
+    return [
+        column.desc().nulls_last() if direction == "desc" else column.asc().nulls_last()
+        for column in columns
+    ] + [tie_breaker]
 
 
 async def get_person_or_404(person_id: UUID, session: AsyncSession) -> Person:
     query = (
         select(Person)
         .where(Person.id == person_id)
-        .options(selectinload(Person.roles).joinedload(OrganizationRole.organization))
+        .options(*PERSON_LOAD_OPTIONS)
+        # A transition earlier in this session may have changed the periods already loaded.
+        .execution_options(populate_existing=True)
     )
     person = await session.scalar(query)
     if person is None:
@@ -66,7 +97,24 @@ async def get_person_or_404(person_id: UUID, session: AsyncSession) -> Person:
     return person
 
 
+def serialize_period(period: LifecyclePeriod) -> LifecyclePeriodRead:
+    return LifecyclePeriodRead(
+        id=period.id,
+        sequence=period.sequence,
+        stage=period.stage,
+        organization_id=period.organization_id,
+        organization_name=period.organization.name if period.organization else None,
+        prospect_score=period.prospect_score,
+        started_on=period.started_on,
+        ended_on=period.ended_on,
+        is_current=period.is_current,
+        note=period.note,
+        created_at=period.created_at,
+    )
+
+
 def serialize_person(person: Person) -> PersonRead:
+    current = person.current_period
     return PersonRead(
         id=person.id,
         first_name=person.first_name,
@@ -78,8 +126,8 @@ def serialize_person(person: Person) -> PersonRead:
         undergrad_school=person.undergrad_school,
         graduation_year=person.graduation_year,
         country=person.country,
-        lifecycle_stage=person.lifecycle_stage,
-        prospect_score=person.prospect_score,
+        lifecycle_stage=current.stage if current else None,
+        prospect_score=current.prospect_score if current else None,
         lead_source=person.lead_source,
         endurance_leads=person.endurance_leads,
         endurance_backed=person.endurance_backed,
@@ -97,12 +145,15 @@ def serialize_person(person: Person) -> PersonRead:
             )
             for role in person.roles
         ],
+        lifecycle=[serialize_period(period) for period in person.lifecycle_periods],
     )
 
 
-async def validate_role_organizations(
-    role_inputs: list[dict], session: AsyncSession
-) -> None:
+def lifecycle_http_error(error: LifecycleError) -> HTTPException:
+    return HTTPException(status_code=error.status_code, detail=error.message)
+
+
+async def validate_role_organizations(role_inputs: list[dict], session: AsyncSession) -> None:
     organization_ids = {role["organization_id"] for role in role_inputs}
     if not organization_ids:
         return
@@ -123,12 +174,26 @@ async def validate_role_organizations(
 async def create_person(
     payload: PersonCreate, session: AsyncSession = Depends(get_db_session)
 ) -> PersonRead:
-    person_data = payload.model_dump(exclude={"roles"}, mode="json")
+    person_data = payload.model_dump(exclude={"roles", "lifecycle"}, mode="json")
     role_data = [role.model_dump(mode="json") for role in payload.roles]
     await validate_role_organizations(role_data, session)
+    try:
+        periods = await build_initial_periods(
+            session,
+            InitialLifecycle(
+                stage=payload.lifecycle.stage,
+                organization_id=payload.lifecycle.organization_id,
+                search_fund_id=payload.lifecycle.search_fund_id,
+                prospect_score=payload.lifecycle.prospect_score,
+                started_on=payload.lifecycle.started_on,
+            ),
+        )
+    except LifecycleError as error:
+        raise lifecycle_http_error(error) from error
 
     person = Person(**person_data)
     person.roles = [OrganizationRole(**role) for role in role_data]
+    person.lifecycle_periods = periods
     session.add(person)
     await session.commit()
     return serialize_person(await get_person_or_404(person.id, session))
@@ -137,7 +202,7 @@ async def create_person(
 @router.get("", response_model=PersonListResponse)
 async def list_people(
     q: str | None = Query(default=None, max_length=120),
-    lifecycle_stage: str | None = Query(default=None, max_length=50),
+    lifecycle_stage: PersonLifecycleStage | None = None,
     role_type: RoleType | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
@@ -158,21 +223,34 @@ async def list_people(
         )
     facet_filters = list(filters)
     if lifecycle_stage:
-        filters.append(Person.lifecycle_stage == lifecycle_stage)
+        filters.append(CurrentPeriod.stage == lifecycle_stage)
     if role_type:
         filters.append(Person.roles.any(OrganizationRole.role_type == role_type))
 
-    total = await session.scalar(select(func.count()).select_from(Person).where(*filters)) or 0
-    lifecycle_rows = await session.execute(
-        select(Person.lifecycle_stage, func.count(Person.id))
-        .where(*facet_filters)
-        .group_by(Person.lifecycle_stage)
+    # Outer join so a person missing a current period (only possible via hand-edited data)
+    # still appears in "All" instead of silently disappearing.
+    people_with_stage = select(Person).outerjoin(CurrentPeriod, CURRENT_PERIOD_JOIN)
+
+    total = (
+        await session.scalar(
+            select(func.count())
+            .select_from(Person)
+            .outerjoin(CurrentPeriod, CURRENT_PERIOD_JOIN)
+            .where(*filters)
+        )
+        or 0
     )
-    lifecycle_counts = {stage: count for stage, count in lifecycle_rows.all()}
+    lifecycle_rows = await session.execute(
+        select(CurrentPeriod.stage, func.count(Person.id))
+        .select_from(Person)
+        .join(CurrentPeriod, CURRENT_PERIOD_JOIN)
+        .where(*facet_filters)
+        .group_by(CurrentPeriod.stage)
+    )
+    lifecycle_counts = {stage.value: count for stage, count in lifecycle_rows.all()}
     query = (
-        select(Person)
-        .where(*filters)
-        .options(selectinload(Person.roles).joinedload(OrganizationRole.organization))
+        people_with_stage.where(*filters)
+        .options(*PERSON_LOAD_OPTIONS)
         .order_by(*build_ordering(sort))
         .offset((page - 1) * page_size)
         .limit(page_size)
@@ -194,18 +272,13 @@ async def bulk_delete_people(
     session: AsyncSession = Depends(get_db_session),
 ) -> PersonBulkDeleteResponse:
     people = list(
-        (
-            await session.scalars(
-                select(Person.id).where(Person.id.in_(payload.person_ids))
-            )
-        ).all()
+        (await session.scalars(select(Person.id).where(Person.id.in_(payload.person_ids)))).all()
     )
     if not people:
         return PersonBulkDeleteResponse(deleted_count=0)
 
-    await session.execute(
-        delete(OrganizationRole).where(OrganizationRole.person_id.in_(people))
-    )
+    await session.execute(delete(OrganizationRole).where(OrganizationRole.person_id.in_(people)))
+    # Lifecycle periods go with the person via ON DELETE CASCADE.
     await session.execute(delete(Person).where(Person.id.in_(people)))
     await session.commit()
     return PersonBulkDeleteResponse(deleted_count=len(people))
@@ -224,23 +297,32 @@ async def update_person(
     payload: PersonUpdate,
     session: AsyncSession = Depends(get_db_session),
 ) -> PersonRead:
-    person = await get_person_or_404(person_id, session)
-    for field, value in payload.model_dump(exclude_unset=True, mode="json").items():
+    changes = payload.model_dump(exclude_unset=True, mode="json")
+    prospect_score_changed = "prospect_score" in changes
+    prospect_score = changes.pop("prospect_score", None)
+
+    person = (
+        await lock_person_for_lifecycle(session, person_id)
+        if prospect_score_changed
+        else await get_person_or_404(person_id, session)
+    )
+    if person is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    for field, value in changes.items():
         setattr(person, field, value)
+    if prospect_score_changed:
+        try:
+            update_current_prospect_score(person, prospect_score)
+        except LifecycleError as error:
+            await session.rollback()
+            raise lifecycle_http_error(error) from error
     await session.commit()
     return serialize_person(await get_person_or_404(person.id, session))
 
 
 @router.delete("/{person_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_person(
-    person_id: UUID, session: AsyncSession = Depends(get_db_session)
-) -> None:
+async def delete_person(person_id: UUID, session: AsyncSession = Depends(get_db_session)) -> None:
     person = await get_person_or_404(person_id, session)
     await session.execute(delete(OrganizationRole).where(OrganizationRole.person_id == person.id))
     await session.delete(person)
     await session.commit()
-
-
-
-
-

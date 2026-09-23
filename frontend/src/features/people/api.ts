@@ -1,4 +1,4 @@
-import { PeopleResponse, PersonFormValues, PersonRecord } from "./types";
+import { LifecycleStage, PeopleResponse, PersonFormValues, PersonRecord } from "./types";
 
 export type PeopleSort =
   | "newest"
@@ -16,10 +16,21 @@ export type PeopleSort =
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
+/** FastAPI returns a string `detail` for domain errors and an array of field errors for validation failures. */
+async function errorMessage(response: Response, fallback: string): Promise<string> {
+  const detail = (await response.json().catch(() => null))?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && typeof detail[0]?.msg === "string") return detail[0].msg;
+  return fallback;
+}
+
 export function peopleUrl(page: number, pageSize: number, query: string, lifecycleStage: string, sort: PeopleSort) {
   const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
   if (query.trim()) params.set("q", query.trim());
-  if (lifecycleStage) params.set("lifecycle_stage", lifecycleStage);
+  // "Investors" is a tab on the People page but not a lifecycle stage: it lists people holding an
+  // investor role, so it filters on role instead.
+  if (lifecycleStage === "investor") params.set("role_type", "investor");
+  else if (lifecycleStage) params.set("lifecycle_stage", lifecycleStage);
   params.set("sort", sort);
   return `${apiUrl}/api/people?${params.toString()}`;
 }
@@ -60,21 +71,27 @@ export async function savePerson(
     throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
   }
   if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.detail ?? "Could not save person.");
+    throw new Error(await errorMessage(response, "Could not save person."));
   }
   return response.json();
 }
 
-export type NewPersonRole = { organization_id: string; role_type: string };
+/** Where a new person enters the lifecycle. See `PersonLifecycleCreate` in the backend schemas. */
+export type NewPersonLifecycle = {
+  stage: LifecycleStage;
+  /** Search fund for a searcher; operating company for an operator or exited operator. */
+  organization_id?: string | null;
+  /** Operators and exited operators only: the search that acquired the company. */
+  search_fund_id?: string | null;
+  prospect_score?: number | null;
+};
 
 export type NewPersonPayload = {
   first_name: string;
   last_name: string;
   email?: string | null;
   linkedin_url?: string | null;
-  lifecycle_stage: string;
-  prospect_score?: number | null;
+  lifecycle: NewPersonLifecycle;
   lead_source?: string | null;
   country?: string | null;
   endurance_leads?: string[] | null;
@@ -82,7 +99,6 @@ export type NewPersonPayload = {
   mba_school?: string | null;
   undergrad_school?: string | null;
   graduation_year?: number | null;
-  roles?: NewPersonRole[];
 };
 
 export async function createPerson(payload: NewPersonPayload): Promise<PersonRecord> {
@@ -97,10 +113,43 @@ export async function createPerson(payload: NewPersonPayload): Promise<PersonRec
     throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
   }
   if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.detail ?? "Could not create person.");
+    throw new Error(await errorMessage(response, "Could not create person."));
   }
   return response.json();
+}
+
+export type LifecycleTransitionPayload = {
+  stage: LifecycleStage;
+  organization_id?: string | null;
+  prospect_score?: number | null;
+  /** YYYY-MM-DD in the user's local calendar. */
+  effective_on?: string | null;
+  note?: string | null;
+};
+
+async function postLifecycle(personId: string, action: "transitions" | "undo", body?: LifecycleTransitionPayload): Promise<PersonRecord> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/people/${personId}/lifecycle/${action}`, {
+      method: "POST",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) throw new Error(await errorMessage(response, "Could not update the lifecycle stage."));
+  return response.json();
+}
+
+/** Closes the person's current stage and opens `payload.stage`, recorded in their history. */
+export function transitionLifecycle(personId: string, payload: LifecycleTransitionPayload): Promise<PersonRecord> {
+  return postLifecycle(personId, "transitions", payload);
+}
+
+/** Reverts the most recent transition, for correcting a mistake. */
+export function undoLifecycleTransition(personId: string): Promise<PersonRecord> {
+  return postLifecycle(personId, "undo");
 }
 
 export async function deletePerson(personId: string): Promise<void> {
@@ -115,8 +164,7 @@ export async function bulkDeletePeople(personIds: string[]): Promise<number> {
     body: JSON.stringify({ person_ids: personIds }),
   });
   if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.detail ?? "Could not delete people.");
+    throw new Error(await errorMessage(response, "Could not delete people."));
   }
   const result: { deleted_count: number } = await response.json();
   return result.deleted_count;

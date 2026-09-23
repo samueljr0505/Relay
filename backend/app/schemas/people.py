@@ -1,17 +1,71 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from app.models import PersonLifecycleStage, RoleType
 
+# Searcher and operator are lifecycle stages (person_lifecycle_periods), not free-standing roles.
+LIFECYCLE_ROLE_TYPES = frozenset({RoleType.SEARCHER, RoleType.OPERATOR})
+
 
 class PersonRoleCreate(BaseModel):
+    """A non-lifecycle affiliation, such as an advisor or board seat."""
+
     organization_id: UUID
     role_type: RoleType
+
+    @field_validator("role_type")
+    @classmethod
+    def reject_lifecycle_roles(cls, value: RoleType) -> RoleType:
+        if value in LIFECYCLE_ROLE_TYPES:
+            raise ValueError(
+                f"'{value.value}' is a lifecycle stage; set it with `lifecycle`, not `roles`."
+            )
+        return value
+
     title: str | None = Field(default=None, max_length=150)
     starts_at: date | None = None
     ends_at: date | None = None
+
+
+class PersonLifecycleCreate(BaseModel):
+    """Where a new person enters the lifecycle.
+
+    - prospect: no organization; optional `prospect_score`
+    - searcher: `organization_id` is the search fund
+    - operator / exited_operator: `organization_id` is the operating company, and the optional
+      `search_fund_id` records the search that acquired it as an earlier searcher period
+    """
+
+    stage: PersonLifecycleStage = PersonLifecycleStage.PROSPECT
+    organization_id: UUID | None = None
+    search_fund_id: UUID | None = None
+    prospect_score: int | None = Field(default=None, ge=0, le=5)
+    started_on: date | None = None
+
+
+class LifecycleTransitionCreate(BaseModel):
+    stage: PersonLifecycleStage
+    organization_id: UUID | None = None
+    prospect_score: int | None = Field(default=None, ge=0, le=5)
+    # When the move happened in the real world. Defaults to today.
+    effective_on: date | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class LifecyclePeriodRead(BaseModel):
+    id: UUID
+    sequence: int
+    stage: PersonLifecycleStage
+    organization_id: UUID | None
+    organization_name: str | None
+    prospect_score: int | None
+    started_on: date | None
+    ended_on: date | None
+    is_current: bool
+    note: str | None
+    created_at: datetime
 
 
 class PersonCreate(BaseModel):
@@ -24,8 +78,7 @@ class PersonCreate(BaseModel):
     undergrad_school: str | None = Field(default=None, max_length=200)
     graduation_year: int | None = Field(default=None, ge=1950, le=2100)
     country: str | None = Field(default=None, max_length=100)
-    lifecycle_stage: PersonLifecycleStage = PersonLifecycleStage.PROSPECT
-    prospect_score: int | None = Field(default=None, ge=0, le=5)
+    lifecycle: PersonLifecycleCreate = Field(default_factory=PersonLifecycleCreate)
     lead_source: str | None = Field(default=None, max_length=150)
     endurance_leads: list[str] | None = None
     endurance_backed: bool = False
@@ -40,7 +93,8 @@ class PersonUpdate(BaseModel):
     linkedin_url: HttpUrl | None = None
     mba_school: str | None = Field(default=None, max_length=200)
     country: str | None = Field(default=None, max_length=100)
-    lifecycle_stage: PersonLifecycleStage | None = None
+    # Applies to the current prospect period. Changing stage is a transition, not an update:
+    # POST /api/people/{person_id}/lifecycle/transitions.
     prospect_score: int | None = Field(default=None, ge=0, le=5)
 
 
@@ -67,7 +121,8 @@ class PersonRead(BaseModel):
     undergrad_school: str | None
     graduation_year: int | None
     country: str | None
-    lifecycle_stage: PersonLifecycleStage
+    # Denormalized from the current lifecycle period for list views.
+    lifecycle_stage: PersonLifecycleStage | None
     prospect_score: int | None
     lead_source: str | None
     endurance_leads: list[str] | None
@@ -75,6 +130,8 @@ class PersonRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     roles: list[PersonRoleRead]
+    # Full history, oldest first. The entry with is_current=true matches lifecycle_stage.
+    lifecycle: list[LifecyclePeriodRead]
 
 
 class PersonListResponse(BaseModel):

@@ -13,10 +13,13 @@ to that account implicitly.
 
 - `Organization`: an investor, search fund, operating company, holding company,
   advisor, lender, or broker.
-- `Person`: a human being who can hold multiple roles across organizations.
+- `Person`: a human being. Identity and profile only.
+- `LifecyclePeriod`: one stretch of time a person spent in an ETA lifecycle stage
+  (prospect, searcher, operator, exited operator). A person's periods are their history;
+  exactly one is current.
 - `SearchFund`: search-specific details for a search-fund organization.
-- `OrganizationRole`: connects a person to an organization as a searcher,
-  operator, investor, broker, or another role.
+- `OrganizationRole`: connects a person to an organization in a role that is *not*
+  part of the lifecycle: investor, advisor, broker, lender, board member.
 - `Investment`: records an investor organization providing capital to another
   organization.
 - `OwnershipRelationship`: records an organization owning another organization.
@@ -32,171 +35,178 @@ ABC Search Fund (search-fund organization)
 Apple (operating-company organization)
   -> OwnershipRelationship after closing
 Jordan Smith (person)
-  -> OrganizationRole: operator of Apple
+  -> LifecyclePeriod 1: searcher   @ ABC Search Fund   (closed)
+  -> LifecyclePeriod 2: operator   @ Apple             (current)
 ```
 
 ## The People domain
 
-### The problem with the current shape
+### The rule
 
-`people` is a single wide table carrying four unrelated kinds of information:
-identity, education, Endurance's funnel position, and career role. The column
-`lifecycle_stage` conflates two independent axes:
+A person is in **exactly one lifecycle stage at a time**, and moves through the stages
+over their career:
 
 ```text
-prospect          a PIPELINE state   - Endurance may invest in them
-searcher          a CAREER role      - a fact about their working life
-operator          a CAREER role
-investor          a CAREER role
-exited_operator   a CAREER state
+  PROSPECT ──launches search──> SEARCHER ──acquires──> OPERATOR ──sells──> EXITED OPERATOR
 ```
 
-A searcher Endurance has not contacted yet is both `prospect` and `searcher`, and
-one column cannot say that. The ETA pattern that matters most is worse: an exited
-operator who now angel-invests in search funds is `exited_operator` *and*
-`investor` at the same time. One column forces a choice and silently loses the
-other fact.
+That is the usual path. The full set of legal moves, including the less common ones:
 
-### The two axes
+| From | Allowed next stages |
+| --- | --- |
+| prospect | searcher, operator |
+| searcher | operator, prospect (search ended without a deal) |
+| operator | exited operator |
+| exited operator | searcher, operator (serial entrepreneurs) |
 
-| Axis | Question | Where it lives |
+The table lives in one place, `ALLOWED_TRANSITIONS` in
+`backend/app/services/lifecycle.py`. The frontend keeps a copy in
+`frontend/src/features/people/lifecycle.ts`, but only to decide which buttons to show;
+the backend has the final say.
+
+### Why a history table, not a column
+
+Before this change, `people.lifecycle_stage` was one editable string. Changing a
+searcher to an operator overwrote the value, so the CRM forgot they had ever been a
+searcher, when it happened, and at which fund. The prospect score and the
+search fund / operating company were also stored in separate places that could
+disagree with the stage.
+
+Now the stage is not stored on the person at all. It is the `stage` of their one
+**current** row in `person_lifecycle_periods`. A transition never edits a stage in
+place. It *closes* the current row and *appends* a new one. The old rows are the
+history.
+
+### `person_lifecycle_periods`
+
+```text
+id               uuid        PK
+person_id        uuid        FK -> people.id  ON DELETE CASCADE
+sequence         smallint    1, 2, 3 … order within this person's history
+stage            enum        PROSPECT | SEARCHER | OPERATOR | EXITED_OPERATOR
+organization_id  uuid NULL   FK -> organizations.id  ON DELETE RESTRICT
+                             searcher: the search fund
+                             operator / exited operator: the operating company
+                             prospect: always NULL
+prospect_score   smallint    0-5, prospects only
+started_on       date NULL   real-world start date, NULL = unknown
+ended_on         date NULL   real-world end date,   NULL = unknown or still current
+is_current       boolean     true on exactly one row per person
+note             text NULL   free-text context ("Sold to strategic buyer")
+created_at       timestamptz when the row was recorded
+updated_at       timestamptz
+```
+
+Example, one person's full journey:
+
+```text
+seq  stage            organization        score  started_on  ended_on    is_current
+ 1   PROSPECT         —                    5     —           2024-01-15  false
+ 2   SEARCHER         Summit Search         —    2024-01-15  2026-03-01  false
+ 3   OPERATOR         ABC Fire & Safety     —    2026-03-01  2031-09-30  false
+ 4   EXITED_OPERATOR  ABC Fire & Safety     —    2031-09-30  —           true
+```
+
+`started_on` / `ended_on` are business dates entered by people and can be unknown.
+Whether a row is the present one is `is_current`, which is always known. Keeping the
+two apart means a missing date can never make the CRM unsure of someone's current
+stage.
+
+### What the database guarantees
+
+Each rule is enforced by Postgres, so no bug, script, or hand-written SQL can break it:
+
+| Guarantee | Enforced by |
+| --- | --- |
+| At most one current period per person | partial unique index `uq_person_lifecycle_periods_one_current` on `(person_id) WHERE is_current` |
+| No two periods share a position in the history | unique `(person_id, sequence)` |
+| Prospects have no organization; every other stage has one | check `organization_matches_stage` |
+| Only prospects carry a score, and it is 0-5 | check `prospect_score_only_for_prospects` |
+| A period cannot end before it starts | check `ended_after_started` |
+| The current period has no end date | check `current_has_no_end` |
+| Deleting a person deletes their history | `ON DELETE CASCADE` |
+| An organization referenced by history cannot be deleted | `ON DELETE RESTRICT` |
+
+The service layer (`app/services/lifecycle.py`) enforces the rules that span rows or
+tables, which a check constraint cannot see:
+
+- every person has at least one period, and so always has a current stage;
+- only the moves in the transition table are allowed;
+- a searcher's organization really is a `search_fund`, and an operator's is an
+  `operating_company`;
+- a transition cannot be dated before the stage it closes began;
+- concurrent transitions for one person are serialized with `SELECT … FOR UPDATE`.
+
+### How the API writes it
+
+| Action | Endpoint | What happens in the database (one transaction) |
 | --- | --- | --- |
-| Career | What do they do, and where? | `organization_roles` |
-| Pipeline | Where are they in Endurance's funnel? | `person_pipeline` |
+| Add a person | `POST /api/people` with `lifecycle` | inserts the person and their first period(s) |
+| Change stage | `POST /api/people/{id}/lifecycle/transitions` | closes the current period (`is_current=false`, `ended_on=effective date`), inserts the next with `sequence + 1` |
+| Undo a mistake | `POST /api/people/{id}/lifecycle/undo` | deletes the current period, reopens the previous one |
+| Read history | `GET /api/people/{id}/lifecycle` | periods, oldest first |
 
-A person can hold several career roles at once and over time. A person has at
-most one open pipeline entry. Keeping them apart is what lets both be true.
+Adding a person records what the form knows as history:
 
-### Tables
+| Added as | Periods created |
+| --- | --- |
+| Prospect | prospect (current) |
+| Searcher + fund | searcher @ fund (current) |
+| Operator + company (+ optional fund) | [searcher @ fund, closed] → operator @ company (current) |
+| Exited + company (+ optional fund) | [searcher @ fund, closed] → operator @ company (closed) → exited @ company (current) |
 
-`people` - identity only.
+Undo is the only operation that removes history. It exists for correcting mistaken
+clicks. Record real events with a transition.
 
-```text
-id, first_name, last_name, email (unique), phone, linkedin_url,
-country_code, created_at, updated_at
+### How the People page reads it
+
+Every list query joins each person to their single current period:
+
+```sql
+FROM people
+LEFT JOIN person_lifecycle_periods current_period
+       ON current_period.person_id = people.id AND current_period.is_current
 ```
 
-`users` - Endurance team members. Distinct from `people`, who are CRM contacts.
-Needed so ownership, assignment, and audit trails can be real foreign keys
-instead of name strings.
+- **Tabs** (Prospects, Searchers, …) filter on `current_period.stage`. A person
+  appears in exactly one stage tab.
+- **Tab counts** are `GROUP BY current_period.stage`, served by the partial index
+  `ix_person_lifecycle_periods_current_stage`.
+- **Sort by stage** uses the native enum, which Postgres orders by declaration:
+  prospect → searcher → operator → exited operator.
+- **Search Fund / Operating Co columns** show the organization of the person's most
+  recent searcher / operator period. So an operator still shows the fund that
+  acquired their company.
+- The **Investors** tab is not a lifecycle stage. It lists people with an `investor`
+  row in `organization_roles`.
 
-```text
-id, email (unique), display_name, is_active, created_at, updated_at
-```
-
-`schools` + `person_education` - replaces `mba_school`, `undergrad_school`, and
-`graduation_year`. A person may hold several degrees, and "MBA: Top 10" has to be
-a query rather than string matching against free text.
-
-```text
-schools:           id, name, country_code, tier
-person_education:  id, person_id, school_id, degree, graduation_year
-                   unique (person_id, school_id, degree)
-```
-
-`organization_roles` - unchanged in shape, and already correct. This is the
-career axis. `starts_at` / `ends_at` make it the career history table too, so no
-separate history table is needed.
-
-```text
-id, person_id, organization_id, role_type, title, starts_at, ends_at
-```
-
-`pipeline_stages` - lookup, so stages can be reordered or renamed without a
-schema change.
-
-```text
-id, key, label, sort_order, is_terminal
-seed: researching, contacted, qualified, diligence, committed, invested, passed
-```
-
-`person_pipeline` - the "prospect" concept. One row per person Endurance is
-evaluating. Absence of a row means they are simply a contact, not a prospect.
-
-```text
-id, person_id (unique), stage_id, owner_id -> users, source_id -> lead_sources,
-score (0-5), next_action_at, entered_stage_at, created_at, updated_at
-```
-
-`pipeline_events` - append-only stage history. Answers "how long did they sit in
-diligence" and "who moved them", which a mutable column cannot.
-
-```text
-id, person_pipeline_id, from_stage_id, to_stage_id, changed_by -> users,
-changed_at, note
-```
-
-`lead_sources` - lookup, replacing the free-text `lead_source`.
-
-```text
-id, key, label
-```
-
-`person_assignments` - replaces the `endurance_leads` JSONB array.
-
-```text
-id, person_id, user_id, assignment_role ('lead' | 'secondary')
-unique (person_id, user_id)
-```
+API responses still include `lifecycle_stage` and `prospect_score` on each person,
+filled in from the current period for convenience, plus the full `lifecycle` array.
 
 ### Relationships
 
 ```text
-                          schools
-                             | 1
-                             | N
-   people 1 ------- N person_education
-
-   people 1 ------- N organization_roles N ------- 1 organizations
-                                                        | 1
-                                                        | 0..1
-                                                    search_funds
-
-   people 1 ------- 0..1 person_pipeline 1 ------- N pipeline_events
-                              | N                        | N
-                              | 1                        | 1
-                    pipeline_stages / lead_sources     users
-
-   people 1 ------- N person_assignments N ------- 1 users
+   people 1 ─────── N person_lifecycle_periods N ─────── 0..1 organizations
+     │                (exactly 1 is_current)                    │ 1
+     │                                                          │ 0..1
+     │                                                      search_funds
+     │
+     └── 1 ─────── N organization_roles N ─────── 1 organizations
+                   (investor, advisor, broker, lender — not lifecycle)
 ```
 
-### Where the current columns go
+### Not changed yet
 
-| Column on `people` today | Destination |
-| --- | --- |
-| `mba_school`, `undergrad_school`, `graduation_year` | `person_education` + `schools` |
-| `lifecycle_stage` | split: `organization_roles` (career) and `person_pipeline.stage_id` (funnel) |
-| `prospect_score`, `lead_source` | `person_pipeline` |
-| `endurance_leads` | `person_assignments` + `users` |
-| `endurance_backed` | derived from `Investment`; it describes a fund or company, not a person |
+These columns on `people` are out of scope for this change and still need their own
+design pass:
 
-`people` goes from 15 columns to 8.
-
-### The People page tabs become queries
-
-| Tab | Definition |
-| --- | --- |
-| Prospects | has a `person_pipeline` row in a non-terminal stage |
-| Searchers | open `searcher` role (`ends_at IS NULL`) |
-| Operators | open `operator` role |
-| Exited Operators | `operator` role with `ends_at IS NOT NULL` |
-| Investors | open `investor` role |
-
-These overlap on purpose. One person legitimately appears under several tabs,
-which is the behaviour the single column made impossible.
-
-### Deliberate non-normalizations
-
-Normalizing has a cost and these are not worth paying:
-
-- `country_code` stays a column on `people`. A countries table buys nothing.
-- No subtype tables for people. There are no person subtypes once career role
-  moves to `organization_roles`; the fields that looked type-specific were
-  pipeline fields. Contrast `search_funds`, which is a genuine subtype of
-  `organizations` and should stay.
-- No denormalized `lifecycle_stage` cache. The tab counts are joins over
-  indexed foreign keys and stay fast well past the scale of this dataset. Add a
-  materialized view only if measurement says so.
+- `endurance_backed` describes an investment, not a person. Derive it from `Investment`.
+- `endurance_leads` (JSONB names) should become assignments to a `users` table.
+- `mba_school`, `undergrad_school`, `graduation_year` should become `schools` +
+  `person_education` so "Top 10 MBA" is a query, not string matching.
+- `lead_source` is free text and should become a lookup table.
+- Transitions do not record *who* made them, because there is no `users` table yet.
+  Add `created_by -> users.id` to `person_lifecycle_periods` once there is one.
 
 ## Modeling decisions
 
@@ -209,32 +219,29 @@ Normalizing has a cost and these are not worth paying:
 - ETA financial concepts such as purchase price, EBITDA, SDE, and purchase
   multiple live on an opportunity while it is being evaluated.
 - AI automation and suggestions should consume CRM events later; they should not
-  be mixed into the core organization and ownership tables.- A person's career role and their position in Endurance's funnel are separate
-  axes and must not share a column. See "The People domain" above.
-- Pipeline stage transitions are recorded as events, not just as a mutable
-  column, because time-in-stage and attribution are reporting requirements.
-- Lookup tables (`pipeline_stages`, `lead_sources`, `schools`) exist so business
-  vocabulary can change without a migration.
-- `users` is separate from `people`. Team members and CRM contacts have
-  different lifecycles, and conflating them makes permissions impossible later.
+  be mixed into the core organization and ownership tables.- A person is in exactly one lifecycle stage at a time. The stage is derived from
+  their current `person_lifecycle_periods` row, never stored on `people`.
+- Stage changes are commands (`POST …/transitions`) that append history, not
+  field updates, because time-in-stage and "what fund were they at" are
+  reporting requirements a mutable column cannot answer.
+- Searcher and operator are lifecycle stages, not `organization_roles`. The API
+  rejects them in `roles` so the two can never disagree.
 
-## Migration path
+## Migration
 
-This is ordered so nothing is destructive until the backfill is verified.
+Alembic revision `7b3e41c9a2d5_person_lifecycle_periods` makes the change:
 
-1. Adopt Alembic. `Base.metadata.create_all` creates missing tables but never
-   missing columns, so every model change since the last fresh database is
-   already invisible to existing environments. Nothing below is safe without it.
-2. Create the lookup tables and seed them: `users`, `schools`, `lead_sources`,
-   `pipeline_stages`.
-3. Create `person_education`, `person_pipeline`, `pipeline_events`,
-   `person_assignments`.
-4. Backfill. `mba_school` / `undergrad_school` become `person_education` rows;
-   people with `lifecycle_stage = 'prospect'` get a `person_pipeline` row
-   carrying `prospect_score` and `lead_source`; other lifecycle values become
-   `organization_roles` where an organization is known, and are otherwise
-   reported for manual triage.
-5. Add `ondelete="CASCADE"` to `organization_roles.person_id`, and a unique
-   constraint on `people.email`.
-6. Update the API and UI to read the new shape.
-7. Drop the migrated columns from `people` only after step 6 ships.
+1. Creates the `lifecyclestage` enum and `person_lifecycle_periods` with all
+   constraints and indexes.
+2. Backfills one history per person from the legacy `people.lifecycle_stage` /
+   `prospect_score` and their searcher/operator `organization_roles`, keeping those
+   roles' dates. A non-prospect who had a legacy score gets a leading, closed
+   prospect period so the score is not lost.
+3. Deletes the searcher/operator `organization_roles` it consumed.
+4. Drops `people.lifecycle_stage` and `people.prospect_score`.
+
+It is all-or-nothing. If any person cannot be mapped (a searcher with no search fund
+role, an operator with no company role, or a legacy stage such as `investor`), the
+migration stops, prints those people, and leaves the database untouched. Fix them
+and rerun. `alembic downgrade -1` restores the old columns and roles from the
+history.

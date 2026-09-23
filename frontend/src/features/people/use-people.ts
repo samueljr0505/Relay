@@ -10,6 +10,11 @@ export const PEOPLE_PAGE_SIZE = PEOPLE_PAGE_SIZE_OPTIONS[0];
 
 const EMPTY_RESPONSE: PeopleResponse = { items: [], total: 0, lifecycle_counts: {}, page: 1, page_size: PEOPLE_PAGE_SIZE, has_next: false };
 
+function adjustCount(counts: Record<string, number>, stage: string | null, delta: number) {
+  if (!stage) return counts;
+  return { ...counts, [stage]: Math.max(0, (counts[stage] ?? 0) + delta) };
+}
+
 function lastPageFor(total: number, pageSize: number) {
   return Math.max(1, Math.ceil(total / pageSize));
 }
@@ -72,7 +77,7 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
       // Trimming keeps the page at its size; the displaced record moves to the next page.
       items: sort === "newest" ? [person, ...current.items].slice(0, pageSize) : [...current.items, person],
       total: current.total + 1,
-      lifecycle_counts: { ...current.lifecycle_counts, [person.lifecycle_stage]: (current.lifecycle_counts[person.lifecycle_stage] ?? 0) + 1 },
+      lifecycle_counts: adjustCount(current.lifecycle_counts, person.lifecycle_stage, 1),
       has_next: current.page * pageSize < current.total + 1,
     }));
   }
@@ -82,10 +87,7 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
     else await bulkDeletePeople(personIds);
     const deleted = response.items.filter((person) => personIds.includes(person.id));
     setResponse((current) => {
-      const lifecycleCounts = { ...current.lifecycle_counts };
-      for (const person of deleted) {
-        lifecycleCounts[person.lifecycle_stage] = Math.max(0, (lifecycleCounts[person.lifecycle_stage] ?? 0) - 1);
-      }
+      const lifecycleCounts = deleted.reduce((counts, person) => adjustCount(counts, person.lifecycle_stage, -1), current.lifecycle_counts);
       return {
         ...current,
         items: current.items.filter((person) => !personIds.includes(person.id)),
@@ -102,5 +104,14 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
     setResponse((current) => ({ ...current, items: current.items.map((item) => (item.id === person.id ? person : item)) }));
   }
 
-  return { ...response, page, error, setPage, save, add, remove, replace };
+  /**
+   * A stage change moves the person between tabs and changes the tab counts, which only the server
+   * can recompute, so show the new record at once and then refetch.
+   */
+  function applyStageChange(person: PersonRecord) {
+    replace(person);
+    refresh();
+  }
+
+  return { ...response, page, error, setPage, save, add, remove, replace, applyStageChange };
 }

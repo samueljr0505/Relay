@@ -87,15 +87,28 @@ Current resources:
 
 ## Database migrations
 
-Run the checked-in SQL migration before starting the backend against an existing
-database:
+The schema is owned by Alembic. Bring a database up to date before starting the API,
+from `backend/`:
 
 ```bash
-psql "$DATABASE_URL" -f backend/migrations/001_people_profile_fields.sql
+PYTHONPATH=. ../.venv/bin/alembic upgrade head
 ```
 
-The migration is idempotent and adds the People profile fields used by the UI:
-MBA school, country, lifecycle stage, and prospect score.
+The `.sql` files in `backend/migrations/` are superseded history; do not run them.
+
+## Tests
+
+Backend tests run against a real, throwaway Postgres database. They migrate it to head
+and truncate every table after each test, so never point them at data you want to keep:
+
+```bash
+cd backend
+docker exec infrastructure-postgres-1 createdb -U crm crm_test   # once
+TEST_DATABASE_URL=postgresql+asyncpg://crm:crm-local-password@localhost:5432/crm_test \
+  PYTHONPATH=. ../.venv/bin/pytest
+```
+
+Without `TEST_DATABASE_URL` the tests are skipped.
 
 ## Organizations
 
@@ -210,29 +223,48 @@ Content-Type: application/json
   "linkedin_url": "https://www.linkedin.com/in/sarah-chen",
   "mba_school": "Stanford GSB",
   "country": "United States",
-  "lifecycle_stage": "searcher",
-  "prospect_score": 5,
-  "roles": []
+  "lifecycle": {"stage": "searcher", "organization_id": "SEARCH_FUND_ID"}
 }
 ```
 
-Supported lifecycle stages are `prospect`, `searcher`, `operator`, `investor`,
-`exited_operator`, and `other`. `prospect_score` is optional and must be from
-`0` through `5`.
+`lifecycle` says where the person enters the ETA lifecycle. It defaults to
+`{"stage": "prospect"}`.
 
-An affiliation can be created with the person by adding an existing organization
-ID to `roles`:
+| `stage` | `organization_id` | Other fields |
+| --- | --- | --- |
+| `prospect` | must be omitted | `prospect_score` 0-5, optional |
+| `searcher` | required, a `search_fund` | |
+| `operator` | required, an `operating_company` | `search_fund_id`, optional: the search that acquired it |
+| `exited_operator` | required, the `operating_company` they exited | `search_fund_id`, optional |
+
+`started_on` (a date) is optional for every stage. A missing or wrong-type
+organization returns `422`. See [data-model.md](data-model.md#the-people-domain) for
+how this becomes history rows.
+
+`roles` is for affiliations outside the lifecycle (investor, advisor, broker,
+lender). `searcher` and `operator` are rejected there with `422`; use `lifecycle`.
 
 ```json
-[{"organization_id": "ORGANIZATION_ID", "role_type": "searcher", "title": "Founder"}]
+"roles": [{"organization_id": "ORGANIZATION_ID", "role_type": "advisor", "title": "Board advisor"}]
 ```
 
-Unknown organization IDs return `422`.
+Every person in a response carries `lifecycle_stage` and `prospect_score` from their
+current stage, and `lifecycle`, their full history oldest first:
+
+```json
+"lifecycle": [
+  {"sequence": 1, "stage": "prospect", "organization_name": null, "prospect_score": 5,
+   "started_on": null, "ended_on": "2024-01-15", "is_current": false, "note": null, ...},
+  {"sequence": 2, "stage": "searcher", "organization_name": "Summit Search",
+   "prospect_score": null, "started_on": "2024-01-15", "ended_on": null,
+   "is_current": true, "note": null, ...}
+]
+```
 
 ### List people
 
 ```http
-GET /api/people?page=1&page_size=25&q=sarah&lifecycle_stage=searcher&role_type=searcher&sort=newest
+GET /api/people?page=1&page_size=25&q=sarah&lifecycle_stage=searcher&role_type=advisor&sort=newest
 ```
 
 The response contains `items`, `total`, `lifecycle_counts`, `page`, `page_size`,
@@ -251,7 +283,8 @@ PATCH /api/people/{person_id}
 DELETE /api/people/{person_id}
 ```
 
-Deleting an individual person also removes their normalized organization roles.
+Deleting an individual person also removes their organization roles and lifecycle
+history.
 
 ### Delete multiple people
 
@@ -279,10 +312,66 @@ PATCH is partial. For example:
 ```json
 {
   "linkedin_url": "https://www.linkedin.com/in/sarah-chen-updated",
-  "prospect_score": 4,
-  "lifecycle_stage": "operator"
+  "prospect_score": 4
 }
 ```
+
+`prospect_score` updates the current prospect stage; sending a non-null score for
+someone who is not a prospect returns `409`. PATCH cannot change the stage. Use a
+transition.
+
+## Lifecycle transitions
+
+A stage change closes the person's current stage and opens the next one in a single
+transaction, so history is never lost or out of sync.
+
+### Change stage
+
+```http
+POST /api/people/{person_id}/lifecycle/transitions
+Content-Type: application/json
+```
+
+```json
+{
+  "stage": "operator",
+  "organization_id": "OPERATING_COMPANY_ID",
+  "effective_on": "2026-03-01",
+  "note": "Closed acquisition of ABC Fire"
+}
+```
+
+`effective_on` is the real-world date (defaults to today, UTC; the UI sends the
+user's local date). The previous stage gets it as `ended_on`, and the new stage as
+`started_on`. Returns `201` with the updated person.
+
+| Current stage | Allowed `stage` |
+| --- | --- |
+| prospect | searcher, operator |
+| searcher | operator, prospect |
+| operator | exited_operator |
+| exited_operator | searcher, operator |
+
+Errors: `409` for a move not in the table or to the current stage; `422` for a
+missing or wrong-type organization, a `prospect_score` on a non-prospect, or an
+`effective_on` earlier than the current stage's start.
+
+### Undo the last change
+
+```http
+POST /api/people/{person_id}/lifecycle/undo
+```
+
+Deletes the current stage and reopens the previous one. Use it to correct a mistake,
+not to record events. Returns `409` if there is only one stage.
+
+### Read history
+
+```http
+GET /api/people/{person_id}/lifecycle
+```
+
+Returns the periods, oldest first.
 
 ## ETA example workflow
 
@@ -294,7 +383,8 @@ Create these records in order:
 3. Create Apple as an operating_company organization
 4. Later: create an investment linking Endurance to ABC Search Fund
 5. Later: create an opportunity linking ABC Search Fund to Apple
-6. Later: create an operator person and assign the operator role to Apple
+6. Create a person with `lifecycle: {"stage": "searcher", "organization_id": <ABC Search Fund>}`,
+   then transition them to `operator` at Apple
 ```
 
 The current API implements organization and people CRUD. Investments,
