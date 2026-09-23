@@ -4,7 +4,7 @@ import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 
 import Dropdown from "@/components/dropdown";
 import OrgSelect from "@/components/org-select";
-import { createPerson } from "@/features/people/api";
+import { createPerson, NewPersonLifecycle } from "@/features/people/api";
 import { LifecycleStage, PersonRecord } from "@/features/people/types";
 import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/features/organizations/api";
 
@@ -122,6 +122,9 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
     if (!lastName.trim()) nextErrors.lastName = "Last name is required.";
     if (email.trim() && !EMAIL_PATTERN.test(email.trim())) nextErrors.email = "Enter a valid email address.";
     if (!isValidLinkedIn(linkedinUrl)) nextErrors.linkedinUrl = "Enter a valid LinkedIn URL.";
+    // Mirrors the backend rule: every stage after prospect is tied to an organization.
+    if (stage === "searcher" && !searchFundId) nextErrors.organization = "Select the search fund.";
+    if ((stage === "operator" || stage === "exited_operator") && !operatingCompanyId) nextErrors.organization = "Select the operating company.";
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   }
@@ -130,12 +133,11 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
     event.preventDefault();
     setSubmitError("");
     if (!validate()) return;
-    const roles: { organization_id: string; role_type: string }[] = [];
-    if (stage === "searcher" && searchFundId) roles.push({ organization_id: searchFundId, role_type: "searcher" });
-    if ((stage === "operator" || stage === "exited_operator")) {
-      if (operatingCompanyId) roles.push({ organization_id: operatingCompanyId, role_type: "operator" });
-      if (searchFundId) roles.push({ organization_id: searchFundId, role_type: "searcher" });
-    }
+    const lifecycle: NewPersonLifecycle =
+      stage === "prospect" ? { stage, prospect_score: prospectScore }
+      : stage === "searcher" ? { stage, organization_id: searchFundId }
+      // The optional search fund becomes an earlier, closed searcher period in the person's history.
+      : { stage, organization_id: operatingCompanyId, search_fund_id: searchFundId || null };
     setSubmitting(true);
     try {
       const person = await createPerson({
@@ -143,16 +145,14 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
         last_name: lastName.trim(),
         email: email.trim() || null,
         linkedin_url: normalizeLinkedIn(linkedinUrl),
-        lifecycle_stage: stage,
+        lifecycle,
         country: country.trim() || null,
         endurance_leads: enduranceLeads.length ? enduranceLeads : null,
         mba_school: mbaSchool.trim() || null,
         undergrad_school: undergradSchool.trim() || null,
         graduation_year: graduationYear ? Number(graduationYear) : null,
-        prospect_score: stage === "prospect" ? prospectScore : null,
         lead_source: stage === "prospect" ? (leadSource.trim() || null) : null,
         endurance_backed: stage === "operator" ? enduranceBacked : false,
-        roles,
       });
       onCreated(person);
       onClose();
@@ -234,8 +234,9 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
                 {stage === "searcher" && (
                   <div className="form-grid two">
                     <div className="form-field span-2">
-                      <div className="field-head"><label htmlFor="ap-search-fund">Search Fund</label></div>
+                      <div className="field-head"><label htmlFor="ap-search-fund">Search Fund<span className="required-mark">*</span></label></div>
                       <OrgSelect id="ap-search-fund" organizations={searchFunds} value={searchFundId} onChange={setSearchFundId} onCreate={(name) => handleCreateOrg("search_fund", name)} placeholder="Select or search fund…" createLabel="Create Search Fund" />
+                      {errors.organization && <p className="field-error">{errors.organization}</p>}
                     </div>
                     <Field label="Country" htmlFor="ap-country-searcher">
                       <input id="ap-country-searcher" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
@@ -249,8 +250,9 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
                 {stage === "operator" && (
                   <div className="form-grid two">
                     <div className="form-field span-2">
-                      <div className="field-head"><label htmlFor="ap-opco">Operating Company</label></div>
+                      <div className="field-head"><label htmlFor="ap-opco">Operating Company<span className="required-mark">*</span></label></div>
                       <OrgSelect id="ap-opco" organizations={operatingCompanies} value={operatingCompanyId} onChange={setOperatingCompanyId} onCreate={(name) => handleCreateOrg("operating_company", name)} placeholder="Select operating company…" createLabel="Create Operating Company" />
+                      {errors.organization && <p className="field-error">{errors.organization}</p>}
                     </div>
                     <Field label="Search Fund" htmlFor="ap-search-fund-op">
                       <OrgSelect id="ap-search-fund-op" organizations={searchFunds} value={searchFundId} onChange={setSearchFundId} onCreate={(name) => handleCreateOrg("search_fund", name)} placeholder="Select or search fund…" createLabel="Create Search Fund" />
@@ -272,7 +274,7 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
 
                 {stage === "exited_operator" && (
                   <div className="form-grid two">
-                    <Field label="Operating Company" htmlFor="ap-opco-exited">
+                    <Field label="Operating Company" htmlFor="ap-opco-exited" required error={errors.organization}>
                       <OrgSelect id="ap-opco-exited" organizations={operatingCompanies} value={operatingCompanyId} onChange={setOperatingCompanyId} onCreate={(name) => handleCreateOrg("operating_company", name)} placeholder="Select operating company…" createLabel="Create Operating Company" />
                     </Field>
                     <Field label="Search Fund" htmlFor="ap-search-fund-exited">

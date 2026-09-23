@@ -5,7 +5,22 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, Uuid, func
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -58,12 +73,16 @@ class RoleType(StrEnum):
 
 
 class PersonLifecycleStage(StrEnum):
+    """A person's position in the ETA lifecycle. A person is in exactly one stage at a time.
+
+    Declaration order is the natural progression; Postgres sorts the native enum in this order,
+    so sorting by stage reads prospect -> searcher -> operator -> exited.
+    """
+
     PROSPECT = "prospect"
     SEARCHER = "searcher"
     OPERATOR = "operator"
-    INVESTOR = "investor"
     EXITED_OPERATOR = "exited_operator"
-    OTHER = "other"
 
 
 class OpportunityStage(StrEnum):
@@ -100,14 +119,92 @@ class Person(TimestampMixin, Base):
     undergrad_school: Mapped[str | None] = mapped_column(String(200), nullable=True)
     graduation_year: Mapped[int | None] = mapped_column(nullable=True)
     country: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    lifecycle_stage: Mapped[str] = mapped_column(String(50), default=PersonLifecycleStage.PROSPECT, nullable=False)
-    prospect_score: Mapped[int | None] = mapped_column(nullable=True)
     lead_source: Mapped[str | None] = mapped_column(String(150), nullable=True)
     endurance_leads: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     endurance_backed: Mapped[bool] = mapped_column(default=False, nullable=False)
 
     roles: Mapped[list[OrganizationRole]] = relationship(back_populates="person")
     owned_opportunities: Mapped[list[Opportunity]] = relationship(back_populates="owner")
+    lifecycle_periods: Mapped[list[LifecyclePeriod]] = relationship(
+        back_populates="person",
+        order_by="LifecyclePeriod.sequence",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    @property
+    def current_period(self) -> LifecyclePeriod | None:
+        """The open lifecycle period. Requires `lifecycle_periods` to be loaded."""
+        return next((period for period in self.lifecycle_periods if period.is_current), None)
+
+
+class LifecyclePeriod(TimestampMixin, Base):
+    """One stretch of time a person spent in a lifecycle stage.
+
+    The rows for a person, ordered by `sequence`, are their full lifecycle history. Exactly one
+    row is current; a transition closes it and appends the next. Rows are never rewritten to
+    another stage, so the history is the audit trail. See docs/data-model.md.
+    """
+
+    __tablename__ = "person_lifecycle_periods"
+    __table_args__ = (
+        UniqueConstraint(
+            "person_id", "sequence", name="uq_person_lifecycle_periods_person_sequence"
+        ),
+        # At most one open period per person. The service layer guarantees at least one.
+        Index(
+            "uq_person_lifecycle_periods_one_current",
+            "person_id",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
+        # Serves the People tab counts and the stage filter, which only ever read current rows.
+        Index(
+            "ix_person_lifecycle_periods_current_stage",
+            "stage",
+            postgresql_where=text("is_current"),
+        ),
+        CheckConstraint("sequence >= 1", name="ck_person_lifecycle_periods_sequence_positive"),
+        # Prospects are not attached to an organization; every later stage must be.
+        CheckConstraint(
+            "(stage = 'PROSPECT') = (organization_id IS NULL)",
+            name="ck_person_lifecycle_periods_organization_matches_stage",
+        ),
+        CheckConstraint(
+            "prospect_score IS NULL OR (stage = 'PROSPECT' AND prospect_score BETWEEN 0 AND 5)",
+            name="ck_person_lifecycle_periods_prospect_score_only_for_prospects",
+        ),
+        CheckConstraint(
+            "ended_on IS NULL OR started_on IS NULL OR ended_on >= started_on",
+            name="ck_person_lifecycle_periods_ended_after_started",
+        ),
+        CheckConstraint(
+            "NOT (is_current AND ended_on IS NOT NULL)",
+            name="ck_person_lifecycle_periods_current_has_no_end",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    person_id: Mapped[UUID] = mapped_column(
+        ForeignKey("people.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sequence: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    stage: Mapped[PersonLifecycleStage] = mapped_column(
+        Enum(PersonLifecycleStage, name="lifecyclestage"), nullable=False
+    )
+    # The search fund (searcher) or operating company (operator, exited operator).
+    organization_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    prospect_score: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # Real-world dates, when known. Null means unknown, not "still going"; use is_current for that.
+    started_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ended_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    is_current: Mapped[bool] = mapped_column(nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    person: Mapped[Person] = relationship(back_populates="lifecycle_periods")
+    organization: Mapped[Organization | None] = relationship()
 
 
 class Organization(TimestampMixin, Base):
@@ -139,10 +236,12 @@ class Organization(TimestampMixin, Base):
         foreign_keys="Investment.recipient_organization_id", back_populates="recipient_organization"
     )
     owned_entities: Mapped[list[OwnershipRelationship]] = relationship(
-        foreign_keys="OwnershipRelationship.owner_organization_id", back_populates="owner_organization"
+        foreign_keys="OwnershipRelationship.owner_organization_id",
+        back_populates="owner_organization",
     )
     ownership_records: Mapped[list[OwnershipRelationship]] = relationship(
-        foreign_keys="OwnershipRelationship.owned_organization_id", back_populates="owned_organization"
+        foreign_keys="OwnershipRelationship.owned_organization_id",
+        back_populates="owned_organization",
     )
 
 
@@ -173,7 +272,9 @@ class OrganizationRole(TimestampMixin, Base):
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     person_id: Mapped[UUID] = mapped_column(ForeignKey("people.id"), nullable=False, index=True)
-    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"), nullable=False, index=True)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, index=True
+    )
     role_type: Mapped[RoleType] = mapped_column(nullable=False)
     title: Mapped[str | None] = mapped_column(String(150), nullable=True)
     starts_at: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -233,13 +334,21 @@ class Opportunity(TimestampMixin, Base):
     __tablename__ = "opportunities"
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
-    search_fund_id: Mapped[UUID] = mapped_column(ForeignKey("search_funds.id"), nullable=False, index=True)
+    search_fund_id: Mapped[UUID] = mapped_column(
+        ForeignKey("search_funds.id"), nullable=False, index=True
+    )
     target_company_id: Mapped[UUID] = mapped_column(
         ForeignKey("organizations.id"), nullable=False, index=True
     )
-    owner_person_id: Mapped[UUID | None] = mapped_column(ForeignKey("people.id"), nullable=True, index=True)
-    stage: Mapped[OpportunityStage] = mapped_column(default=OpportunityStage.SOURCED, nullable=False)
-    source: Mapped[OpportunitySource] = mapped_column(default=OpportunitySource.OTHER, nullable=False)
+    owner_person_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("people.id"), nullable=True, index=True
+    )
+    stage: Mapped[OpportunityStage] = mapped_column(
+        default=OpportunityStage.SOURCED, nullable=False
+    )
+    source: Mapped[OpportunitySource] = mapped_column(
+        default=OpportunitySource.OTHER, nullable=False
+    )
     proprietary: Mapped[bool] = mapped_column(default=False, nullable=False)
     purchase_price: Mapped[Decimal | None] = mapped_column(Numeric(16, 2), nullable=True)
     ebitda: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
@@ -255,6 +364,7 @@ class Opportunity(TimestampMixin, Base):
 
 __all__ = [
     "Investment",
+    "LifecyclePeriod",
     "Opportunity",
     "OpportunitySource",
     "OpportunityStage",
