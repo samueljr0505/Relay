@@ -1,0 +1,77 @@
+export type SearchType = "traditional" | "self_funded";
+
+export type CommitmentStatus = "qualified" | "accepted" | "committed" | "invested" | "passed" | "rejected";
+
+export type SearchPhase = "pre_search" | "searching" | "under_loi" | "acquired" | "operating" | "exited" | "closed";
+
+/** The three states the Search Funds page shows; each groups several backend phases. */
+export type FundStatus = "Searching" | "Acquired" | "Concluded";
+
+export type Searcher = { person_id: string; name: string };
+
+export type SearchFundRecord = {
+  organization_id: string;
+  name: string;
+  website: string | null;
+  industry: string | null;
+  headquarters: string | null;
+  status: string;
+  search_type: SearchType | null;
+  phase: SearchPhase;
+  search_start_date: string | null;
+  search_end_date: string | null;
+  gap_search_fund: boolean;
+  commitment_status: CommitmentStatus | null;
+  operating_company_id: string | null;
+  operating_company_name: string | null;
+  searchers: Searcher[];
+  investors: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type SearchFundFormValues = {
+  name: string;
+  search_type: SearchType | null;
+  search_start_date: string | null;
+  /** Only sent when the user picks a status; otherwise the stored phase is left alone. */
+  status: FundStatus | null;
+  gap_search_fund: boolean;
+  commitment_status: CommitmentStatus | null;
+  operating_company_id: string | null;
+};
+
+export const SEARCH_TYPE_LABELS: Record<SearchType, string> = {
+  traditional: "Traditional",
+  self_funded: "Self-Funded",
+};
+
+export const COMMITMENT_STATUS_LABELS: Record<CommitmentStatus, string> = {
+  qualified: "Qualified",
+  accepted: "Accepted",
+  committed: "Committed",
+  invested: "Invested",
+  passed: "Passed",
+  rejected: "Rejected",
+};
+
+const STATUS_BY_PHASE: Record<SearchPhase, FundStatus> = {
+  pre_search: "Searching",
+  searching: "Searching",
+  under_loi: "Searching",
+  acquired: "Acquired",
+  operating: "Acquired",
+  exited: "Concluded",
+  closed: "Concluded",
+};
+
+const PHASE_BY_STATUS: Record<FundStatus, SearchPhase> = {
+  Searching: "searching",
+  Acquired: "acquired",
+  Concluded: "closed",
+};
+
+export const FUND_STATUSES: FundStatus[] = ["Searching", "Acquired", "Concluded"];
+
+export const fundStatus = (phase: SearchPhase): FundStatus => STATUS_BY_PHASE[phase];
+export const phaseForStatus = (status: FundStatus): SearchPhase => PHASE_BY_STATUS[status];

@@ -111,5 +111,5 @@ export function usePeopleColumnPreference(available: string[]): [string[], (colu
 }
 
 export function useSearchFundColumnPreference(available: string[]): [string[], (columns: string[]) => void] {
-  return useColumnPreference("crm.funds.visible-columns", available);
+  return useColumnPreference("crm.funds.visible-columns.v3", available);
 }
