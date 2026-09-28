@@ -1,11 +1,11 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db_session
-from app.models import Organization
+from app.models import Organization, OrganizationType, SearchFund
 from app.schemas.organizations import OrganizationCreate, OrganizationRead, OrganizationUpdate
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
@@ -32,6 +32,10 @@ async def create_organization(
         organization_data["website"] = str(organization_data["website"])
     organization = Organization(**organization_data)
     session.add(organization)
+    if organization.organization_type == OrganizationType.SEARCH_FUND:
+        # Every search fund gets its detail row; search_type stays unset until recorded.
+        await session.flush()
+        session.add(SearchFund(organization_id=organization.id))
     await session.commit()
     await session.refresh(organization)
     return organization
@@ -78,5 +82,6 @@ async def delete_organization(
     organization_id: UUID, session: AsyncSession = Depends(get_db_session)
 ) -> None:
     organization = await get_organization_or_404(organization_id, session)
+    await session.execute(delete(SearchFund).where(SearchFund.organization_id == organization_id))
     await session.delete(organization)
     await session.commit()
