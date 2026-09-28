@@ -8,6 +8,8 @@ Every write to `person_lifecycle_periods` goes through this module so the invari
 - Only the moves in `ALLOWED_TRANSITIONS` are legal.
 - Searcher periods point at a search fund; operator and exited-operator periods point at an
   operating company; prospect periods point at nothing.
+- When a searcher becomes an operator, the operating company is linked to that search fund as
+  its child (`parent_organization_id`), so the company always knows which fund acquired it.
 
 The database enforces the shape of a single row (check constraints, one-current partial unique
 index). The rules that span rows or tables live here.
@@ -111,6 +113,46 @@ def _check_stage_fields(
         raise LifecycleError("Only prospects have a prospect score.")
 
 
+async def link_operating_company(
+    session: AsyncSession, search_fund_id: UUID, operating_company: Organization
+) -> None:
+    """Makes `operating_company` the child of the search fund. Does not commit.
+
+    Linking the same pair again is a no-op. A company that already has a different parent, or a
+    fund that already has a different company, is refused rather than overwritten: a search fund
+    has at most one operating company for now, and silently re-parenting would rewrite history.
+    """
+    if operating_company.parent_organization_id == search_fund_id:
+        return
+    if operating_company.parent_organization_id is not None:
+        raise LifecycleError(
+            f"{operating_company.name} is already linked to another parent organization.",
+            status_code=409,
+        )
+    existing_child = await session.scalar(
+        select(Organization).where(
+            Organization.parent_organization_id == search_fund_id,
+            Organization.organization_type == OrganizationType.OPERATING_COMPANY,
+        )
+    )
+    if existing_child is not None:
+        raise LifecycleError(
+            f"That search fund already owns {existing_child.name}; "
+            "a search fund can have only one operating company for now.",
+            status_code=409,
+        )
+    operating_company.parent_organization_id = search_fund_id
+
+
+async def unlink_operating_company(
+    session: AsyncSession, search_fund_id: UUID, operating_company_id: UUID
+) -> None:
+    """Removes the link created by `link_operating_company`, if it is still in place."""
+    operating_company = await session.get(Organization, operating_company_id)
+    if operating_company is not None and operating_company.parent_organization_id == search_fund_id:
+        operating_company.parent_organization_id = None
+
+
 async def build_initial_periods(
     session: AsyncSession, initial: InitialLifecycle
 ) -> list[LifecyclePeriod]:
@@ -118,7 +160,8 @@ async def build_initial_periods(
 
     What the Add Person form knows is turned into history:
 
-    - operator with a search fund -> closed searcher period, then current operator
+    - operator with a search fund -> closed searcher period, then current operator, and the
+      operating company is linked to the search fund as its child
     - exited operator             -> [closed searcher], closed operator, then current exited
     """
     wanted = {
@@ -134,6 +177,9 @@ async def build_initial_periods(
         if initial.stage not in (Stage.OPERATOR, Stage.EXITED_OPERATOR):
             raise LifecycleError("search_fund_id only applies to operators and exited operators.")
         _check_stage_fields(Stage.SEARCHER, organizations[initial.search_fund_id], None)
+
+    if initial.search_fund_id is not None and organization is not None:
+        await link_operating_company(session, initial.search_fund_id, organization)
 
     chain: list[tuple[Stage, UUID | None]] = []
     if initial.search_fund_id is not None:
@@ -205,6 +251,14 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
             f"({current.started_on})."
         )
 
+    if (
+        current.stage == Stage.SEARCHER
+        and move.stage == Stage.OPERATOR
+        and current.organization_id is not None
+        and organization is not None
+    ):
+        await link_operating_company(session, current.organization_id, organization)
+
     current.is_current = False
     current.ended_on = effective_on
     # The one-current partial unique index is not deferrable, so the close must reach the
@@ -238,6 +292,14 @@ async def undo_last_transition(session: AsyncSession, person: Person) -> Lifecyc
     if previous is None:
         raise LifecycleError("There is no earlier stage to return to.", status_code=409)
 
+    if (
+        previous.stage == Stage.SEARCHER
+        and current.stage == Stage.OPERATOR
+        and previous.organization_id is not None
+        and current.organization_id is not None
+    ):
+        await unlink_operating_company(session, previous.organization_id, current.organization_id)
+
     person.lifecycle_periods.remove(current)
     await session.flush()
     previous.is_current = True
@@ -263,8 +325,10 @@ __all__ = [
     "LifecycleError",
     "Transition",
     "build_initial_periods",
+    "link_operating_company",
     "lock_person_for_lifecycle",
     "transition",
     "undo_last_transition",
+    "unlink_operating_company",
     "update_current_prospect_score",
 ]
