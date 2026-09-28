@@ -14,13 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.api.errors import organization_http_error
 from app.db.session import get_db_session
 from app.models import (
     Investment,
     LifecyclePeriod,
-    Opportunity,
     Organization,
-    OrganizationRole,
     OrganizationType,
     Person,
     PersonLifecycleStage,
@@ -36,6 +35,8 @@ from app.schemas.search_funds import (
     SearchFundRead,
     SearchFundUpdate,
 )
+from app.services.details import set_organization_industry, set_search_fund_targets
+from app.services.organizations import OrganizationRuleError, delete_organizations
 
 router = APIRouter(prefix="/search-funds", tags=["search-funds"])
 
@@ -207,10 +208,10 @@ async def create_search_fund(
         name=payload.name,
         organization_type=OrganizationType.SEARCH_FUND,
         website=str(payload.website) if payload.website else None,
-        industry=payload.industry,
         headquarters=payload.headquarters,
     )
     session.add(organization)
+    await set_organization_industry(session, organization, payload.industry)
     await session.flush()
 
     search_fund = SearchFund(
@@ -219,14 +220,19 @@ async def create_search_fund(
         phase=payload.phase,
         search_start_date=payload.search_start_date,
         search_end_date=payload.search_end_date,
-        target_geographies=payload.target_geographies,
-        target_industries=payload.target_industries,
-        target_revenue_min=payload.target_revenue_min,
-        target_revenue_max=payload.target_revenue_max,
-        target_ebitda_min=payload.target_ebitda_min,
-        target_ebitda_max=payload.target_ebitda_max,
         gap_search_fund=payload.gap_search_fund,
         commitment_status=payload.commitment_status,
+    )
+    # Set targets before adding the fund to the session; see create_person for why.
+    await set_search_fund_targets(
+        session,
+        search_fund,
+        industries=payload.target_industries,
+        geographies=payload.target_geographies,
+        revenue_min=payload.target_revenue_min,
+        revenue_max=payload.target_revenue_max,
+        ebitda_min=payload.target_ebitda_min,
+        ebitda_max=payload.target_ebitda_max,
     )
     session.add(search_fund)
     if operating_company is not None:
@@ -279,8 +285,28 @@ async def update_search_fund(
     search_fund = await get_search_fund_or_404(organization_id, session)
     changes = payload.model_dump(exclude_unset=True, mode="json")
 
-    organization_fields = {"name", "website", "industry", "headquarters", "status"}
+    organization_fields = {"name", "website", "headquarters", "status"}
     organization_changes = {key: changes.pop(key) for key in organization_fields if key in changes}
+    change_industry = "industry" in changes
+    industry = changes.pop("industry", None)
+
+    # Target fields live in child tables; read them from the payload so numbers stay Decimals.
+    provided = payload.model_fields_set
+    target_fields = {
+        "industries": "target_industries",
+        "geographies": "target_geographies",
+        "revenue_min": "target_revenue_min",
+        "revenue_max": "target_revenue_max",
+        "ebitda_min": "target_ebitda_min",
+        "ebitda_max": "target_ebitda_max",
+    }
+    targets = {
+        argument: getattr(payload, field)
+        for argument, field in target_fields.items()
+        if field in provided
+    }
+    for field in target_fields.values():
+        changes.pop(field, None)
 
     # These columns are NOT NULL, so an explicit null means "no change".
     for required_field in ("phase", "gap_search_fund"):
@@ -298,6 +324,10 @@ async def update_search_fund(
         setattr(search_fund.organization, field, value)
     for field, value in changes.items():
         setattr(search_fund, field, value)
+    if change_industry:
+        await set_organization_industry(session, search_fund.organization, industry)
+    if targets:
+        await set_search_fund_targets(session, search_fund, **targets)
     if change_operating_company:
         await set_operating_company(session, search_fund.organization, new_operating_company)
 
@@ -309,62 +339,23 @@ async def update_search_fund(
 async def delete_search_funds(session: AsyncSession, organization_ids: list[UUID]) -> int:
     """Deletes the given search funds and their organization rows. Does not commit.
 
-    A fund that people, roles, opportunities or investments still point at is refused with a 409
-    (and nothing is deleted): those records are history the CRM keeps, not something to cascade.
-    The fund's operating company survives; it just stops pointing at the fund.
+    Refused with a 409 (and nothing deleted) while people or other records still point at a fund.
+    The fund's operating company survives; it just stops pointing at the fund. Ids that are not
+    search funds are ignored.
     """
-    result = await session.scalars(
-        select(SearchFund)
-        .where(SearchFund.organization_id.in_(organization_ids))
-        .options(selectinload(SearchFund.organization).selectinload(Organization.children))
+    fund_organization_ids = list(
+        (
+            await session.scalars(
+                select(SearchFund.organization_id).where(
+                    SearchFund.organization_id.in_(organization_ids)
+                )
+            )
+        ).all()
     )
-    funds = list(result.all())
-    if not funds:
-        return 0
-
-    fund_organization_ids = [fund.organization_id for fund in funds]
-    fund_ids = [fund.id for fund in funds]
-    referenced: set[UUID] = set()
-    for query in (
-        select(LifecyclePeriod.organization_id).where(
-            LifecyclePeriod.organization_id.in_(fund_organization_ids)
-        ),
-        select(OrganizationRole.organization_id).where(
-            OrganizationRole.organization_id.in_(fund_organization_ids)
-        ),
-        select(Investment.recipient_organization_id).where(
-            Investment.recipient_organization_id.in_(fund_organization_ids)
-        ),
-        select(Investment.investor_organization_id).where(
-            Investment.investor_organization_id.in_(fund_organization_ids)
-        ),
-        select(SearchFund.organization_id)
-        .join(Opportunity, Opportunity.search_fund_id == SearchFund.id)
-        .where(SearchFund.id.in_(fund_ids)),
-    ):
-        referenced.update((await session.scalars(query)).all())
-    if referenced:
-        names = sorted(fund.organization.name for fund in funds if fund.organization_id in referenced)
-        subject = names[0] if len(names) == 1 else f"{len(names)} of these search funds ({', '.join(names)})"
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Can't delete {subject}: people or other records are still linked to it. "
-                "Move or remove those first."
-            ),
-        )
-
-    for fund in funds:
-        for child in fund.organization.children:
-            child.parent_organization_id = None
-    await session.flush()
-    for fund in funds:
-        await session.delete(fund)
-    await session.flush()
-    for fund in funds:
-        await session.delete(fund.organization)
-    await session.flush()
-    return len(funds)
+    try:
+        return await delete_organizations(session, fund_organization_ids)
+    except OrganizationRuleError as error:
+        raise organization_http_error(error) from error
 
 
 @router.delete("/bulk", response_model=SearchFundBulkDeleteResponse)

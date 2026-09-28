@@ -1,12 +1,19 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import organization_http_error
 from app.db.session import get_db_session
 from app.models import Organization, OrganizationType, SearchFund
 from app.schemas.organizations import OrganizationCreate, OrganizationRead, OrganizationUpdate
+from app.services.details import set_organization_industry
+from app.services.organizations import (
+    OrganizationRuleError,
+    delete_organizations,
+    validate_parent,
+)
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
@@ -24,14 +31,23 @@ async def get_organization_or_404(
 async def create_organization(
     payload: OrganizationCreate, session: AsyncSession = Depends(get_db_session)
 ) -> Organization:
-    if payload.parent_organization_id:
-        parent = await get_organization_or_404(payload.parent_organization_id, session)
+    try:
+        await validate_parent(
+            session,
+            organization_id=None,
+            organization_type=payload.organization_type,
+            parent_id=payload.parent_organization_id,
+        )
+    except OrganizationRuleError as error:
+        raise organization_http_error(error) from error
 
     organization_data = payload.model_dump()
+    industry = organization_data.pop("industry")
     if organization_data["website"] is not None:
         organization_data["website"] = str(organization_data["website"])
     organization = Organization(**organization_data)
     session.add(organization)
+    await set_organization_industry(session, organization, industry)
     if organization.organization_type == OrganizationType.SEARCH_FUND:
         # Every search fund gets its detail row; search_type stays unset until recorded.
         await session.flush()
@@ -68,10 +84,26 @@ async def update_organization(
 ) -> Organization:
     organization = await get_organization_or_404(organization_id, session)
     changes = payload.model_dump(exclude_unset=True, mode="json")
-    if "parent_organization_id" in changes and changes["parent_organization_id"]:
-        await get_organization_or_404(changes["parent_organization_id"], session)
+    if "parent_organization_id" in changes or "organization_type" in changes:
+        # Check the parent and type the organization will end up with, not just what was sent.
+        new_parent = changes.get("parent_organization_id", organization.parent_organization_id)
+        try:
+            await validate_parent(
+                session,
+                organization_id=organization.id,
+                organization_type=OrganizationType(
+                    changes.get("organization_type", organization.organization_type)
+                ),
+                parent_id=UUID(str(new_parent)) if new_parent else None,
+            )
+        except OrganizationRuleError as error:
+            raise organization_http_error(error) from error
+    change_industry = "industry" in changes
+    industry = changes.pop("industry", None)
     for field, value in changes.items():
         setattr(organization, field, value)
+    if change_industry:
+        await set_organization_industry(session, organization, industry)
     await session.commit()
     await session.refresh(organization)
     return organization
@@ -81,7 +113,9 @@ async def update_organization(
 async def delete_organization(
     organization_id: UUID, session: AsyncSession = Depends(get_db_session)
 ) -> None:
-    organization = await get_organization_or_404(organization_id, session)
-    await session.execute(delete(SearchFund).where(SearchFund.organization_id == organization_id))
-    await session.delete(organization)
+    await get_organization_or_404(organization_id, session)
+    try:
+        await delete_organizations(session, [organization_id])
+    except OrganizationRuleError as error:
+        raise organization_http_error(error) from error
     await session.commit()

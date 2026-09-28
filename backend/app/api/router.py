@@ -1,14 +1,20 @@
 from fastapi import APIRouter
 
+from app.api.routes.employment import router as employment_router
+from app.api.routes.interactions import router as interactions_router
 from app.api.routes.lifecycle import router as lifecycle_router
 from app.api.routes.organizations import router as organizations_router
 from app.api.routes.people import router as people_router
 from app.api.routes.search_funds import router as search_funds_router
+from app.api.routes.team_members import router as team_members_router
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(organizations_router)
 api_router.include_router(people_router)
 api_router.include_router(lifecycle_router)
 api_router.include_router(search_funds_router)
+api_router.include_router(team_members_router)
+api_router.include_router(interactions_router)
+api_router.include_router(employment_router)
 
 __all__ = ["api_router"]

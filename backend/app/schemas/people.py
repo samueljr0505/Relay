@@ -1,29 +1,19 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 from app.models import PersonLifecycleStage, RoleType
 
-# Searcher and operator are lifecycle stages (person_lifecycle_periods), not free-standing roles.
-LIFECYCLE_ROLE_TYPES = frozenset({RoleType.SEARCHER, RoleType.OPERATOR})
-
 
 class PersonRoleCreate(BaseModel):
-    """A non-lifecycle affiliation, such as an advisor or board seat."""
+    """A non-lifecycle affiliation, such as an advisor or board seat.
+
+    Searcher and operator are lifecycle stages; set them with `lifecycle`, not `roles`.
+    """
 
     organization_id: UUID
     role_type: RoleType
-
-    @field_validator("role_type")
-    @classmethod
-    def reject_lifecycle_roles(cls, value: RoleType) -> RoleType:
-        if value in LIFECYCLE_ROLE_TYPES:
-            raise ValueError(
-                f"'{value.value}' is a lifecycle stage; set it with `lifecycle`, not `roles`."
-            )
-        return value
-
     title: str | None = Field(default=None, max_length=150)
     starts_at: date | None = None
     ends_at: date | None = None
@@ -127,6 +117,8 @@ class PersonRead(BaseModel):
     lead_source: str | None
     endurance_leads: list[str] | None
     endurance_backed: bool
+    # Latest interaction with this person; derived, never stored.
+    last_contact_at: datetime | None
     created_at: datetime
     updated_at: datetime
     roles: list[PersonRoleRead]
