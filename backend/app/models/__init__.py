@@ -1,4 +1,5 @@
 from app.models.entities import (
+	CommitmentStatus,
 	Investment,
 	LifecyclePeriod,
 	Opportunity,
@@ -17,6 +18,7 @@ from app.models.entities import (
 )
 
 __all__ = [
+	"CommitmentStatus",
 	"Investment",
 	"LifecyclePeriod",
 	"Opportunity",
