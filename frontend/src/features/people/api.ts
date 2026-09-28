@@ -118,6 +118,41 @@ export async function createPerson(payload: NewPersonPayload): Promise<PersonRec
   return response.json();
 }
 
+/** Every field is optional and only sent when present, matching `PersonUpdate` in the backend
+ * schemas: an omitted key leaves that field unchanged, `null` clears it (where nullable). */
+export type PersonEditPayload = {
+  first_name?: string;
+  last_name?: string;
+  email?: string | null;
+  linkedin_url?: string | null;
+  mba_school?: string | null;
+  undergrad_school?: string | null;
+  graduation_year?: number | null;
+  country?: string | null;
+  lead_source?: string | null;
+  endurance_leads?: string[] | null;
+  endurance_backed?: boolean;
+  /** Only valid while the person is currently a prospect. */
+  prospect_score?: number | null;
+};
+
+export async function updatePerson(personId: string, payload: PersonEditPayload): Promise<PersonRecord> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/people/${personId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, "Could not save person."));
+  }
+  return response.json();
+}
+
 export type LifecycleTransitionPayload = {
   stage: LifecycleStage;
   organization_id?: string | null;

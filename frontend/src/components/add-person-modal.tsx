@@ -1,9 +1,18 @@
 "use client";
 
-import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
-import Dropdown from "@/components/dropdown";
 import OrgSelect from "@/components/org-select";
+import {
+  COUNTRIES,
+  EMAIL_PATTERN,
+  Field,
+  isValidLinkedIn,
+  LeadsPicker,
+  MBA_SCHOOLS,
+  normalizeLinkedIn,
+  Section,
+} from "@/components/person-form-shared";
 import { createPerson, NewPersonLifecycle } from "@/features/people/api";
 import { LifecycleStage, PersonRecord } from "@/features/people/types";
 import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/features/organizations/api";
@@ -18,49 +27,6 @@ const STAGE_TABS: { value: Stage; label: string; tone: string }[] = [
 ];
 
 const LEAD_SOURCES = ["Stanford GSB Referral", "Harvard MBA ETA Conference", "Wharton Inbound", "Searcher Network", "Partner Referral", "Booth Alumni Network", "General Inbound"];
-const MBA_SCHOOLS = ["Stanford GSB", "Harvard Business School", "Wharton", "Kellogg (Northwestern)", "Booth (Chicago)", "Columbia Business School", "MIT Sloan", "Tuck (Dartmouth)"];
-const COUNTRIES = ["United States", "United Kingdom", "Canada", "Germany", "France", "Spain"];
-/** No employee/user model exists yet, so the assignable Endurance team is this fixed roster (matches the
- * fictional team members already used as flavor text elsewhere in the app, e.g. the Search Fund pages). */
-const ENDURANCE_ROSTER = [
-  { name: "Alex Vance", initials: "AV" },
-  { name: "Claire Sterling", initials: "CS" },
-  { name: "Jordan Reed", initials: "JR" },
-  { name: "Sarah Jenkins", initials: "SJ" },
-];
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function normalizeLinkedIn(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-}
-
-function isValidLinkedIn(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed) return true;
-  return /^(https?:\/\/)?([\w-]+\.)*linkedin\.com\/.+/i.test(trimmed);
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="form-section">
-      <div className="form-section-head"><span>{title}</span><i /></div>
-      {children}
-    </div>
-  );
-}
-
-function Field({ label, htmlFor, required, error, children }: { label: string; htmlFor: string; required?: boolean; error?: string; children: ReactNode }) {
-  return (
-    <div className="form-field">
-      <label htmlFor={htmlFor}>{label}{required && <span className="required-mark">*</span>}</label>
-      {children}
-      {error && <p className="field-error">{error}</p>}
-    </div>
-  );
-}
 
 export default function AddPersonModal({ onClose, onCreated }: { onClose: () => void; onCreated: (person: PersonRecord) => void }) {
   const firstNameRef = useRef<HTMLInputElement>(null);
@@ -323,29 +289,3 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
   );
 }
 
-function LeadsPicker({ id, selected, onToggle }: { id: string; selected: string[]; onToggle: (name: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const available = ENDURANCE_ROSTER.filter((lead) => !selected.includes(lead.name));
-  return (
-    <div className="leads-picker" id={id}>
-      {selected.map((name) => {
-        const lead = ENDURANCE_ROSTER.find((entry) => entry.name === name);
-        return (
-          <span className="lead-chip" key={name}>
-            <span className="lead-avatar">{lead?.initials ?? name.slice(0, 2).toUpperCase()}</span>
-            {name}
-            <button type="button" onClick={() => onToggle(name)} aria-label={`Remove ${name}`}>×</button>
-          </span>
-        );
-      })}
-      <Dropdown open={open} onToggle={() => setOpen((current) => !current)} onDismiss={() => setOpen(false)} label={<>+ Add lead</>}>
-        {available.length === 0 && <p className="menu-heading">Everyone is already added.</p>}
-        {available.map((lead) => (
-          <button type="button" key={lead.name} onClick={() => { onToggle(lead.name); setOpen(false); }}>
-            <span className="lead-avatar">{lead.initials}</span>{lead.name}
-          </button>
-        ))}
-      </Dropdown>
-    </div>
-  );
-}
