@@ -1,0 +1,406 @@
+"""Child and lookup tables behind people, organizations and search funds.
+
+The API keeps its flat fields (`mba_school`, `industry`, ...). These tests check that they land in
+shared lookup rows, that the new endpoints work, and that deleting a person removes their children.
+"""
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+
+async def count(session_factory: async_sessionmaker[AsyncSession], sql: str) -> int:
+    async with session_factory() as session:
+        return (await session.execute(text(sql))).scalar_one()
+
+
+async def create_person(client: AsyncClient, first: str = "Sarah", **fields) -> dict:
+    response = await client.post(
+        "/api/people", json={"first_name": first, "last_name": "Chen", **fields}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def create_org(client: AsyncClient, name: str, organization_type: str, **fields) -> dict:
+    response = await client.post(
+        "/api/organizations", json={"name": name, "organization_type": organization_type, **fields}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+# ---------------------------------------------------------------- education
+
+
+async def test_education_keeps_the_flat_shape(client: AsyncClient) -> None:
+    person = await create_person(
+        client,
+        mba_school="Stanford GSB",
+        undergrad_school="Princeton University",
+        graduation_year=2020,
+    )
+    assert person["mba_school"] == "Stanford GSB"
+    assert person["undergrad_school"] == "Princeton University"
+    assert person["graduation_year"] == 2020
+
+
+async def test_a_school_is_stored_once_however_it_is_typed(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await create_person(client, "Ann", mba_school="Stanford GSB")
+    second = await create_person(client, "Bo", mba_school="  stanford   gsb ")
+    assert second["mba_school"] == "Stanford GSB"
+    assert await count(session_factory, "SELECT count(*) FROM schools") == 1
+
+
+async def test_people_search_finds_them_by_mba_school(client: AsyncClient) -> None:
+    await create_person(client, "Ann", mba_school="Wharton")
+    await create_person(client, "Bo", mba_school="Stanford GSB")
+    response = await client.get("/api/people", params={"q": "wharton"})
+    assert [p["first_name"] for p in response.json()["items"]] == ["Ann"]
+
+
+async def test_updating_and_clearing_the_mba_school(client: AsyncClient) -> None:
+    person = await create_person(client, mba_school="Wharton", graduation_year=2019)
+    updated = await client.patch(f"/api/people/{person['id']}", json={"mba_school": "Kellogg"})
+    assert updated.json()["mba_school"] == "Kellogg"
+    assert updated.json()["graduation_year"] == 2019
+    cleared = await client.patch(f"/api/people/{person['id']}", json={"mba_school": None})
+    assert cleared.json()["mba_school"] is None
+    assert cleared.json()["graduation_year"] == 2019
+
+
+async def test_a_graduation_year_alone_is_kept(client: AsyncClient) -> None:
+    person = await create_person(client, graduation_year=2021)
+    assert person["graduation_year"] == 2021
+    assert person["mba_school"] is None
+
+
+# ---------------------------------------------------------------- leads and lead source
+
+
+async def test_endurance_leads_link_to_the_team_roster(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    person = await create_person(client, endurance_leads=["Sarah Jenkins", "alex vance"])
+    assert person["endurance_leads"] == ["Alex Vance", "Sarah Jenkins"]
+    assert await count(session_factory, "SELECT count(*) FROM person_leads") == 2
+
+
+async def test_an_unknown_lead_is_refused_and_nothing_is_created(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/people",
+        json={"first_name": "Sam", "last_name": "Lee", "endurance_leads": ["Nobody Here"]},
+    )
+    assert response.status_code == 422
+    assert "Nobody Here" in response.text
+    assert (await client.get("/api/people")).json()["total"] == 0
+
+
+async def test_a_person_with_no_leads_reports_none(client: AsyncClient) -> None:
+    assert (await create_person(client))["endurance_leads"] is None
+
+
+async def test_a_lead_source_is_stored_once_however_it_is_typed(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    first = await create_person(client, "Ann", lead_source="Referral")
+    second = await create_person(client, "Bo", lead_source="referral ")
+    assert first["lead_source"] == second["lead_source"] == "Referral"
+    assert await count(session_factory, "SELECT count(*) FROM lead_sources") == 1
+
+
+async def test_team_members_endpoint_lists_the_roster(client: AsyncClient) -> None:
+    names = [member["name"] for member in (await client.get("/api/team-members")).json()]
+    assert {"Alex Vance", "Claire Sterling", "Jordan Reed", "Sarah Jenkins"} <= set(names)
+    assert names == sorted(names)
+
+
+# ---------------------------------------------------------------- industries and fund targets
+
+
+async def test_industry_is_shared_between_organizations(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    first = await create_org(client, "Co A", "operating_company", industry="Healthcare")
+    second = await create_org(client, "Co B", "operating_company", industry="healthcare")
+    assert first["industry"] == second["industry"] == "Healthcare"
+    assert await count(session_factory, "SELECT count(*) FROM industries") == 1
+
+    cleared = await client.patch(f"/api/organizations/{first['id']}", json={"industry": None})
+    assert cleared.json()["industry"] is None
+    assert (await client.get(f"/api/organizations/{second['id']}")).json()["industry"] == "Healthcare"
+
+
+async def test_search_fund_targets_round_trip(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/search-funds",
+        json={
+            "name": "Fund A",
+            "target_industries": ["Healthcare", "Manufacturing"],
+            "target_geographies": ["Texas", "Southeast"],
+            "target_revenue_min": "1000000",
+            "target_ebitda_max": "500000",
+        },
+    )
+    assert response.status_code == 201, response.text
+    fund = response.json()
+    assert fund["target_industries"] == ["Healthcare", "Manufacturing"]
+    assert fund["target_geographies"] == ["Southeast", "Texas"]
+    assert float(fund["target_revenue_min"]) == 1_000_000
+    assert fund["target_revenue_max"] is None
+    assert float(fund["target_ebitda_max"]) == 500_000
+
+
+async def test_search_fund_targets_can_be_replaced_and_cleared(client: AsyncClient) -> None:
+    fund = (
+        await client.post(
+            "/api/search-funds",
+            json={
+                "name": "Fund A",
+                "target_industries": ["Healthcare"],
+                "target_geographies": ["Texas", "Ohio"],
+                "target_revenue_min": "100",
+            },
+        )
+    ).json()
+    url = f"/api/search-funds/{fund['organization_id']}"
+    changed = (
+        await client.patch(
+            url, json={"target_geographies": ["Ohio", "Utah"], "target_industries": ["Logistics"]}
+        )
+    ).json()
+    assert changed["target_geographies"] == ["Ohio", "Utah"]
+    assert changed["target_industries"] == ["Logistics"]
+    assert float(changed["target_revenue_min"]) == 100
+
+    cleared = (
+        await client.patch(
+            url,
+            json={"target_revenue_min": None, "target_geographies": [], "target_industries": None},
+        )
+    ).json()
+    assert cleared["target_revenue_min"] is None
+    assert cleared["target_geographies"] is None
+    assert cleared["target_industries"] is None
+
+
+async def test_search_fund_industry_and_bulk_delete_clean_up_targets(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    fund = (
+        await client.post(
+            "/api/search-funds",
+            json={
+                "name": "Fund A",
+                "industry": "Finance",
+                "target_industries": ["Finance"],
+                "target_geographies": ["Ohio"],
+                "target_ebitda_min": "5",
+            },
+        )
+    ).json()
+    assert fund["industry"] == "Finance"
+    deleted = await client.request(
+        "DELETE", "/api/search-funds/bulk", json={"organization_ids": [fund["organization_id"]]}
+    )
+    assert deleted.json() == {"deleted_count": 1}
+    for table in (
+        "search_fund_target_industries",
+        "search_fund_target_geographies",
+        "search_fund_criteria",
+    ):
+        assert await count(session_factory, f"SELECT count(*) FROM {table}") == 0
+    # The shared industry list survives.
+    assert await count(session_factory, "SELECT count(*) FROM industries") == 1
+
+
+# ---------------------------------------------------------------- roles
+
+
+@pytest.mark.parametrize("role_type", ["searcher", "operator"])
+async def test_lifecycle_stages_are_not_accepted_as_roles(
+    client: AsyncClient, role_type: str
+) -> None:
+    fund = await create_org(client, "Fund", "search_fund")
+    response = await client.post(
+        "/api/people",
+        json={
+            "first_name": "Sam",
+            "last_name": "Lee",
+            "roles": [{"organization_id": fund["id"], "role_type": role_type}],
+        },
+    )
+    assert response.status_code == 422
+
+
+async def test_a_board_seat_is_a_valid_role(client: AsyncClient) -> None:
+    company = await create_org(client, "Co", "operating_company")
+    person = await create_person(
+        client, roles=[{"organization_id": company["id"], "role_type": "board_member"}]
+    )
+    assert [role["role_type"] for role in person["roles"]] == ["board_member"]
+
+
+# ---------------------------------------------------------------- interactions
+
+
+async def test_last_contact_is_derived_from_interactions(client: AsyncClient) -> None:
+    person = await create_person(client)
+    assert person["last_contact_at"] is None
+    base = f"/api/people/{person['id']}/interactions"
+
+    older = await client.post(
+        base, json={"interaction_type": "call", "occurred_at": "2026-01-10T15:00:00Z"}
+    )
+    newer = await client.post(
+        base,
+        json={
+            "interaction_type": "meeting",
+            "summary": "Coffee",
+            "occurred_at": "2026-03-05T18:30:00Z",
+        },
+    )
+    assert older.status_code == newer.status_code == 201
+
+    listed = (await client.get(base)).json()
+    assert [item["interaction_type"] for item in listed] == ["meeting", "call"]
+    person_now = (await client.get(f"/api/people/{person['id']}")).json()
+    assert person_now["last_contact_at"].startswith("2026-03-05T18:30")
+
+    assert (await client.delete(f"/api/interactions/{newer.json()['id']}")).status_code == 204
+    person_after = (await client.get(f"/api/people/{person['id']}")).json()
+    assert person_after["last_contact_at"].startswith("2026-01-10T15:00")
+
+
+async def test_last_contact_shows_in_the_people_list(client: AsyncClient) -> None:
+    logged = await create_person(client, "Ann")
+    await create_person(client, "Bo")
+    await client.post(
+        f"/api/people/{logged['id']}/interactions", json={"interaction_type": "email"}
+    )
+    items = {p["first_name"]: p for p in (await client.get("/api/people")).json()["items"]}
+    assert items["Ann"]["last_contact_at"] is not None
+    assert items["Bo"]["last_contact_at"] is None
+
+
+async def test_an_interaction_records_who_and_about_whom(client: AsyncClient) -> None:
+    person = await create_person(client)
+    fund = await create_org(client, "Summit", "search_fund")
+    team = (await client.get("/api/team-members")).json()
+    response = await client.post(
+        f"/api/people/{person['id']}/interactions",
+        json={
+            "interaction_type": "note",
+            "summary": "Strong intro",
+            "organization_id": fund["id"],
+            "logged_by_id": team[0]["id"],
+        },
+    )
+    body = response.json()
+    assert body["organization_name"] == "Summit"
+    assert body["logged_by_name"] == team[0]["name"]
+
+
+async def test_interaction_validation(client: AsyncClient) -> None:
+    person = await create_person(client)
+    base = f"/api/people/{person['id']}/interactions"
+    missing_id = "00000000-0000-0000-0000-000000000000"
+    assert (
+        await client.post(base, json={"interaction_type": "call", "organization_id": missing_id})
+    ).status_code == 422
+    assert (
+        await client.post(base, json={"interaction_type": "call", "logged_by_id": missing_id})
+    ).status_code == 422
+    assert (await client.post(base, json={"interaction_type": "carrier pigeon"})).status_code == 422
+    assert (
+        await client.post(
+            f"/api/people/{missing_id}/interactions", json={"interaction_type": "call"}
+        )
+    ).status_code == 404
+    assert (await client.delete(f"/api/interactions/{missing_id}")).status_code == 404
+
+
+# ---------------------------------------------------------------- employment
+
+
+async def test_employment_history(client: AsyncClient) -> None:
+    person = await create_person(client)
+    company = await create_org(client, "Bain & Company", "other")
+    base = f"/api/people/{person['id']}/employment"
+
+    earlier = await client.post(
+        base,
+        json={
+            "employer_name": "Local Bank",
+            "title": "Analyst",
+            "starts_on": "2012-06-01",
+            "ends_on": "2014-05-31",
+        },
+    )
+    later = await client.post(
+        base,
+        json={"organization_id": company["id"], "title": "Consultant", "starts_on": "2014-07-01"},
+    )
+    assert earlier.status_code == later.status_code == 201
+    assert later.json()["employer_name"] == "Bain & Company"
+
+    listed = (await client.get(base)).json()
+    assert [job["employer_name"] for job in listed] == ["Bain & Company", "Local Bank"]
+    assert (await client.delete(f"/api/employment/{earlier.json()['id']}")).status_code == 204
+    assert len((await client.get(base)).json()) == 1
+
+
+async def test_employment_validation(client: AsyncClient) -> None:
+    person = await create_person(client)
+    base = f"/api/people/{person['id']}/employment"
+    assert (await client.post(base, json={"title": "CEO"})).status_code == 422
+    backwards = {"employer_name": "X", "starts_on": "2020-01-01", "ends_on": "2019-01-01"}
+    assert (await client.post(base, json=backwards)).status_code == 422
+    unknown = {"organization_id": "00000000-0000-0000-0000-000000000000"}
+    assert (await client.post(base, json=unknown)).status_code == 422
+
+
+# ---------------------------------------------------------------- cleanup
+
+
+async def test_deleting_a_person_removes_their_child_rows(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    person = await create_person(
+        client,
+        mba_school="Wharton",
+        undergrad_school="Duke",
+        lead_source="Referral",
+        endurance_leads=["Alex Vance"],
+    )
+    await client.post(
+        f"/api/people/{person['id']}/interactions", json={"interaction_type": "call"}
+    )
+    await client.post(
+        f"/api/people/{person['id']}/employment", json={"employer_name": "Local Bank"}
+    )
+    assert (await client.delete(f"/api/people/{person['id']}")).status_code == 204
+
+    for table in ("person_education", "person_leads", "interactions", "person_employment"):
+        assert await count(session_factory, f"SELECT count(*) FROM {table}") == 0
+    # Shared lookup rows and the team roster are not deleted with the person.
+    assert await count(session_factory, "SELECT count(*) FROM schools") == 2
+    assert await count(session_factory, "SELECT count(*) FROM team_members") >= 4
+
+
+async def test_bulk_deleting_people_removes_their_child_rows(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    person = await create_person(client, mba_school="Wharton", endurance_leads=["Alex Vance"])
+    await client.post(
+        f"/api/people/{person['id']}/interactions", json={"interaction_type": "call"}
+    )
+    response = await client.request(
+        "DELETE", "/api/people/bulk", json={"person_ids": [person["id"]]}
+    )
+    assert response.json() == {"deleted_count": 1}
+    for table in ("person_education", "person_leads", "interactions"):
+        assert await count(session_factory, f"SELECT count(*) FROM {table}") == 0

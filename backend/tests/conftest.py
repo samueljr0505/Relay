@@ -62,9 +62,11 @@ async def session_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     yield async_sessionmaker(engine, expire_on_commit=False)
     async with engine.begin() as connection:
         await connection.execute(
+            # CASCADE also empties every table that points at these (education, leads, targets,
+            # interactions, ...). team_members is left alone: the migration seeds the roster.
             text(
-                "TRUNCATE person_lifecycle_periods, organization_roles, opportunities, "
-                "search_funds, investments, ownership_relationships, people, organizations"
+                "TRUNCATE people, organizations, schools, lead_sources, industries, "
+                "investments, ownership_relationships CASCADE"
             )
         )
     await engine.dispose()
