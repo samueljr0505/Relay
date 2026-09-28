@@ -62,6 +62,17 @@ class SearchPhase(StrEnum):
     CLOSED = "closed"
 
 
+class CommitmentStatus(StrEnum):
+    """Endurance's own decision about a search fund, not a property of the fund itself."""
+
+    QUALIFIED = "qualified"
+    ACCEPTED = "accepted"
+    COMMITTED = "committed"
+    INVESTED = "invested"
+    PASSED = "passed"
+    REJECTED = "rejected"
+
+
 class RoleType(StrEnum):
     SEARCHER = "searcher"
     OPERATOR = "operator"
@@ -282,6 +293,11 @@ class SearchFund(TimestampMixin, Base):
     target_revenue_max: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     target_ebitda_min: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     target_ebitda_max: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    # Endurance-specific classification. What qualifies as a GAP fund is defined by Endurance.
+    gap_search_fund: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false"), nullable=False
+    )
+    commitment_status: Mapped[CommitmentStatus | None] = mapped_column(nullable=True)
 
     organization: Mapped[Organization] = relationship(back_populates="search_fund")
     opportunities: Mapped[list[Opportunity]] = relationship(back_populates="search_fund")
@@ -383,6 +399,7 @@ class Opportunity(TimestampMixin, Base):
 
 
 __all__ = [
+    "CommitmentStatus",
     "Investment",
     "LifecyclePeriod",
     "Opportunity",

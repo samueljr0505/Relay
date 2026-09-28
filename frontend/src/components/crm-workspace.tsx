@@ -5,10 +5,13 @@ import { FormEvent, ReactNode, useMemo, useState } from "react";
 import AddPersonModal from "@/components/add-person-modal";
 import Dropdown from "@/components/dropdown";
 import LifecycleModal from "@/components/lifecycle-modal";
+import SearchFundModal from "@/components/search-fund-modal";
 import { PEOPLE_PAGE_SIZE, PEOPLE_PAGE_SIZE_OPTIONS, usePeople } from "@/features/people/use-people";
 import { PeopleSort } from "@/features/people/api";
 import { LIFECYCLE_STAGES } from "@/features/people/lifecycle";
 import { PersonRecord } from "@/features/people/types";
+import { useSearchFunds } from "@/features/search-funds/use-search-funds";
+import { COMMITMENT_STATUS_LABELS, fundStatus, SEARCH_TYPE_LABELS, SearchFundRecord } from "@/features/search-funds/types";
 import { usePeopleColumnPreference, useSearchFundColumnPreference } from "@/features/people/view-preferences";
 
 type View = "people" | "funds" | "companies";
@@ -21,22 +24,13 @@ type PageConfig = { title: string; count: string; description: string; tabs: str
 
 const configs: Record<View, PageConfig> = {
   people: { title: "People", count: "0", description: "Searchers, operators, prospects, investors, and ETA ecosystem talent", tabs: ["All", "Prospects", "Searchers", "Operators", "Exited Operators", "Investors"], columns: ["Name", "Email", "LinkedIn", "ETA Lifecycle Stage", "Roles", "Country", "Prospect Score", "Search Fund", "Operating Co"], placeholder: "Search by name, MBA school, search fund, firm...", action: "Add Person", fields: [{ key: "first_name", label: "First name", placeholder: "e.g. Sarah" }, { key: "last_name", label: "Last name", placeholder: "e.g. Chen" }, { key: "email", label: "Email", placeholder: "name@company.com" }, { key: "linkedin_url", label: "LinkedIn URL", placeholder: "https://www.linkedin.com/in/...", type: "url" }, { key: "mba_school", label: "MBA school", placeholder: "e.g. Stanford GSB" }, { key: "country", label: "Country", placeholder: "e.g. United States" }, { key: "prospect_score", label: "Prospect score (0-5, prospects only)", placeholder: "e.g. 4", type: "number" }] },
-  funds: { title: "Search Funds", count: "312", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "Endurance Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered", "Commitment status", "Investor"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund", fields: [{ key: "name", label: "Search fund name", placeholder: "e.g. Summit Search Partners" }, { key: "searcher", label: "Searcher(s)", placeholder: "e.g. Sarah Chen" }, { key: "type", label: "Search fund type", placeholder: "Traditional, CCV, accelerator..." }] },
+  funds: { title: "Search Funds", count: "0", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "Endurance Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered", "Commitment status", "Investor", "Operating company"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund", fields: [] },
   companies: { title: "Operating Companies", count: "142", description: "Portfolio & target companies acquired via Entrepreneurship Through Acquisition (ETA).", tabs: ["All", "Active", "Endurance Backed", "Exited"], columns: ["Company name", "Search fund", "Operator(s)", "Investors", "Board members", "Sector"], placeholder: "Search operating companies, sectors, operators...", action: "Add Company", fields: [{ key: "name", label: "Company name", placeholder: "e.g. ABC Fire & Safety Inc." }, { key: "fund", label: "Search fund", placeholder: "e.g. Summit Search Partners" }, { key: "sector", label: "Sector", placeholder: "e.g. Building Services" }] },
 };
 
 const rows: Record<View, Row[]> = {
   people: [],
-  funds: [
-    { name: "Summit Search Partners", values: ["Sarah Chen", "Acquired", "Traditional", "Jan 2021", "Yes", "No", "Invested", "Endurance"], color: "#e1dcff" },
-    { name: "Blue Ridge Capital Partners", values: ["Marcus Vance", "Acquired", "Traditional", "Aug 2020", "No", "No", "Invested", "Endurance"], color: "#dbeaff" },
-    { name: "Ironwood Acquisition Corp", values: ["Julian Thorne  &  Kevin Walsh", "Searching", "CCV", "Mar 2023", "Yes", "Yes", "Committed", "Search"], color: "#e1dcff" },
-    { name: "Pacific Crest Partners", values: ["Elena Rostova", "Acquired", "Traditional", "Nov 2021", "Yes", "No", "Invested", "Endurance"], color: "#dbeaff" },
-    { name: "Ridgeline ETA Partners", values: ["Amara Okafor", "Searching", "Accelerator", "Feb 2023", "Yes", "No", "Qualified", "Relay"], color: "#e1dcff" },
-    { name: "Highland Search Fund", values: ["Rachel Foster", "Acquired", "Traditional", "Jun 2018", "No", "No", "Accepted", "Ancoris"], color: "#dbeaff" },
-    { name: "Pinnacle Operator Fund", values: ["David K. Miller", "Acquired", "Self-Funded", "Sep 2022", "No", "Yes", "Invested", "NextGen"], color: "#e1dcff" },
-    { name: "Great Lakes Search Group", values: ["Brian O'Connor", "Concluded", "Alternative", "May 2021", "No", "No", "Passed", "Tudor"], color: "#dbeaff" },
-  ],
+  funds: [],
   companies: [
     { name: "ABC Fire & Safety Inc.", values: ["Summit Search Partners", "Sarah Chen (CEO)", "Endurance  Peterson", "Alex Vance, Dan Peterson", "Building Services"], color: "#dbeaff", stage: "ACTIVE PORTFOLIO CO" },
     { name: "Vanguard Precision Machining", values: ["Blue Ridge Capital Partners", "Marcus Vance (CEO)", "Endurance  Trilogy Search", "Karen Taylor, Marcus Vance", "Manufacturing"], color: "#dbeaff", stage: "ACTIVE OPERATIONS" },
@@ -64,7 +58,7 @@ const FUND_TAB_FILTERS: ((row: Row) => boolean)[] = [
   (row) => row.values[1] === "Acquired",
   (row) => row.values[1] === "Concluded",
   (row) => row.values[4] === "Yes",
-  (row) => row.values[7] === "Endurance",
+  (row) => row.values[6] === "Invested",
 ];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** Search fund rows only carry a "Mon YYYY" launch date string; turn it into a sortable timestamp. */
@@ -115,6 +109,34 @@ function personRow(person: PersonRecord): Row {
   };
 }
 
+function fundLaunchLabel(date: string | null): string {
+  if (!date) return "—";
+  const [year, month] = date.split("-");
+  return `${MONTHS[Number(month) - 1] ?? ""} ${year}`.trim();
+}
+
+/** Column order: Searcher(s), Status, Type, Launch date, GAP, Partnered, Commitment status, Investor, Operating company. */
+function fundRow(fund: SearchFundRecord, index: number): Row {
+  const searcherCount = fund.searchers.length;
+  return {
+    id: fund.organization_id,
+    name: fund.name,
+    values: [
+      searcherCount ? fund.searchers.map((searcher) => searcher.name).join(" & ") : "—",
+      fundStatus(fund.phase),
+      fund.search_type ? SEARCH_TYPE_LABELS[fund.search_type] : "—",
+      fundLaunchLabel(fund.search_start_date),
+      fund.gap_search_fund ? "Yes" : "No",
+      // Partnered means two searchers on one search, so it is derived rather than stored.
+      searcherCount > 1 ? "Yes" : searcherCount === 1 ? "No" : "—",
+      fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "—",
+      fund.investors.length ? fund.investors.join(", ") : "—",
+      fund.operating_company_name ?? "—",
+    ],
+    color: index % 2 === 0 ? "#e1dcff" : "#dbeaff",
+  };
+}
+
 function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
     bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></>, building: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2" /></>, chevronDown: <path d="m6 9 6 6 6-6" />, chevronRight: <path d="m9 18 6-6-6-6" />, clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>, filter: <path d="M4 5h16M7 12h10m-7 7h4" />, grid: <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" /></>, home: <><path d="m3 11 9-8 9 8" /><path d="M5 10v10h14V10M9 20v-6h6v6" /></>, layout: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M9 10h12" /></>, link: <><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1.1" /><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.1-1.1" /></>, plus: <><path d="M12 5v14M5 12h14" /></>, search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4 4" /></>, users: <><path d="M16 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-3A4.5 4.5 0 0 0 4 18.5V20" /><circle cx="10" cy="7" r="3" /><path d="M16 4.5a3 3 0 0 1 0 5.8" /></>, activity: <><path d="M3 12h4l2-7 4 14 2-7h6" /></>,
@@ -135,9 +157,14 @@ export default function CrmWorkspace() {
   const [fundsSortDirection, setFundsSortDirection] = useState<"asc" | "desc">("desc");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>([]);
-  const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; message: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ kind: "people" | "funds"; ids: string[]; message: string } | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [fundsPageRaw, setFundsPage] = useState(1);
+  const [fundsPageSize, setFundsPageSize] = useState<number>(PEOPLE_PAGE_SIZE);
+  const [selectedFundIds, setSelectedFundIds] = useState<string[]>([]);
   const [addPersonOpen, setAddPersonOpen] = useState(false);
   const [stagePersonId, setStagePersonId] = useState<string | null>(null);
+  const [fundModal, setFundModal] = useState<{ fund?: SearchFundRecord } | null>(null);
   const [peopleSort, setPeopleSort] = useState<PeopleSort>("newest");
   const [peoplePageSize, setPeoplePageSize] = useState<number>(PEOPLE_PAGE_SIZE);
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
@@ -146,34 +173,58 @@ export default function CrmWorkspace() {
   const config = configs[view];
   const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, save: savePersonRecord, add: addPerson, remove: removePeople, replace: replacePerson, applyStageChange, error: peopleError } = usePeople(query, lifecycleStage, peopleSort, peoplePageSize);
   const peopleRows: Row[] = peopleRecords?.map(personRow) ?? rows.people;
+  const { items: fundRecords, error: fundsError, save: saveSearchFund, remove: removeSearchFunds } = useSearchFunds();
+  const fundRows = useMemo(() => fundRecords.map(fundRow), [fundRecords]);
   const stagePerson = stagePersonId ? peopleRecords.find((person) => person.id === stagePersonId) : undefined;
   const filteredRows = useMemo(() => {
-    const matched = (view === "people" ? peopleRows : rows[view]).filter((row) => {
+    const matched = (view === "people" ? peopleRows : view === "funds" ? fundRows : rows[view]).filter((row) => {
       if (view === "people") return true;
       if (view === "funds" && !FUND_TAB_FILTERS[fundsTabIndex](row)) return false;
       return `${row.name} ${row.values.join(" ")}`.toLowerCase().includes(query.toLowerCase());
     });
     if (view !== "funds") return matched;
     return [...matched].sort((a, b) => compareFundRows(a, b, fundsSortColumn, fundsSortDirection));
-  }, [peopleRows, query, view, fundsTabIndex, fundsSortColumn, fundsSortDirection]);
+  }, [peopleRows, fundRows, query, view, fundsTabIndex, fundsSortColumn, fundsSortDirection]);
   const navigation = [{ view: "people" as const, label: "People", icon: "users" as const }, { view: "funds" as const, label: "Search Funds", icon: "clock" as const }, { view: "companies" as const, label: "Operating Companies", icon: "building" as const }];
   const peopleCountLabel = peopleTotal.toLocaleString();
   const peoplePageCount = Math.max(1, Math.ceil(peopleTotal / peoplePageSize));
+  // Funds are loaded in full and filtered in the browser, so they page over the filtered list.
+  const fundsPageCount = Math.max(1, Math.ceil(filteredRows.length / fundsPageSize));
+  const fundsPage = Math.min(fundsPageRaw, fundsPageCount);
+  const pageRows = view === "funds" ? filteredRows.slice((fundsPage - 1) * fundsPageSize, fundsPage * fundsPageSize) : filteredRows;
+  const footerPage = view === "people" ? peoplePage : fundsPage;
+  const footerPageSize = view === "people" ? peoplePageSize : fundsPageSize;
+  const footerPageCount = view === "people" ? peoplePageCount : fundsPageCount;
+  const footerHasNext = view === "people" ? peopleHasNext : fundsPage < fundsPageCount;
+  const footerTotal = view === "people" ? peopleCountLabel : view === "funds" ? filteredRows.length.toLocaleString() : config.count;
+  function goToPage(page: number) { if (view === "people") setPeoplePage(page); else setFundsPage(page); }
+  function changePageSize(size: number) { if (view === "people") { setPeoplePageSize(size); setPeoplePage(1); } else { setFundsPageSize(size); setFundsPage(1); } }
   function openCreate() { setEditingPersonId(null); setFormError(""); setForm({}); setModal(true); }
   function openEdit(personId: string) { const person = peopleRecords?.find((item) => item.id === personId); if (!person) return; setEditingPersonId(personId); setForm({ first_name: person.first_name, last_name: person.last_name, email: person.email ?? "", linkedin_url: person.linkedin_url ?? "", mba_school: person.mba_school ?? "", country: person.country ?? "", prospect_score: person.prospect_score?.toString() ?? "" }); setFormError(""); setModal(true); }
   function togglePerson(personId: string) { setSelectedPersonIds((current) => current.includes(personId) ? current.filter((id) => id !== personId) : [...current, personId]); }
   function toggleCurrentPage() { const pageIds = peopleRecords.map((person) => person.id); setSelectedPersonIds((current) => pageIds.every((id) => current.includes(id)) ? current.filter((id) => !pageIds.includes(id)) : Array.from(new Set([...current, ...pageIds]))); }
-  function deleteSelected() { if (!selectedPersonIds.length) return; setFormError(""); setPendingDelete({ ids: selectedPersonIds, message: `Delete ${selectedPersonIds.length} ${selectedPersonIds.length === 1 ? "person" : "people"}? This cannot be undone.` }); }
-  function deleteOne(personId: string, name: string) { setFormError(""); setPendingDelete({ ids: [personId], message: `Delete ${name}? This cannot be undone.` }); }
+  function deleteSelected() { if (!selectedPersonIds.length) return; setFormError(""); setDeleteError(""); setPendingDelete({ kind: "people", ids: selectedPersonIds, message: `Delete ${selectedPersonIds.length} ${selectedPersonIds.length === 1 ? "person" : "people"}? This cannot be undone.` }); }
+  function deleteOne(personId: string, name: string) { setFormError(""); setDeleteError(""); setPendingDelete({ kind: "people", ids: [personId], message: `Delete ${name}? This cannot be undone.` }); }
+  function toggleFund(organizationId: string) { setSelectedFundIds((current) => current.includes(organizationId) ? current.filter((id) => id !== organizationId) : [...current, organizationId]); }
+  function toggleCurrentFundsPage() { const pageIds = pageRows.flatMap((row) => row.id ? [row.id] : []); setSelectedFundIds((current) => pageIds.every((id) => current.includes(id)) ? current.filter((id) => !pageIds.includes(id)) : Array.from(new Set([...current, ...pageIds]))); }
+  function deleteSelectedFunds() { if (!selectedFundIds.length) return; setDeleteError(""); setPendingDelete({ kind: "funds", ids: selectedFundIds, message: `Delete ${selectedFundIds.length} ${selectedFundIds.length === 1 ? "search fund" : "search funds"}? Their operating companies are kept but unlinked. This cannot be undone.` }); }
+  function deleteOneFund(organizationId: string, name: string) { const company = fundRecords.find((fund) => fund.organization_id === organizationId)?.operating_company_name; setDeleteError(""); setPendingDelete({ kind: "funds", ids: [organizationId], message: `Delete ${name}? ${company ? `${company} is kept but unlinked from this fund. ` : ""}This cannot be undone.` }); }
   async function confirmDelete() {
     if (!pendingDelete) return;
+    setDeleteError("");
     try {
-      await removePeople(pendingDelete.ids);
-      setSelectedPersonIds((current) => current.filter((id) => !pendingDelete.ids.includes(id)));
+      if (pendingDelete.kind === "funds") {
+        await removeSearchFunds(pendingDelete.ids);
+        setSelectedFundIds((current) => current.filter((id) => !pendingDelete.ids.includes(id)));
+      } else {
+        await removePeople(pendingDelete.ids);
+        setSelectedPersonIds((current) => current.filter((id) => !pendingDelete.ids.includes(id)));
+      }
+      setPendingDelete(null);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not delete.");
+      // Stay open so the reason (e.g. a fund that still has people linked) is visible.
+      setDeleteError(error instanceof Error ? error.message : "Could not delete.");
     }
-    setPendingDelete(null);
   }
   function toggleColumn(column: string) {
     if (column === config.columns[PINNED_COLUMN_INDEX]) return;
@@ -210,14 +261,18 @@ export default function CrmWorkspace() {
     }
     return value.split("\n").map((line) => <span className="cell-line" key={line}>{line}</span>);
   }
+  function renderFundCell(value: string): ReactNode {
+    if (value === "—") return <span className="cell-line placeholder">—</span>;
+    return value.split("\n").map((line) => <span className="cell-line" key={line}>{line}</span>);
+  }
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setFormError(""); try { if (view !== "people") { setModal(false); return; } const savedPerson = await savePersonRecord({ first_name: form.first_name, last_name: form.last_name, email: form.email ?? "", linkedin_url: form.linkedin_url ?? "", mba_school: form.mba_school ?? "", country: form.country ?? "", prospect_score: form.prospect_score ?? "" }, editingPersonId ?? undefined); if (editingPersonId) replacePerson(savedPerson); else addPerson(savedPerson); setModal(false); setEditingPersonId(null); } catch (error) { setFormError(error instanceof Error ? error.message : "Could not save person."); } }
   return <main className="stitch-app">
     <header className="stitch-topbar"><button className="top-icon" aria-label="Notifications"><Icon name="bell" /></button><div className="user-dot">JD</div><Icon name="chevronDown" size={13} /></header>
     <aside className={`stitch-sidebar ${sidebarCollapsed ? "collapsed" : ""}`}><button className="sidebar-toggle" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}><Icon name="chevronRight" size={13} /></button><p className="side-label">INTELLIGENCE & PIPELINE</p><nav>{[...navigation.map((item) => ({ label: item.label, icon: item.icon, view: item.view })), { label: "Activity", icon: "activity" as const }].map((item) =><button key={item.label} className={`side-link ${"view" in item && item.view === view ? "active" : ""}`} onClick={() => "view" in item && setView(item.view)} title={sidebarCollapsed ? item.label : undefined}><Icon name={item.icon} /><span>{item.label}</span></button>)}</nav><div className="side-footer"><span className="side-footer-icon">♡</span><span>Pipeline Shortcuts</span><kbd>⌘P</kbd></div></aside>
-    <section className={`stitch-content ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}><div className="content-head"><div><div className="title-line"><h1>{config.title}</h1><span className="record-badge">{view === "people" ? peopleCountLabel : config.count} records</span>{view === "funds" && <span className="live-badge"><i />Live Pipeline</span>}</div><p>{config.description}</p></div><div className="head-actions">{view === "companies" && <button className="light-action">⇩ Export CSV</button>}{view !== "people" && <button className="light-action">☷ Customize View</button>}<button className="dark-action" onClick={() => (view === "people" ? setAddPersonOpen(true) : openCreate())}><Icon name="plus" /> {config.action}</button></div></div>
+    <section className={`stitch-content ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}><div className="content-head"><div><div className="title-line"><h1>{config.title}</h1><span className="record-badge">{view === "people" ? peopleCountLabel : view === "funds" ? fundRecords.length.toLocaleString() : config.count} records</span>{view === "funds" && <span className="live-badge"><i />Live Pipeline</span>}</div><p>{config.description}</p></div><div className="head-actions">{view === "companies" && <button className="light-action">⇩ Export CSV</button>}{view !== "people" && <button className="light-action">☷ Customize View</button>}<button className="dark-action" onClick={() => (view === "people" ? setAddPersonOpen(true) : view === "funds" ? setFundModal({}) : openCreate())}><Icon name="plus" /> {config.action}</button></div></div>
       {view === "companies" && <div className="relationship-strip"><span className="relationship-icon">⌘</span><span>RELATIONAL CHAIN EXAMPLE:</span><b>♙ Sarah Chen</b><span>→ Searcher at</span><b>◉ Summit Search Partners</b><span>→ acquired</span><b>▣ ABC Fire &amp; Safety Inc.</b><span>→ installed as</span><b>CEO / OPERATOR</b><span className="strip-close">×</span></div>}
-      <div className="tabs-band">{config.tabs.map((tab, index) => { const stage = view === "people" ? (["", "prospect", "searcher", "operator", "exited_operator", "investor"] as const)[index] : ""; const active = view === "people" ? lifecycleStage === stage : view === "funds" ? index === fundsTabIndex : index === 0; const count = view === "people" ? (index === 0 ? peopleCountLabel : stage === "investor" ? (active ? peopleCountLabel : "") : (lifecycleCounts[stage] ?? 0).toLocaleString()) : ([config.count, "412", "328", "184", "96", "228"][index] ?? ""); return <button key={tab} className={active ? "selected" : ""} onClick={() => { if (view === "people") { setLifecycleStage(stage); setPeoplePage(1); } else if (view === "funds") { setFundsTabIndex(index); } }}>{tab}<span>{count}</span></button>; })}</div>
-      <div className="control-row"><label className="table-search"><Icon name="search" /><input value={query} onChange={(event) => { setQuery(event.target.value); if (view === "people") { setPeoplePage(1); setSelectedPersonIds([]); } }} placeholder={config.placeholder} /></label>
+      <div className="tabs-band">{config.tabs.map((tab, index) => { const stage = view === "people" ? (["", "prospect", "searcher", "operator", "exited_operator", "investor"] as const)[index] : ""; const active = view === "people" ? lifecycleStage === stage : view === "funds" ? index === fundsTabIndex : index === 0; const count = view === "people" ? (index === 0 ? peopleCountLabel : stage === "investor" ? (active ? peopleCountLabel : "") : (lifecycleCounts[stage] ?? 0).toLocaleString()) : view === "funds" ? String(fundRows.filter(FUND_TAB_FILTERS[index]).length) : ([config.count, "412", "328", "184", "96", "228"][index] ?? ""); return <button key={tab} className={active ? "selected" : ""} onClick={() => { if (view === "people") { setLifecycleStage(stage); setPeoplePage(1); } else if (view === "funds") { setFundsTabIndex(index); setFundsPage(1); } }}>{tab}<span>{count}</span></button>; })}</div>
+      <div className="control-row"><label className="table-search"><Icon name="search" /><input value={query} onChange={(event) => { setQuery(event.target.value); if (view === "people") { setPeoplePage(1); setSelectedPersonIds([]); } else if (view === "funds") { setFundsPage(1); setSelectedFundIds([]); } }} placeholder={config.placeholder} /></label>
         {view === "people" || view === "funds"
           ? <Dropdown open={openMenu === "filter"} onToggle={() => toggleMenu("filter")} onDismiss={closeMenu} menuClassName="column-menu" label={<><Icon name="filter" />Filter <b>{displayedColumns.length}/{config.columns.length}</b></>}>
               <p className="menu-heading">Visible columns</p>
@@ -226,12 +281,13 @@ export default function CrmWorkspace() {
           : <button type="button" className="control-button"><Icon name="filter" />Filter <b>2</b></button>}
         {view === "companies" && <button type="button" className="control-button">↕ Sort: Deal Close Date (Newest) <Icon name="chevronDown" size={13} /></button>}
         {view === "companies" && <button type="button" className="control-button">▥ Columns (9/12)</button>}
-        {view === "people" && selectedPersonIds.length > 0 && <button type="button" className="danger-action" onClick={deleteSelected}>Delete {selectedPersonIds.length}</button>}</div>
-      <div className={`data-card ${view}`}><div className="table-scroll"><table><thead><tr><th className="check-col">{view === "people" ? <input className="table-checkbox" type="checkbox" checked={peopleRecords.length > 0 && peopleRecords.every((person) => selectedPersonIds.includes(person.id))} onChange={toggleCurrentPage} aria-label="Select all people on this page" /> : <span className="checkbox" />}</th>{displayedColumns.map((column) => { const peopleSortKey = view === "people" ? PEOPLE_SORTABLE_COLUMNS[column] : undefined; const peopleActive = peopleSortKey ? peopleSort.startsWith(`${peopleSortKey}_`) : false; return <th key={column} data-col={view === "people" || view === "funds" ? columnSlug(column) : undefined}>{column}{view === "funds" && <button type="button" className={`sort-arrow ${fundsSortColumn === column ? "active" : ""}`} onClick={() => toggleFundsSort(column)} aria-label={`Sort by ${column}`}>{fundsSortColumn === column ? (fundsSortDirection === "asc" ? "↑" : "↓") : "↕"}</button>}{peopleSortKey && <button type="button" className={`sort-arrow ${peopleActive ? "active" : ""}`} onClick={() => togglePeopleSort(column)} aria-label={`Sort by ${column}`}>{peopleActive ? (peopleSort.endsWith("_asc") ? "↑" : "↓") : "↕"}</button>}</th>; })}{view === "people" && <th className="actions-col"><span className="visually-hidden">Row actions</span></th>}</tr></thead><tbody>{filteredRows.map((row) => <tr key={row.id ?? row.name}><td className="check-col">{view === "people" && row.id ? <input className="table-checkbox" type="checkbox" checked={selectedPersonIds.includes(row.id)} onChange={() => togglePerson(row.id!)} aria-label={`Select ${row.name}`} /> : <span className="checkbox" />}</td><td className="primary-cell"><span className="person-avatar" style={{ background: row.color }}>{row.initials ?? row.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</span><strong title={row.name}>{row.name}</strong>{view !== "people" && <Icon name="chevronRight" size={14} />}{row.stage && <small>{row.stage}</small>}</td>{row.values.map((value, index) => isColumnVisible(index + 1) && <td key={`${row.id ?? row.name}-${index}`} data-col={view === "people" || view === "funds" ? columnSlug(config.columns[index + 1]) : undefined} className={index === 1 || (view !== "people" && index === 2) || (view === "people" && (index === 6 || index === 7) && value !== "—") ? "accent-cell" : ""}>{view === "people" && index === 1 && row.id && peopleRecords?.find((person) => person.id === row.id)?.linkedin_url ? <a className="linkedin-link" href={peopleRecords.find((person) => person.id === row.id)?.linkedin_url ?? "#"} target="_blank" rel="noreferrer">↗ Profile</a> : view === "people" ? renderPeopleCell(row, value, index) : value.split("\n").map((line) => <span className="cell-line" key={line}>{line}</span>)}</td>)}{view === "people" && <td className="actions-cell">{row.id && <><button type="button" className="row-stage" onClick={() => row.id && setStagePersonId(row.id)} aria-label={`Change lifecycle stage for ${row.name}`}>Stage</button><button type="button" className="row-edit" onClick={() => row.id && openEdit(row.id)}>Edit</button><button type="button" className="row-delete" onClick={() => row.id && deleteOne(row.id, row.name)} aria-label={`Delete ${row.name}`}>Delete</button></>}</td>}</tr>)}</tbody></table></div><footer className="data-footer"><span>Showing <b>{filteredRows.length ? (peoplePage - 1) * peoplePageSize + 1 : 0}–{(peoplePage - 1) * peoplePageSize + filteredRows.length}</b> of {view === "people" ? peopleCountLabel : config.count} {config.title.toLowerCase()}</span><label className="per-page">Per page: <select value={view === "people" ? peoplePageSize : PEOPLE_PAGE_SIZE} onChange={(event) => { setPeoplePageSize(Number(event.target.value)); setPeoplePage(1); }} disabled={view !== "people"}>{PEOPLE_PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="pager">{view === "people" && <button disabled={peoplePage === 1} onClick={() => setPeoplePage((page) => Math.max(1, page - 1))}>‹</button>}{view === "people" ? Array.from({ length: peoplePageCount }, (_, index) => index + 1).map((page) => <button key={page} className={page === peoplePage ? "current" : ""} onClick={() => setPeoplePage(page)}>{page}</button>) : <><button>‹</button><button className="current">1</button><button>2</button><button>3</button><span>...</span><button>13</button><button>›</button></>}{view === "people" && <button disabled={!peopleHasNext} onClick={() => setPeoplePage((page) => page + 1)}>›</button>}</div></footer></div>
+        {view === "people" && selectedPersonIds.length > 0 && <button type="button" className="danger-action" onClick={deleteSelected}>Delete {selectedPersonIds.length}</button>}{view === "funds" && selectedFundIds.length > 0 && <button type="button" className="danger-action" onClick={deleteSelectedFunds}>Delete {selectedFundIds.length}</button>}</div>
+      {view === "funds" && fundsError && <p className="form-error">{fundsError}</p>}<div className={`data-card ${view}`}><div className="table-scroll"><table><thead><tr><th className="check-col">{view === "people" ? <input className="table-checkbox" type="checkbox" checked={peopleRecords.length > 0 && peopleRecords.every((person) => selectedPersonIds.includes(person.id))} onChange={toggleCurrentPage} aria-label="Select all people on this page" /> : view === "funds" ? <input className="table-checkbox" type="checkbox" checked={pageRows.length > 0 && pageRows.every((row) => row.id && selectedFundIds.includes(row.id))} onChange={toggleCurrentFundsPage} aria-label="Select all search funds on this page" /> : <span className="checkbox" />}</th>{displayedColumns.map((column) => { const peopleSortKey = view === "people" ? PEOPLE_SORTABLE_COLUMNS[column] : undefined; const peopleActive = peopleSortKey ? peopleSort.startsWith(`${peopleSortKey}_`) : false; return <th key={column} data-col={view === "people" || view === "funds" ? columnSlug(column) : undefined}>{column}{view === "funds" && <button type="button" className={`sort-arrow ${fundsSortColumn === column ? "active" : ""}`} onClick={() => toggleFundsSort(column)} aria-label={`Sort by ${column}`}>{fundsSortColumn === column ? (fundsSortDirection === "asc" ? "↑" : "↓") : "↕"}</button>}{peopleSortKey && <button type="button" className={`sort-arrow ${peopleActive ? "active" : ""}`} onClick={() => togglePeopleSort(column)} aria-label={`Sort by ${column}`}>{peopleActive ? (peopleSort.endsWith("_asc") ? "↑" : "↓") : "↕"}</button>}</th>; })}{(view === "people" || view === "funds") && <th className="actions-col"><span className="visually-hidden">Row actions</span></th>}</tr></thead><tbody>{pageRows.map((row) => <tr key={row.id ?? row.name}><td className="check-col">{(view === "people" || view === "funds") && row.id ? <input className="table-checkbox" type="checkbox" checked={(view === "people" ? selectedPersonIds : selectedFundIds).includes(row.id)} onChange={() => (view === "people" ? togglePerson(row.id!) : toggleFund(row.id!))} aria-label={`Select ${row.name}`} /> : <span className="checkbox" />}</td><td className="primary-cell"><span className="person-avatar" style={{ background: row.color }}>{row.initials ?? row.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</span><strong title={row.name}>{row.name}</strong>{view !== "people" && <Icon name="chevronRight" size={14} />}{row.stage && <small>{row.stage}</small>}</td>{row.values.map((value, index) => isColumnVisible(index + 1) && <td key={`${row.id ?? row.name}-${index}`} data-col={view === "people" || view === "funds" ? columnSlug(config.columns[index + 1]) : undefined} className={index === 1 || (view !== "people" && index === 2) || (view === "people" && (index === 6 || index === 7) && value !== "—") ? "accent-cell" : ""}>{view === "people" && index === 1 && row.id && peopleRecords?.find((person) => person.id === row.id)?.linkedin_url ? <a className="linkedin-link" href={peopleRecords.find((person) => person.id === row.id)?.linkedin_url ?? "#"} target="_blank" rel="noreferrer">↗ Profile</a> : view === "people" ? renderPeopleCell(row, value, index) : view === "funds" ? renderFundCell(value) : value.split("\n").map((line) => <span className="cell-line" key={line}>{line}</span>)}</td>)}{view === "people" && <td className="actions-cell">{row.id && <><button type="button" className="row-stage" onClick={() => row.id && setStagePersonId(row.id)} aria-label={`Change lifecycle stage for ${row.name}`}>Stage</button><button type="button" className="row-edit" onClick={() => row.id && openEdit(row.id)}>Edit</button><button type="button" className="row-delete" onClick={() => row.id && deleteOne(row.id, row.name)} aria-label={`Delete ${row.name}`}>Delete</button></>}</td>}{view === "funds" && <td className="actions-cell">{row.id && <button type="button" className="row-edit" onClick={() => setFundModal({ fund: fundRecords.find((fund) => fund.organization_id === row.id) })} aria-label={`Edit ${row.name}`}>Edit</button>}{row.id && <button type="button" className="row-delete" onClick={() => row.id && deleteOneFund(row.id, row.name)} aria-label={`Delete ${row.name}`}>Delete</button>}</td>}</tr>)}</tbody></table></div><footer className="data-footer"><span>Showing <b>{pageRows.length ? (footerPage - 1) * footerPageSize + 1 : 0}–{(footerPage - 1) * footerPageSize + pageRows.length}</b> of {footerTotal} {config.title.toLowerCase()}</span><label className="per-page">Per page: <select value={view === "companies" ? PEOPLE_PAGE_SIZE : footerPageSize} onChange={(event) => changePageSize(Number(event.target.value))} disabled={view === "companies"}>{PEOPLE_PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="pager">{view !== "companies" ? <><button disabled={footerPage === 1} onClick={() => goToPage(Math.max(1, footerPage - 1))}>‹</button>{Array.from({ length: footerPageCount }, (_, index) => index + 1).map((page) => <button key={page} className={page === footerPage ? "current" : ""} onClick={() => goToPage(page)}>{page}</button>)}<button disabled={!footerHasNext} onClick={() => goToPage(footerPage + 1)}>›</button></> : <><button>‹</button><button className="current">1</button><button>2</button><button>3</button><span>...</span><button>13</button><button>›</button></>}</div></footer></div>
     </section>
     {modal && <div className="modal-backdrop" onMouseDown={() => setModal(false)}><section className="stitch-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><div className="modal-title"><div><span>{editingPersonId ? "UPDATE RECORD" : "NEW RECORD"}</span><h2>{editingPersonId ? "Edit Person" : config.action}</h2></div><button onClick={() => setModal(false)} aria-label="Close">×</button></div><form onSubmit={submit}>{config.fields.map((field) => <label key={field.key}>{field.label}{field.type === "select" ? <select value={form[field.key] ?? ""} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} required><option value="">{field.placeholder}</option>{field.options?.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select> : <input type={field.type ?? "text"} min={field.type === "number" ? 0 : undefined} max={field.type === "number" ? 5 : undefined} value={form[field.key] ?? ""} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} placeholder={field.placeholder} required={field.key === "first_name" || field.key === "last_name"} />}</label>)}{(formError || peopleError) && <p className="form-error">{formError || peopleError}</p>}<div className="modal-buttons"><button type="button" className="light-action" onClick={() => setModal(false)}>Cancel</button><button className="dark-action">{editingPersonId ? "Save changes" : "Create record"}</button></div></form></section></div>}
-    {pendingDelete && <div className="modal-backdrop" onMouseDown={() => setPendingDelete(null)}><section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><div className="modal-title"><div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div><button onClick={() => setPendingDelete(null)} aria-label="Close">×</button></div><p>{pendingDelete.message}</p><div className="modal-buttons"><button type="button" className="light-action" onClick={() => setPendingDelete(null)}>Cancel</button><button type="button" className="danger-action confirm-delete" onClick={confirmDelete}>Delete</button></div></section></div>}
+    {pendingDelete && <div className="modal-backdrop" onMouseDown={() => setPendingDelete(null)}><section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><div className="modal-title"><div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div><button onClick={() => setPendingDelete(null)} aria-label="Close">×</button></div><p>{pendingDelete.message}</p>{deleteError && <p className="form-error">{deleteError}</p>}<div className="modal-buttons"><button type="button" className="light-action" onClick={() => setPendingDelete(null)}>Cancel</button><button type="button" className="danger-action confirm-delete" onClick={confirmDelete}>Delete</button></div></section></div>}
     {stagePerson && <LifecycleModal person={stagePerson} onClose={() => setStagePersonId(null)} onChanged={applyStageChange} />}
+    {fundModal && <SearchFundModal key={fundModal.fund?.organization_id ?? "new"} fund={fundModal.fund} onClose={() => setFundModal(null)} onSave={saveSearchFund} />}
     {addPersonOpen && <AddPersonModal onClose={() => setAddPersonOpen(false)} onCreated={(person) => addPerson(person)} />}
   </main>;
 }

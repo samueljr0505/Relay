@@ -124,3 +124,4 @@ button { cursor: pointer; }
 .row-stage { background: #eef8f6; border: 0; border-radius: 3px; color: #0b7a70; font-size: 10px; margin-right: 6px; padding: 3px 6px; }.row-stage:hover { background: #dcf1ed; }.row-stage:focus-visible { outline: 2px solid #4b42e7; outline-offset: 1px; }
 @media (max-width: 720px) { .lifecycle-modal { width: 94vw; } }
 .data-card.people .actions-col, .data-card.people .actions-cell { width: 180px !important; }
+.field-hint { color: var(--outline); font-size: 11px; margin: 0; }
