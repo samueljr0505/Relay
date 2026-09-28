@@ -82,7 +82,12 @@ class PersonUpdate(BaseModel):
     phone: str | None = Field(default=None, max_length=50)
     linkedin_url: HttpUrl | None = None
     mba_school: str | None = Field(default=None, max_length=200)
+    undergrad_school: str | None = Field(default=None, max_length=200)
+    graduation_year: int | None = Field(default=None, ge=1950, le=2100)
     country: str | None = Field(default=None, max_length=100)
+    lead_source: str | None = Field(default=None, max_length=150)
+    endurance_leads: list[str] | None = None
+    endurance_backed: bool | None = None
     # Applies to the current prospect period. Changing stage is a transition, not an update:
     # POST /api/people/{person_id}/lifecycle/transitions.
     prospect_score: int | None = Field(default=None, ge=0, le=5)

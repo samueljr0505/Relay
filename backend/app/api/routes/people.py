@@ -371,7 +371,13 @@ async def update_person(
     for field, value in changes.items():
         setattr(person, field, value)
     if detail_changes:
-        await apply_details(session, person, **detail_changes)
+        try:
+            await apply_details(session, person, **detail_changes)
+        except UnknownTeamMemberError as error:
+            await session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+            ) from error
     if prospect_score_changed:
         try:
             update_current_prospect_score(person, prospect_score)

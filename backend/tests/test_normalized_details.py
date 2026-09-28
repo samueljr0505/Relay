@@ -404,3 +404,41 @@ async def test_bulk_deleting_people_removes_their_child_rows(
     assert response.json() == {"deleted_count": 1}
     for table in ("person_education", "person_leads", "interactions"):
         assert await count(session_factory, f"SELECT count(*) FROM {table}") == 0
+
+
+# ---------------------------------------------------------------- editing detail fields
+
+
+async def test_patch_can_set_every_detail_field(client: AsyncClient) -> None:
+    person = await create_person(client)
+    response = await client.patch(
+        f"/api/people/{person['id']}",
+        json={
+            "undergrad_school": "Duke University",
+            "graduation_year": 2018,
+            "lead_source": "Conference",
+            "endurance_leads": ["Jordan Reed"],
+            "endurance_backed": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["undergrad_school"] == "Duke University"
+    assert body["graduation_year"] == 2018
+    assert body["lead_source"] == "Conference"
+    assert body["endurance_leads"] == ["Jordan Reed"]
+    assert body["endurance_backed"] is True
+
+
+async def test_patch_with_an_unknown_lead_is_refused_and_changes_nothing(
+    client: AsyncClient,
+) -> None:
+    person = await create_person(client, mba_school="Wharton")
+    response = await client.patch(
+        f"/api/people/{person['id']}", json={"endurance_leads": ["Nobody Here"]}
+    )
+    assert response.status_code == 422
+    assert "Nobody Here" in response.text
+    unchanged = (await client.get(f"/api/people/{person['id']}")).json()
+    assert unchanged["mba_school"] == "Wharton"
+    assert unchanged["endurance_leads"] is None
