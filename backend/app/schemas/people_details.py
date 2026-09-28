@@ -1,0 +1,64 @@
+from datetime import date, datetime
+from uuid import UUID
+
+from pydantic import BaseModel, Field, model_validator
+
+from app.models import InteractionType
+
+
+class TeamMemberRead(BaseModel):
+    id: UUID
+    name: str
+    email: str | None
+    is_active: bool
+
+
+class InteractionCreate(BaseModel):
+    interaction_type: InteractionType
+    summary: str | None = Field(default=None, max_length=10000)
+    # When it happened. Defaults to now.
+    occurred_at: datetime | None = None
+    # The fund or company it was about, if any.
+    organization_id: UUID | None = None
+    logged_by_id: UUID | None = None
+
+
+class InteractionRead(BaseModel):
+    id: UUID
+    person_id: UUID
+    organization_id: UUID | None
+    organization_name: str | None
+    interaction_type: InteractionType
+    occurred_at: datetime
+    summary: str | None
+    logged_by_id: UUID | None
+    logged_by_name: str | None
+    created_at: datetime
+
+
+class EmploymentCreate(BaseModel):
+    """A job outside the ETA lifecycle. Give `employer_name`, an `organization_id`, or both."""
+
+    employer_name: str | None = Field(default=None, min_length=1, max_length=250)
+    organization_id: UUID | None = None
+    title: str | None = Field(default=None, max_length=150)
+    starts_on: date | None = None
+    ends_on: date | None = None
+
+    @model_validator(mode="after")
+    def check_employer_and_dates(self) -> "EmploymentCreate":
+        if not self.employer_name and self.organization_id is None:
+            raise ValueError("Provide employer_name or organization_id.")
+        if self.starts_on and self.ends_on and self.ends_on < self.starts_on:
+            raise ValueError("ends_on cannot be before starts_on.")
+        return self
+
+
+class EmploymentRead(BaseModel):
+    id: UUID
+    person_id: UUID
+    organization_id: UUID | None
+    employer_name: str
+    title: str | None
+    starts_on: date | None
+    ends_on: date | None

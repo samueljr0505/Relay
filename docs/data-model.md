@@ -13,17 +13,41 @@ to that account implicitly.
 
 - `Organization`: an investor, search fund, operating company, holding company,
   advisor, lender, or broker.
-- `Person`: a human being. Identity and profile only.
+- `Person`: a human being. Identity and contact details only. Everything that repeats or
+  has its own attributes (schools, jobs, leads, interactions) is a child table.
 - `LifecyclePeriod`: one stretch of time a person spent in an ETA lifecycle stage
   (prospect, searcher, operator, exited operator). A person's periods are their history;
   exactly one is current.
-- `SearchFund`: search-specific details for a search-fund organization.
-- `OrganizationRole`: connects a person to an organization in a role that is *not*
-  part of the lifecycle: investor, advisor, broker, lender, board member.
+- `SearchFund`: search-specific details for a search-fund organization: type, phase,
+  dates, GAP flag, and Endurance's commitment status. What the fund is targeting is in
+  child tables. Every search-fund organization has exactly one of these rows.
+- `OrganizationRole`: connects a person to an organization in a side affiliation that is
+  *not* part of the lifecycle: investor, advisor, board member, broker, lender. Searcher
+  and operator are lifecycle stages, so they are not roles.
 - `Investment`: records an investor organization providing capital to another
   organization.
 - `OwnershipRelationship`: records an organization owning another organization.
 - `Opportunity`: an acquisition target being evaluated by a search fund.
+- `Interaction`: an email, call, meeting or note logged against a person.
+
+## Table map
+
+Every table falls into one of five kinds. When adding a field, ask which kind it is; that
+decides where it lives.
+
+| Kind | Tables | Holds |
+| --- | --- | --- |
+| **Things** | `people`, `organizations`, `team_members` | One row per real-world thing. `team_members` is the Endurance roster. |
+| **Details of a thing** | `search_funds` | Extra columns only some organizations have (one row per search-fund organization). |
+| **Child rows** (belong to one parent, deleted with it) | `person_education`, `person_employment`, `person_leads`, `interactions`, `person_lifecycle_periods`, `search_fund_target_industries`, `search_fund_target_geographies`, `search_fund_criteria` | Lists and history attached to a person or a search fund. |
+| **Shared lists** (one row per distinct value) | `schools`, `lead_sources`, `industries` | Names used by many records, stored once and spelled one way. |
+| **Links between records** | `organization_roles`, `investments`, `ownership_relationships`, `opportunities`, and `organizations.parent_organization_id` | Who or what relates to whom. |
+
+**The rule of thumb:** one fact lives in exactly one place. A person's stage is never a
+column on `people`. "Partnered" and "last contact" are calculated when read, never stored,
+so they cannot go stale. Make something a child table when it is a list, repeats across
+records, or has attributes of its own; leave one-per-person scalars (email, phone, country)
+on the row.
 
 ## Example
 
@@ -189,43 +213,125 @@ filled in from the current period for convenience, plus the full `lifecycle` arr
    people 1 ─────── N person_lifecycle_periods N ─────── 0..1 organizations
      │                (exactly 1 is_current)                    │ 1
      │                                                          │ 0..1
-     │                                                      search_funds
+     │                                                      search_funds ──┬── N search_fund_target_industries ── industries
+     │                                                                      ├── N search_fund_target_geographies
+     │                                                                      └── 0..1 search_fund_criteria
      │
-     └── 1 ─────── N organization_roles N ─────── 1 organizations
-                   (investor, advisor, broker, lender — not lifecycle)
+     ├── 1 ── N organization_roles N ── 1 organizations
+     │           (investor, advisor, board member, broker, lender)
+     ├── 1 ── N person_education N ── 0..1 schools
+     ├── 1 ── N person_leads N ── 1 team_members
+     ├── 1 ── N person_employment
+     ├── 1 ── N interactions N ── 0..1 team_members (logged by)
+     └── N ── 0..1 lead_sources
+
+   organizations ── parent_organization_id ──> organizations
+        (a search fund is the parent of its one operating company)
 ```
 
-### Not changed yet
+## Search funds and their operating company
 
-These columns on `people` are out of scope for this change and still need their own
-design pass:
+A search fund is the **parent** and the operating company it acquires is the **child**.
+The link lives on the child: the operating company's `organizations.parent_organization_id`
+points at the search fund's organization.
+
+For now this is strictly one fund to at most one company (the traditional single
+acquisition, not a CCV or sponsor holding several companies). Postgres enforces it with a
+partial unique index, `uq_organizations_one_operating_company_per_parent`, on
+`parent_organization_id` for `OPERATING_COMPANY` rows, plus a check that an organization
+cannot be its own parent. When multi-company structures are needed, drop that index.
+
+The link is set in three ways, all with the same rules:
+
+| How | Where |
+| --- | --- |
+| Attach or detach a company on a fund | `PATCH /api/search-funds/{id}` with `operating_company_id` |
+| A searcher becomes an operator | the transition links the company to the fund of their current searcher period; undoing the transition unlinks it |
+| An operator is created with a search fund | Add Person links the company to that fund |
+
+Rules (in `app/services/organizations.py` and `app/services/lifecycle.py`): the target must
+be an `operating_company`, a company can belong to only one parent, a parent can have only
+one operating company, and there can be no loops. A conflict is refused with `409` (or
+`422`) and nothing is overwritten.
+
+## Child and lookup tables
+
+These used to be columns on a wide table. The API still accepts and returns the same flat
+fields; the service layer (`app/services/details.py`) writes them into these tables.
+
+| Was | Now | Notes |
+| --- | --- | --- |
+| `people.mba_school`, `undergrad_school`, `graduation_year` | `person_education` + `schools` | One row per degree (`MBA`, `UNDERGRAD`, `OTHER`). `graduation_year` is the MBA year and sits on the MBA row, which may have no school if only the year is known. At most one MBA and one undergrad row per person. |
+| `people.endurance_leads` (JSON names) | `person_leads` + `team_members` | Leads must be on the roster; an unknown name is refused with `422`. |
+| `people.lead_source` (text) | `lead_sources`, via `people.lead_source_id` | Created on first use. |
+| `organizations.industry` (text) | `industries`, via `organizations.industry_id` | The same list feeds a fund's target industries. |
+| `search_funds.target_industries` (JSON) | `search_fund_target_industries` | Link to `industries`. |
+| `search_funds.target_geographies` (JSON) | `search_fund_target_geographies` | One row per geography. |
+| `search_funds.target_revenue_*`, `target_ebitda_*` | `search_fund_criteria` | One row per fund that has any range set. |
+| `organizations.metadata_json` | removed | An unused catch-all. Add real columns instead. |
+
+Shared lists (`schools`, `lead_sources`, `industries`, `team_members`) match names ignoring
+case and extra spaces, so "Stanford GSB" and "stanford gsb " are one row. Deleting a person
+deletes their child rows but never the shared list rows.
+
+## Interactions and last contact
+
+`interactions` holds one row per email, call, meeting or note: `person_id`, an optional
+`organization_id` (the fund or company it was about), `interaction_type`, `occurred_at`,
+`summary`, and `logged_by_id` (a team member). A person's **last contact** is the latest
+`occurred_at`. It is calculated when the person is read (`last_contact_at`), never stored.
+
+`person_employment` records jobs outside the lifecycle (consulting, banking, and so on):
+`employer_name` is always set, and `organization_id` links to the CRM record when the
+employer is also an organization.
+
+## Deleting and re-parenting organizations
+
+Both the Search Funds routes and the plain `/api/organizations` routes use the same rules:
+
+- **Delete.** An organization that people's stage history, affiliations, investments,
+  ownership stakes or deals still point at is refused with `409`, and nothing is deleted.
+  Those records are history the CRM keeps. Deleting a fund removes its search-fund details
+  and targets, and its operating company is kept but unlinked.
+- **Re-parent.** Changing `parent_organization_id` or `organization_type` is checked
+  against the single-company and no-loop rules above before anything is written.
+
+## Still open
 
 - `endurance_backed` describes an investment, not a person. Derive it from `Investment`.
-- `endurance_leads` (JSONB names) should become assignments to a `users` table.
-- `mba_school`, `undergrad_school`, `graduation_year` should become `schools` +
-  `person_education` so "Top 10 MBA" is a query, not string matching.
-- `lead_source` is free text and should become a lookup table.
-- Transitions do not record *who* made them, because there is no `users` table yet.
-  Add `created_by -> users.id` to `person_lifecycle_periods` once there is one.
+- Interactions record which team member logged them, but stage transitions do not record
+  who made them, and there is no login yet, so nothing ties a team member to a signed-in
+  user. Add `created_by` to `person_lifecycle_periods` once there are users.
+- `Investment` is organization to organization only; the business model also allows a
+  person as investor.
+- `OwnershipRelationship` overlaps with `Investment` (which has an ownership percentage)
+  and is empty. Decide whether to keep both.
+- `SearchType` has only `traditional` and `self_funded`. The business model also lists
+  CCV/sponsored, alternative and accelerator.
+- What qualifies as a GAP search fund is Endurance's own definition; the database only
+  stores the flag. Define it before relying on it.
 
 ## Modeling decisions
 
-- Searchers and operators are roles held by people, not separate entity types.
-- Parent companies are represented by `Organization.parent_organization_id` and
-  can also be represented with a dated `OwnershipRelationship` when ownership
-  percentages and history matter.
+- Searchers and operators are lifecycle stages held by people, not separate entity types
+  and not `organization_roles`. The API rejects them in `roles`, and the `roletype` enum no
+  longer contains them, so the two can never disagree.
+- A search fund is the parent of its operating company, through
+  `Organization.parent_organization_id`. A dated `OwnershipRelationship` can additionally
+  record ownership percentages and history when they matter.
 - An opportunity is separate from ownership because a target is not owned until
   a transaction closes.
 - ETA financial concepts such as purchase price, EBITDA, SDE, and purchase
   multiple live on an opportunity while it is being evaluated.
 - AI automation and suggestions should consume CRM events later; they should not
-  be mixed into the core organization and ownership tables.- A person is in exactly one lifecycle stage at a time. The stage is derived from
+  be mixed into the core organization and ownership tables.
+- A person is in exactly one lifecycle stage at a time. The stage is derived from
   their current `person_lifecycle_periods` row, never stored on `people`.
 - Stage changes are commands (`POST …/transitions`) that append history, not
   field updates, because time-in-stage and "what fund were they at" are
   reporting requirements a mutable column cannot answer.
-- Searcher and operator are lifecycle stages, not `organization_roles`. The API
-  rejects them in `roles` so the two can never disagree.
+- Values that repeat (schools, lead sources, industries) are shared rows, and lists
+  (leads, targets, jobs) are child tables, so they can be searched and stay consistent.
 
 ## Migration
 
@@ -245,3 +351,25 @@ role, an operator with no company role, or a legacy stage such as `investor`), t
 migration stops, prints those people, and leaves the database untouched. Fix them
 and rerun. `alembic downgrade -1` restores the old columns and roles from the
 history.
+
+### Later migrations
+
+Applied in this order after the lifecycle migration. Each one copies existing data before
+dropping the old columns, and each can be downgraded.
+
+| Revision | Change |
+| --- | --- |
+| `13c26988d14d` | single operating company per parent (partial unique index) and no self-parent check |
+| `edbc66411208` | a `search_funds` row for every search-fund organization; `search_type` becomes optional |
+| `27d9c38a79d2` | `gap_search_fund` and `commitment_status` on `search_funds` |
+| `9ae5794fc817` | `team_members` and `person_leads`; drops `people.endurance_leads` |
+| `bdd43412053e` | `schools` and `person_education`; drops the three education columns |
+| `9a005095cb93` | `lead_sources`; replaces `people.lead_source` with `lead_source_id` |
+| `4b294354b4aa` | `industries` and the search fund target tables; drops `organizations.industry` and `metadata_json` |
+| `2e78c3d25967` | `person_employment` |
+| `2f965e44d1ec` | `roletype` loses searcher and operator, gains board member; refuses to run if such rows exist |
+| `21c374303ba1` | `interactions` |
+
+Run `alembic upgrade head` after pulling. Two of them refuse to run rather than lose data:
+`4b294354b4aa` if any `organizations.metadata_json` still has content, and `2f965e44d1ec` if
+any searcher or operator role rows remain.

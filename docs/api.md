@@ -82,7 +82,11 @@ Current resources:
 
 ```text
 /api/organizations
-/api/people
+/api/people                        (+ lifecycle, interactions, employment)
+/api/search-funds
+/api/team-members
+/api/interactions/{id}             (delete only)
+/api/employment/{id}               (delete only)
 ```
 
 ## Database migrations
@@ -99,7 +103,8 @@ The `.sql` files in `backend/migrations/` are superseded history; do not run the
 ## Tests
 
 Backend tests run against a real, throwaway Postgres database. They migrate it to head
-and truncate every table after each test, so never point them at data you want to keep:
+and clear the data tables after each test (the seeded `team_members` roster is kept), so
+never point them at data you want to keep:
 
 ```bash
 cd backend
@@ -113,8 +118,13 @@ Without `TEST_DATABASE_URL` the tests are skipped.
 ## Organizations
 
 An organization represents an investor, search fund, operating company, holding
-company, advisor, lender, or broker. Operators and searchers will be represented
-as people with roles in a later API slice.
+company, advisor, lender, or broker. Searchers and operators are people, tracked through
+their lifecycle history (see [data-model.md](data-model.md)).
+
+Creating an organization with `organization_type: "search_fund"` also creates its
+search-fund details row, so every search fund appears under `/api/search-funds`.
+`industry` is a plain string in the API; it is stored once in a shared list, so "Healthcare"
+and "healthcare" are the same industry.
 
 Supported `organization_type` values:
 
@@ -155,7 +165,13 @@ Optional fields:
 }
 ```
 
-The parent organization must exist in the CRM database.
+The parent organization must exist (`404` if not). A search fund is the parent of its
+operating company, and the rules below apply on create and on update:
+
+| Situation | Response |
+| --- | --- |
+| Parent already has a different operating company | `409` |
+| Organization is its own parent, or the change would create a loop | `422` |
 
 Successful response: `201 Created` with the created organization.
 
@@ -203,6 +219,11 @@ DELETE /api/organizations/{organization_id}
 
 Successful response: `204 No Content`.
 
+If people's stage history, affiliations, investments, ownership stakes or deals still point
+at the organization, it is **not** deleted and the response is `409` with the reason. Its
+children (for example a fund's operating company) are kept and unlinked. Search-fund
+details go with the fund.
+
 ## People
 
 People are first-class records. Organization affiliations remain normalized in
@@ -222,10 +243,19 @@ Content-Type: application/json
   "email": "schen@example.com",
   "linkedin_url": "https://www.linkedin.com/in/sarah-chen",
   "mba_school": "Stanford GSB",
+  "undergrad_school": "Princeton University",
+  "graduation_year": 2020,
+  "lead_source": "Referral",
+  "endurance_leads": ["Alex Vance", "Claire Sterling"],
   "country": "United States",
   "lifecycle": {"stage": "searcher", "organization_id": "SEARCH_FUND_ID"}
 }
 ```
+
+These fields are flat in the API but stored in shared and child tables. Schools, lead
+sources and industries match by name ignoring case and spaces. `endurance_leads` must be
+people on the roster (`GET /api/team-members`); an unknown name returns `422` and nothing is
+created. `graduation_year` is the MBA graduation year.
 
 `lifecycle` says where the person enters the ETA lifecycle. It defaults to
 `{"stage": "prospect"}`.
@@ -241,15 +271,21 @@ Content-Type: application/json
 organization returns `422`. See [data-model.md](data-model.md#the-people-domain) for
 how this becomes history rows.
 
-`roles` is for affiliations outside the lifecycle (investor, advisor, broker,
-lender). `searcher` and `operator` are rejected there with `422`; use `lifecycle`.
+`roles` is for affiliations outside the lifecycle: `investor`, `advisor`, `board_member`,
+`broker`, `lender`, `other`. `searcher` and `operator` are rejected there with `422`; use
+`lifecycle`.
+
+When an operator is created with a `search_fund_id`, their operating company is linked to
+that fund automatically. If the company already belongs to another parent, or the fund
+already has a different company, the request returns `409` and nothing is created.
 
 ```json
 "roles": [{"organization_id": "ORGANIZATION_ID", "role_type": "advisor", "title": "Board advisor"}]
 ```
 
 Every person in a response carries `lifecycle_stage` and `prospect_score` from their
-current stage, and `lifecycle`, their full history oldest first:
+current stage, `last_contact_at` (the latest interaction, or `null`), and `lifecycle`, their
+full history oldest first:
 
 ```json
 "lifecycle": [
@@ -271,9 +307,9 @@ The response contains `items`, `total`, `lifecycle_counts`, `page`, `page_size`,
 and `has_next`. `lifecycle_counts` contains counts for each lifecycle stage
 matching the current search query, independent of the selected lifecycle filter,
 so the People tabs can display comparable totals.
-`q` searches name, email, MBA school, and country. Results are ordered by last
-name and then first name.
-The `sort` parameter accepts `newest` or `oldest` and orders by creation time.
+`q` searches name, email, MBA school, and country.
+The `sort` parameter accepts `newest` (default), `oldest`, and `<column>_asc` /
+`<column>_desc` for `name`, `email`, `country`, `prospect_score` and `lifecycle_stage`.
 
 ### Read, update, and delete a person
 
@@ -283,8 +319,9 @@ PATCH /api/people/{person_id}
 DELETE /api/people/{person_id}
 ```
 
-Deleting an individual person also removes their organization roles and lifecycle
-history.
+Deleting an individual person also removes their organization roles, lifecycle history,
+education, leads, jobs and interactions. The shared lists (schools, lead sources) and the
+team roster are not touched.
 
 ### Delete multiple people
 
@@ -297,7 +334,7 @@ Content-Type: application/json
 {"person_ids": ["PERSON_ID_1", "PERSON_ID_2"]}
 ```
 
-The operation deletes the selected people and their organization roles in one
+The operation deletes the selected people and everything attached to them in one
 database transaction and returns the number deleted:
 
 ```json
@@ -315,6 +352,8 @@ PATCH is partial. For example:
   "prospect_score": 4
 }
 ```
+
+`mba_school` can also be updated (send `null` to clear it).
 
 `prospect_score` updates the current prospect stage; sending a non-null score for
 someone who is not a prospect returns `409`. PATCH cannot change the stage. Use a
@@ -352,9 +391,13 @@ user's local date). The previous stage gets it as `ended_on`, and the new stage 
 | operator | exited_operator |
 | exited_operator | searcher, operator |
 
-Errors: `409` for a move not in the table or to the current stage; `422` for a
-missing or wrong-type organization, a `prospect_score` on a non-prospect, or an
-`effective_on` earlier than the current stage's start.
+A searcher moving to operator also links the new operating company to the search fund of
+their current searcher period. Undoing that move removes the link.
+
+Errors: `409` for a move not in the table or to the current stage, or a company/fund link
+that conflicts with an existing one; `422` for a missing or wrong-type organization, a
+`prospect_score` on a non-prospect, or an `effective_on` earlier than the current stage's
+start.
 
 ### Undo the last change
 
@@ -373,22 +416,138 @@ GET /api/people/{person_id}/lifecycle
 
 Returns the periods, oldest first.
 
+## Search funds
+
+A search fund is one record in the API: creating one writes both its organization row and
+its search-fund details. Every route is keyed by the fund's **organization id**.
+
+```http
+POST   /api/search-funds
+GET    /api/search-funds?phase=&search_type=
+GET    /api/search-funds/{organization_id}
+PATCH  /api/search-funds/{organization_id}
+DELETE /api/search-funds/{organization_id}
+DELETE /api/search-funds/bulk
+```
+
+```json
+{
+  "name": "Summit Search Partners",
+  "search_type": "traditional",
+  "phase": "searching",
+  "search_start_date": "2026-01-15",
+  "gap_search_fund": false,
+  "commitment_status": "qualified",
+  "target_industries": ["Healthcare", "Business services"],
+  "target_geographies": ["Texas", "Southeast"],
+  "target_revenue_min": "1000000",
+  "target_ebitda_max": "500000"
+}
+```
+
+Only `name` is required. `search_type` is `traditional` or `self_funded` and may be left
+unset. `commitment_status` is Endurance's own status toward the fund: `qualified`,
+`accepted`, `committed`, `invested`, `passed` or `rejected`. `phase` defaults to
+`pre_search`.
+
+Each fund in a response also carries:
+
+| Field | Meaning |
+| --- | --- |
+| `operating_company_id`, `operating_company_name` | the fund's one child company, or `null` |
+| `searchers` | people who are, or ever were, searchers at the fund |
+| `investors` | names of organizations with an investment in the fund (empty until investments are recorded) |
+| `target_*` | what the fund is looking to buy |
+
+### Attach or detach the operating company
+
+Include `operating_company_id` in a `PATCH` to attach or replace the child, send `null` to
+detach it, or omit the key to leave it alone:
+
+```json
+{"operating_company_id": "OPERATING_COMPANY_ID"}
+```
+
+The company must exist and be an `operating_company` (`422`), and it must not already belong
+to another parent (`409`). The link is stored as the company's `parent_organization_id`.
+
+Target lists are replaced as a whole when sent (`[]` or `null` clears them).
+
+### Delete
+
+`DELETE /api/search-funds/{id}` and `DELETE /api/search-funds/bulk` (body:
+`{"organization_ids": [...]}`, 1 to 100) delete the fund. If people or other records still
+point at a fund, nothing is deleted and the response is `409` naming the fund; a bulk delete
+is all-or-nothing. A fund's operating company is kept and unlinked. Ids that are not search
+funds are ignored.
+
+## Team members
+
+```http
+GET /api/team-members
+```
+
+The Endurance roster (active members, alphabetical). It is the list of valid values for
+`endurance_leads` and for an interaction's `logged_by_id`.
+
+## Interactions
+
+Emails, calls, meetings and notes logged against a person.
+
+```http
+GET    /api/people/{person_id}/interactions
+POST   /api/people/{person_id}/interactions
+DELETE /api/interactions/{interaction_id}
+```
+
+```json
+{
+  "interaction_type": "meeting",
+  "summary": "Coffee at the ETA conference",
+  "occurred_at": "2026-03-05T18:30:00Z",
+  "organization_id": "OPTIONAL_FUND_OR_COMPANY_ID",
+  "logged_by_id": "OPTIONAL_TEAM_MEMBER_ID"
+}
+```
+
+`interaction_type` is `email`, `call`, `meeting`, `note` or `other`. `occurred_at` defaults
+to now. The list is newest first. An unknown `organization_id` or `logged_by_id` returns
+`422`; an unknown person returns `404`.
+
+A person's `last_contact_at` is the latest `occurred_at`, calculated each time and never
+stored, so deleting an interaction moves it back.
+
+## Employment history
+
+Jobs a person held outside the ETA lifecycle.
+
+```http
+GET    /api/people/{person_id}/employment
+POST   /api/people/{person_id}/employment
+DELETE /api/employment/{employment_id}
+```
+
+```json
+{"employer_name": "Bain & Company", "title": "Consultant", "starts_on": "2014-07-01", "ends_on": "2018-06-30"}
+```
+
+Give `employer_name`, an `organization_id`, or both (the organization's name is used if no
+name is given). A job needs an employer, and `ends_on` cannot be before `starts_on`
+(`422`). The list is newest first.
+
 ## ETA example workflow
 
 Create these records in order:
 
 ```text
 1. Create Endurance as an investor organization
-2. Create ABC Search Fund as a search_fund organization
+2. Create ABC Search Fund with POST /api/search-funds
 3. Create Apple as an operating_company organization
-4. Later: create an investment linking Endurance to ABC Search Fund
-5. Later: create an opportunity linking ABC Search Fund to Apple
-6. Create a person with `lifecycle: {"stage": "searcher", "organization_id": <ABC Search Fund>}`,
-   then transition them to `operator` at Apple
+4. Create a person with `lifecycle: {"stage": "searcher", "organization_id": <ABC Search Fund>}`,
+   then transition them to `operator` at Apple: Apple is linked under ABC Search Fund
+5. Log their calls and meetings with POST /api/people/{id}/interactions
+6. Later: investments and opportunities have tables but no API routes yet
 ```
-
-The current API implements organization and people CRUD. Investments,
-opportunities, and dedicated role mutation routes remain the next API slice.
 
 ## Postman
 
@@ -499,24 +658,20 @@ docker exec infrastructure-postgres-1 \
   -c 'SELECT * FROM public.organizations ORDER BY created_at DESC;'
 ```
 
-## Current database behavior
+## Database behavior
 
-For this prototype, the FastAPI startup lifecycle runs SQLAlchemy
-`Base.metadata.create_all`. This creates missing tables automatically. It is
-convenient for local development, but it is not a replacement for Alembic
-migrations in production. The next backend infrastructure step is to add an
-Alembic migration workflow.
+The schema is owned by Alembic. The API does **not** create tables on startup, so run
+`alembic upgrade head` (see [Database migrations](#database-migrations)) before starting it,
+and again after pulling changes that add migrations.
 
-### Reset after removing workspaces
+### Reset local data
 
-The earlier prototype created workspace columns and tables. Because this is
-still disposable local data, reset the Docker database once after switching to
-the single-account model:
+The local database is disposable. To start from a clean schema:
 
 ```bash
 docker compose -f infrastructure/compose.yml down -v
 docker compose -f infrastructure/compose.yml up -d postgres
+cd backend && PYTHONPATH=. ../.venv/bin/alembic upgrade head
 ```
 
-Then restart FastAPI. This deletes only the local Docker database volume and
-allows the current models to create the clean seven-table schema.
+This deletes only the local Docker database volume.

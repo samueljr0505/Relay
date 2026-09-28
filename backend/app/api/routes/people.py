@@ -8,12 +8,15 @@ from sqlalchemy.orm import aliased, selectinload
 
 from app.db.session import get_db_session
 from app.models import (
+    DegreeType,
     LifecyclePeriod,
     Organization,
     OrganizationRole,
     Person,
+    PersonEducation,
     PersonLifecycleStage,
     RoleType,
+    School,
 )
 from app.schemas.people import (
     LifecyclePeriodRead,
@@ -24,6 +27,13 @@ from app.schemas.people import (
     PersonRead,
     PersonRoleRead,
     PersonUpdate,
+)
+from app.services.details import (
+    UNSET,
+    UnknownTeamMemberError,
+    set_education,
+    set_lead_source,
+    set_leads,
 )
 from app.services.lifecycle import (
     InitialLifecycle,
@@ -131,6 +141,7 @@ def serialize_person(person: Person) -> PersonRead:
         lead_source=person.lead_source,
         endurance_leads=person.endurance_leads,
         endurance_backed=person.endurance_backed,
+        last_contact_at=person.last_contact_at,
         created_at=person.created_at,
         updated_at=person.updated_at,
         roles=[
@@ -151,6 +162,33 @@ def serialize_person(person: Person) -> PersonRead:
 
 def lifecycle_http_error(error: LifecycleError) -> HTTPException:
     return HTTPException(status_code=error.status_code, detail=error.message)
+
+
+# Flat fields the API accepts that are stored in child tables rather than on `people`.
+DETAIL_FIELDS = {"mba_school", "undergrad_school", "graduation_year", "lead_source", "endurance_leads"}
+
+
+async def apply_details(
+    session: AsyncSession,
+    person: Person,
+    *,
+    mba_school=UNSET,
+    undergrad_school=UNSET,
+    graduation_year=UNSET,
+    lead_source=UNSET,
+    endurance_leads=UNSET,
+) -> None:
+    """Writes the flat detail fields into their lookup and child tables."""
+    if mba_school is not UNSET or graduation_year is not UNSET:
+        await set_education(
+            session, person, DegreeType.MBA, school=mba_school, graduation_year=graduation_year
+        )
+    if undergrad_school is not UNSET:
+        await set_education(session, person, DegreeType.UNDERGRAD, school=undergrad_school)
+    if lead_source is not UNSET:
+        await set_lead_source(session, person, lead_source)
+    if endurance_leads is not UNSET:
+        await set_leads(session, person, endurance_leads)
 
 
 async def validate_role_organizations(role_inputs: list[dict], session: AsyncSession) -> None:
@@ -174,7 +212,7 @@ async def validate_role_organizations(role_inputs: list[dict], session: AsyncSes
 async def create_person(
     payload: PersonCreate, session: AsyncSession = Depends(get_db_session)
 ) -> PersonRead:
-    person_data = payload.model_dump(exclude={"roles", "lifecycle"}, mode="json")
+    person_data = payload.model_dump(exclude=DETAIL_FIELDS | {"roles", "lifecycle"}, mode="json")
     role_data = [role.model_dump(mode="json") for role in payload.roles]
     await validate_role_organizations(role_data, session)
     try:
@@ -194,6 +232,22 @@ async def create_person(
     person = Person(**person_data)
     person.roles = [OrganizationRole(**role) for role in role_data]
     person.lifecycle_periods = periods
+    # Fill in the child rows while the person is still transient: the lookups below run queries,
+    # and a query would flush a half-built person, after which async collections cannot load.
+    try:
+        await apply_details(
+            session,
+            person,
+            mba_school=payload.mba_school,
+            undergrad_school=payload.undergrad_school,
+            graduation_year=payload.graduation_year,
+            lead_source=payload.lead_source,
+            endurance_leads=payload.endurance_leads,
+        )
+    except UnknownTeamMemberError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
     session.add(person)
     await session.commit()
     return serialize_person(await get_person_or_404(person.id, session))
@@ -217,7 +271,12 @@ async def list_people(
                 Person.first_name.ilike(search),
                 Person.last_name.ilike(search),
                 Person.email.ilike(search),
-                Person.mba_school.ilike(search),
+                Person.education.any(
+                    and_(
+                        PersonEducation.degree_type == DegreeType.MBA,
+                        PersonEducation.school.has(School.name.ilike(search)),
+                    )
+                ),
                 Person.country.ilike(search),
             )
         )
@@ -298,6 +357,7 @@ async def update_person(
     session: AsyncSession = Depends(get_db_session),
 ) -> PersonRead:
     changes = payload.model_dump(exclude_unset=True, mode="json")
+    detail_changes = {field: changes.pop(field) for field in DETAIL_FIELDS if field in changes}
     prospect_score_changed = "prospect_score" in changes
     prospect_score = changes.pop("prospect_score", None)
 
@@ -310,6 +370,14 @@ async def update_person(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
     for field, value in changes.items():
         setattr(person, field, value)
+    if detail_changes:
+        try:
+            await apply_details(session, person, **detail_changes)
+        except UnknownTeamMemberError as error:
+            await session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+            ) from error
     if prospect_score_changed:
         try:
             update_current_prospect_score(person, prospect_score)
