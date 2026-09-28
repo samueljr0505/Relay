@@ -208,7 +208,26 @@ class LifecyclePeriod(TimestampMixin, Base):
 
 
 class Organization(TimestampMixin, Base):
+    """`parent_organization_id` makes a search fund the parent of its acquired operating company.
+
+    The partial unique index below allows each parent at most one operating-company child — the
+    traditional single-acquisition model. Drop it when CCV/sponsor structures (one fund, several
+    portfolio companies) are supported.
+    """
+
     __tablename__ = "organizations"
+    __table_args__ = (
+        Index(
+            "uq_organizations_one_operating_company_per_parent",
+            "parent_organization_id",
+            unique=True,
+            postgresql_where=text("organization_type = 'OPERATING_COMPANY'"),
+        ),
+        CheckConstraint(
+            "parent_organization_id IS NULL OR parent_organization_id <> id",
+            name="ck_organizations_not_own_parent",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     parent_organization_id: Mapped[UUID | None] = mapped_column(
@@ -252,7 +271,8 @@ class SearchFund(TimestampMixin, Base):
     organization_id: Mapped[UUID] = mapped_column(
         ForeignKey("organizations.id"), unique=True, nullable=False
     )
-    search_type: Mapped[SearchType] = mapped_column(nullable=False)
+    # Null until someone records it: search funds are first created by name only.
+    search_type: Mapped[SearchType | None] = mapped_column(nullable=True)
     phase: Mapped[SearchPhase] = mapped_column(default=SearchPhase.PRE_SEARCH, nullable=False)
     search_start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     search_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
