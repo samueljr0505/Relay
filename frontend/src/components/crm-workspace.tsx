@@ -8,6 +8,7 @@ import PersonDetail from "@/components/person-detail";
 import Dropdown from "@/components/dropdown";
 import LifecycleModal from "@/components/lifecycle-modal";
 import SearchFundModal from "@/components/search-fund-modal";
+import { showToast, ToastHost } from "@/components/toast";
 import { PEOPLE_PAGE_SIZE, PEOPLE_PAGE_SIZE_OPTIONS, usePeople } from "@/features/people/use-people";
 import { fetchPerson, PeopleSort } from "@/features/people/api";
 import { LIFECYCLE_STAGES } from "@/features/people/lifecycle";
@@ -257,6 +258,7 @@ export default function CrmWorkspace() {
         await removePeople(pendingDelete.ids);
         setSelectedPersonIds((current) => current.filter((id) => !pendingDelete.ids.includes(id)));
         setOpenPersonId((current) => (current && pendingDelete.ids.includes(current) ? null : current));
+        showToast(pendingDelete.ids.length > 1 ? "People deleted." : "Person deleted.");
       }
       setPendingDelete(null);
     } catch (error) {
@@ -305,6 +307,7 @@ export default function CrmWorkspace() {
   }
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setModal(false); }
   return <main className="stitch-app">
+    <ToastHost />
     <header className="stitch-topbar"><button className="top-icon" aria-label="Notifications"><Icon name="bell" /></button><div className="user-dot">JD</div><Icon name="chevronDown" size={13} /></header>
     <aside className={`stitch-sidebar ${sidebarCollapsed ? "collapsed" : ""}`}><button className="sidebar-toggle" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}><Icon name="chevronRight" size={13} /></button><p className="side-label">INTELLIGENCE & PIPELINE</p><nav>{[...navigation.map((item) => ({ label: item.label, icon: item.icon, view: item.view })), { label: "Activity", icon: "activity" as const }].map((item) =><button key={item.label} className={`side-link ${"view" in item && item.view === view ? "active" : ""}`} onClick={() => { if ("view" in item) { setView(item.view); setOpenPersonId(null); } }} title={sidebarCollapsed ? item.label : undefined}><Icon name={item.icon} /><span>{item.label}</span></button>)}</nav><div className="side-footer"><span className="side-footer-icon">♡</span><span>Pipeline Shortcuts</span><kbd>⌘P</kbd></div></aside>
     <section className={`stitch-content ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>{openPerson ? <PersonDetail person={openPerson} onBack={() => setOpenPersonId(null)} onEdit={(personId) => setEditPersonId(personId)} onRecordLifecycleEvent={(personId) => setStagePersonId(personId)} onDelete={(personId) => deleteOne(personId, `${openPerson.first_name} ${openPerson.last_name}`)} /> : <><div className="content-head"><div><div className="title-line"><h1>{config.title}</h1><span className="record-badge">{view === "people" ? peopleCountLabel : view === "funds" ? fundRecords.length.toLocaleString() : config.count} records</span>{view === "funds" && <span className="live-badge"><i />Live Pipeline</span>}</div><p>{config.description}</p></div><div className="head-actions">{view === "companies" && <button className="light-action">⇩ Export CSV</button>}{view !== "people" && <button className="light-action">☷ Customize View</button>}<button className="dark-action" onClick={() => (view === "people" ? setAddPersonOpen(true) : view === "funds" ? setFundModal({}) : openCreate())}><Icon name="plus" /> {config.action}</button></div></div>
@@ -324,9 +327,9 @@ export default function CrmWorkspace() {
     </>}</section>
     {modal && <div className="modal-backdrop" onMouseDown={() => setModal(false)}><section className="stitch-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><div className="modal-title"><div><span>NEW RECORD</span><h2>{config.action}</h2></div><button onClick={() => setModal(false)} aria-label="Close">×</button></div><form onSubmit={submit}>{config.fields.map((field) => <label key={field.key}>{field.label}{field.type === "select" ? <select value={form[field.key] ?? ""} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} required><option value="">{field.placeholder}</option>{field.options?.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select> : <input type={field.type ?? "text"} min={field.type === "number" ? 0 : undefined} max={field.type === "number" ? 5 : undefined} value={form[field.key] ?? ""} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} placeholder={field.placeholder} required={field.key === "first_name" || field.key === "last_name"} />}</label>)}{formError && <p className="form-error">{formError}</p>}<div className="modal-buttons"><button type="button" className="light-action" onClick={() => setModal(false)}>Cancel</button><button className="dark-action">Create record</button></div></form></section></div>}
     {pendingDelete && <div className="modal-backdrop" onMouseDown={() => setPendingDelete(null)}><section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><div className="modal-title"><div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div><button onClick={() => setPendingDelete(null)} aria-label="Close">×</button></div><p>{pendingDelete.message}</p>{deleteError && <p className="form-error">{deleteError}</p>}<div className="modal-buttons"><button type="button" className="light-action" onClick={() => setPendingDelete(null)}>Cancel</button><button type="button" className="danger-action confirm-delete" onClick={confirmDelete}>Delete</button></div></section></div>}
-    {stagePerson && <LifecycleModal person={stagePerson} onClose={() => setStagePersonId(null)} onChanged={applyStageChange} />}
+    {stagePerson && <LifecycleModal person={stagePerson} onClose={() => setStagePersonId(null)} onChanged={(person) => { applyStageChange(person); showToast("Stage updated."); }} />}
     {fundModal && <SearchFundModal key={fundModal.fund?.organization_id ?? "new"} fund={fundModal.fund} onClose={() => setFundModal(null)} onSave={saveSearchFund} />}
     {addPersonOpen && <AddPersonModal onClose={() => setAddPersonOpen(false)} onCreated={(person) => addPerson(person)} />}
-    {editPerson && <EditPersonModal key={editPerson.id} person={editPerson} onClose={() => setEditPersonId(null)} onSaved={(person) => replacePerson(person)} />}
+    {editPerson && <EditPersonModal key={editPerson.id} person={editPerson} onClose={() => setEditPersonId(null)} onSaved={(person) => { replacePerson(person); showToast("Person updated."); }} />}
   </main>;
 }

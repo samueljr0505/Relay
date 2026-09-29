@@ -1,4 +1,4 @@
-import { Employment, Interaction, InteractionType, LifecycleStage, PeopleResponse, PersonFormValues, PersonRecord, TeamMember } from "./types";
+import { DegreeType, Education, Employment, Interaction, InteractionType, LifecycleStage, PeopleResponse, PersonFormValues, PersonRecord, TeamMember } from "./types";
 
 export type PeopleSort =
   | "newest"
@@ -221,6 +221,94 @@ export async function fetchEmployment(personId: string): Promise<Employment[]> {
   const response = await fetch(`${apiUrl}/api/people/${personId}/employment`);
   if (!response.ok) throw new Error("Could not load employment history.");
   return response.json();
+}
+
+export type EmploymentPayload = {
+  employer_name?: string | null;
+  organization_id?: string | null;
+  title?: string | null;
+  /** ISO date (YYYY-MM-DD). */
+  starts_on?: string | null;
+  ends_on?: string | null;
+};
+
+export async function createEmployment(personId: string, payload: EmploymentPayload): Promise<Employment> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/people/${personId}/employment`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, "Could not add this employment record."));
+  }
+  return response.json();
+}
+
+export async function deleteEmployment(employmentId: string): Promise<void> {
+  const response = await fetch(`${apiUrl}/api/employment/${employmentId}`, { method: "DELETE" });
+  if (!response.ok) throw new Error("Could not delete this employment record.");
+}
+
+export async function fetchEducation(personId: string): Promise<Education[]> {
+  const response = await fetch(`${apiUrl}/api/people/${personId}/education`);
+  if (!response.ok) throw new Error("Could not load education history.");
+  return response.json();
+}
+
+export type EducationPayload = {
+  degree_type: DegreeType;
+  school: string;
+  graduation_year?: number | null;
+};
+
+export async function createEducation(personId: string, payload: EducationPayload): Promise<Education> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/people/${personId}/education`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, "Could not add this education record."));
+  }
+  return response.json();
+}
+
+/** Every field is optional and only sent when present: an omitted key leaves it unchanged. */
+export type EducationEditPayload = {
+  school?: string | null;
+  graduation_year?: number | null;
+};
+
+export async function updateEducation(educationId: string, payload: EducationEditPayload): Promise<Education> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/education/${educationId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, "Could not save this education record."));
+  }
+  return response.json();
+}
+
+export async function deleteEducation(educationId: string): Promise<void> {
+  const response = await fetch(`${apiUrl}/api/education/${educationId}`, { method: "DELETE" });
+  if (!response.ok) throw new Error("Could not delete this education record.");
 }
 
 export async function fetchTeamMembers(): Promise<TeamMember[]> {
