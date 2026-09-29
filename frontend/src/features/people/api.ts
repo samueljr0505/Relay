@@ -12,7 +12,9 @@ export type PeopleSort =
   | "prospect_score_asc"
   | "prospect_score_desc"
   | "lifecycle_stage_asc"
-  | "lifecycle_stage_desc";
+  | "lifecycle_stage_desc"
+  | "last_contact_at_asc"
+  | "last_contact_at_desc";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 

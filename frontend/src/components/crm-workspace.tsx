@@ -52,6 +52,7 @@ const PEOPLE_SORTABLE_COLUMNS: Record<string, string> = {
   Email: "email",
   "ETA Stage": "lifecycle_stage",
   Country: "country",
+  "Last Contact": "last_contact_at",
   "Prospect Score": "prospect_score",
 };
 /** One predicate per Search Funds tab, in the same order as `configs.funds.tabs`. */

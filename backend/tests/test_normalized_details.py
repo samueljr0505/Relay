@@ -62,6 +62,35 @@ async def test_people_search_finds_them_by_mba_school(client: AsyncClient) -> No
     assert [p["first_name"] for p in response.json()["items"]] == ["Ann"]
 
 
+async def test_people_search_finds_them_by_search_fund_or_employer(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    await create_person(
+        client, "Ann", lifecycle={"stage": "searcher", "organization_id": fund["id"]}
+    )
+    bo = await create_person(client, "Bo")
+    await client.post(f"/api/people/{bo['id']}/employment", json={"employer_name": "McKinsey & Company"})
+
+    by_fund = await client.get("/api/people", params={"q": "vanderbilt"})
+    assert [p["first_name"] for p in by_fund.json()["items"]] == ["Ann"]
+
+    by_employer = await client.get("/api/people", params={"q": "mckinsey"})
+    assert [p["first_name"] for p in by_employer.json()["items"]] == ["Bo"]
+
+
+async def test_people_can_sort_by_last_contact(client: AsyncClient) -> None:
+    await create_person(client, "Ann")
+    bo = await create_person(client, "Bo")
+    await client.post(
+        f"/api/people/{bo['id']}/interactions",
+        json={"interaction_type": "call", "occurred_at": "2026-01-10T15:00:00Z"},
+    )
+
+    newest_first = await client.get("/api/people", params={"sort": "last_contact_at_desc"})
+    names = [p["first_name"] for p in newest_first.json()["items"]]
+    # Bo has a real last contact; Ann's is null and sorts last regardless of direction.
+    assert names.index("Bo") < names.index("Ann")
+
+
 async def test_updating_and_clearing_the_mba_school(client: AsyncClient) -> None:
     person = await create_person(client, mba_school="Wharton", graduation_year=2019)
     updated = await client.patch(f"/api/people/{person['id']}", json={"mba_school": "Kellogg"})
