@@ -1,4 +1,4 @@
-import { LifecycleStage, PeopleResponse, PersonFormValues, PersonRecord } from "./types";
+import { Employment, Interaction, InteractionType, LifecycleStage, PeopleResponse, PersonFormValues, PersonRecord, TeamMember } from "./types";
 
 export type PeopleSort =
   | "newest"
@@ -203,4 +203,86 @@ export async function bulkDeletePeople(personIds: string[]): Promise<number> {
   }
   const result: { deleted_count: number } = await response.json();
   return result.deleted_count;
+}
+
+export async function fetchPerson(personId: string): Promise<PersonRecord> {
+  const response = await fetch(`${apiUrl}/api/people/${personId}`);
+  if (!response.ok) throw new Error("Could not load this person.");
+  return response.json();
+}
+
+export async function fetchInteractions(personId: string): Promise<Interaction[]> {
+  const response = await fetch(`${apiUrl}/api/people/${personId}/interactions`);
+  if (!response.ok) throw new Error("Could not load interactions.");
+  return response.json();
+}
+
+export async function fetchEmployment(personId: string): Promise<Employment[]> {
+  const response = await fetch(`${apiUrl}/api/people/${personId}/employment`);
+  if (!response.ok) throw new Error("Could not load employment history.");
+  return response.json();
+}
+
+export async function fetchTeamMembers(): Promise<TeamMember[]> {
+  const response = await fetch(`${apiUrl}/api/team-members`);
+  if (!response.ok) throw new Error("Could not load the Endurance team.");
+  return response.json();
+}
+
+export type InteractionPayload = {
+  interaction_type: InteractionType;
+  summary?: string | null;
+  /** ISO datetime. Defaults to now if omitted. */
+  occurred_at?: string | null;
+  organization_id?: string | null;
+  logged_by_id?: string | null;
+};
+
+export async function createInteraction(personId: string, payload: InteractionPayload): Promise<Interaction> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/people/${personId}/interactions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, "Could not log the interaction."));
+  }
+  return response.json();
+}
+
+/** Every field is optional and only applied when present, matching `InteractionUpdate` in the
+ * backend schemas: an omitted key leaves it unchanged, `null` clears a nullable field. */
+export type InteractionEditPayload = {
+  interaction_type?: InteractionType;
+  summary?: string | null;
+  occurred_at?: string | null;
+  organization_id?: string | null;
+  logged_by_id?: string | null;
+};
+
+export async function updateInteraction(interactionId: string, payload: InteractionEditPayload): Promise<Interaction> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/interactions/${interactionId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, "Could not save the interaction."));
+  }
+  return response.json();
+}
+
+export async function deleteInteraction(interactionId: string): Promise<void> {
+  const response = await fetch(`${apiUrl}/api/interactions/${interactionId}`, { method: "DELETE" });
+  if (!response.ok) throw new Error("Could not delete the interaction.");
 }

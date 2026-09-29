@@ -304,6 +304,43 @@ async def test_an_interaction_records_who_and_about_whom(client: AsyncClient) ->
     assert body["logged_by_name"] == team[0]["name"]
 
 
+async def test_an_interaction_can_be_edited(client: AsyncClient) -> None:
+    person = await create_person(client)
+    fund = await create_org(client, "Summit", "search_fund")
+    created = await client.post(
+        f"/api/people/{person['id']}/interactions",
+        json={"interaction_type": "call", "summary": "Typo"},
+    )
+    interaction_id = created.json()["id"]
+
+    updated = await client.patch(
+        f"/api/interactions/{interaction_id}",
+        json={"summary": "Fixed summary", "organization_id": fund["id"]},
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["summary"] == "Fixed summary"
+    assert body["organization_name"] == "Summit"
+    assert body["interaction_type"] == "call"
+
+    # Omitted fields are left alone; explicit null clears a nullable field.
+    cleared = await client.patch(
+        f"/api/interactions/{interaction_id}", json={"organization_id": None}
+    )
+    assert cleared.json()["organization_id"] is None
+    assert cleared.json()["summary"] == "Fixed summary"
+
+    missing_id = "00000000-0000-0000-0000-000000000000"
+    assert (
+        await client.patch(f"/api/interactions/{missing_id}", json={"summary": "x"})
+    ).status_code == 404
+    assert (
+        await client.patch(
+            f"/api/interactions/{interaction_id}", json={"organization_id": missing_id}
+        )
+    ).status_code == 422
+
+
 async def test_interaction_validation(client: AsyncClient) -> None:
     person = await create_person(client)
     base = f"/api/people/{person['id']}/interactions"

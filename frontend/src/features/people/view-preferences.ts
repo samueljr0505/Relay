@@ -113,3 +113,38 @@ export function usePeopleColumnPreference(available: string[]): [string[], (colu
 export function useSearchFundColumnPreference(available: string[]): [string[], (columns: string[]) => void] {
   return useColumnPreference("crm.funds.visible-columns.v3", available);
 }
+
+function parseIdSet(raw: string | null): Set<string> {
+  if (!raw) return new Set();
+  try {
+    const stored: unknown = JSON.parse(raw);
+    return Array.isArray(stored) ? new Set(stored.filter((item): item is string => typeof item === "string")) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+const BOOKMARKS_KEY = "crm.people.bookmarked";
+
+/**
+ * Which people are "starred", local to this browser only (not shared with teammates or synced to
+ * the server) — the same localStorage/useSyncExternalStore pattern as the column preference above.
+ */
+export function usePersonBookmarks(): { isBookmarked: (personId: string) => boolean; toggleBookmark: (personId: string) => void } {
+  const raw = useSyncExternalStore(subscribe(BOOKMARKS_KEY), () => getSnapshot(BOOKMARKS_KEY), getServerSnapshot);
+  const ids = useMemo(() => parseIdSet(raw), [raw]);
+  const toggleBookmark = useCallback((personId: string) => {
+    const next = new Set(ids);
+    if (next.has(personId)) next.delete(personId);
+    else next.add(personId);
+    const value = JSON.stringify(Array.from(next));
+    try {
+      window.localStorage.setItem(BOOKMARKS_KEY, value);
+    } catch {
+      // Persisting is best effort; the in-memory snapshot still drives the current session.
+    }
+    publish(BOOKMARKS_KEY, value);
+  }, [ids]);
+  const isBookmarked = useCallback((personId: string) => ids.has(personId), [ids]);
+  return { isBookmarked, toggleBookmark };
+}

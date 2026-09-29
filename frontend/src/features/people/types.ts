@@ -29,6 +29,7 @@ export type PersonRecord = {
   first_name: string;
   last_name: string;
   email: string | null;
+  phone: string | null;
   linkedin_url: string | null;
   mba_school: string | null;
   undergrad_school: string | null;
@@ -41,10 +42,44 @@ export type PersonRecord = {
   lead_source: string | null;
   endurance_leads: string[] | null;
   endurance_backed: boolean;
-  /** Non-lifecycle affiliations (advisor, investor, ...). Searcher/operator live in `lifecycle`. */
+  /** Latest interaction with this person; derived by the API, never stored. Null if none logged. */
+  last_contact_at: string | null;
+  created_at: string;
+  /** Non-lifecycle affiliations (advisor, investor, board member, ...). Searcher/operator live in `lifecycle`. */
   roles: PersonRole[];
   /** Full lifecycle history, oldest first. */
   lifecycle: LifecyclePeriod[];
+};
+
+export type InteractionType = "email" | "call" | "meeting" | "note" | "other";
+
+export type TeamMember = {
+  id: string;
+  name: string;
+  email: string | null;
+  is_active: boolean;
+};
+
+export type Interaction = {
+  id: string;
+  person_id: string;
+  organization_id: string | null;
+  organization_name: string | null;
+  interaction_type: InteractionType;
+  occurred_at: string;
+  summary: string | null;
+  logged_by_id: string | null;
+  logged_by_name: string | null;
+};
+
+export type Employment = {
+  id: string;
+  person_id: string;
+  organization_id: string | null;
+  employer_name: string;
+  title: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
 };
 
 export type PeopleResponse = {
