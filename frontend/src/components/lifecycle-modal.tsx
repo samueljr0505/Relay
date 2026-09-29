@@ -7,6 +7,7 @@ import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/fe
 import { transitionLifecycle, undoLifecycleTransition } from "@/features/people/api";
 import { ALLOWED_TRANSITIONS, formatPeriodRange, LIFECYCLE_STAGES, localIsoDate } from "@/features/people/lifecycle";
 import { LifecycleStage, PersonRecord } from "@/features/people/types";
+import { useActingTeamMember } from "@/features/people/view-preferences";
 
 type OrganizationType = "search_fund" | "operating_company";
 
@@ -17,6 +18,8 @@ type OrganizationType = "search_fund" | "operating_company";
 export default function LifecycleModal({ person, onClose, onChanged }: { person: PersonRecord; onClose: () => void; onChanged: (person: PersonRecord) => void }) {
   const current = person.lifecycle.find((period) => period.is_current) ?? null;
   const options = current ? ALLOWED_TRANSITIONS[current.stage] : [];
+  const previousPeriod = current ? person.lifecycle.find((period) => period.sequence === current.sequence - 1) : undefined;
+  const [actingTeamMemberId] = useActingTeamMember();
 
   const [nextStage, setNextStage] = useState<LifecycleStage | "">(options[0] ?? "");
   const [organizationId, setOrganizationId] = useState(() => defaultOrganization(options[0]));
@@ -29,6 +32,8 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
   const [confirmingUndo, setConfirmingUndo] = useState(false);
 
   const organizationType = nextStage ? LIFECYCLE_STAGES[nextStage].organizationType : null;
+  // Searcher -> Operator is a real business event (an acquisition), not just a status change.
+  const isRecordAcquisition = current?.stage === "searcher" && nextStage === "operator";
 
   useEffect(() => {
     fetchOrganizations("search_fund").then((items) => setOrganizations((all) => ({ ...all, search_fund: items }))).catch(() => undefined);
@@ -77,6 +82,7 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
         prospect_score: nextStage === "prospect" ? prospectScore : null,
         effective_on: effectiveOn || null,
         note: note.trim() || null,
+        actor_id: actingTeamMemberId,
       });
       onChanged(updated);
       onClose();
@@ -91,7 +97,7 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
     setSubmitting(true);
     setError("");
     try {
-      onChanged(await undoLifecycleTransition(person.id));
+      onChanged(await undoLifecycleTransition(person.id, actingTeamMemberId));
       onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not undo the last change.");
@@ -132,6 +138,7 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
                         <p className="timeline-meta">
                           {formatPeriodRange(period.started_on, period.ended_on, period.is_current)}
                           {period.prospect_score !== null && <> · Score {period.prospect_score} / 5</>}
+                          {period.created_by_name && <> · {period.created_by_name}</>}
                         </p>
                         {period.note && <p className="timeline-note">{period.note}</p>}
                       </div>
@@ -143,7 +150,7 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
 
             {current && options.length > 0 && (
               <div className="form-section">
-                <div className="form-section-head"><span>Move to</span><i /></div>
+                <div className="form-section-head"><span>{isRecordAcquisition ? "Record Acquisition" : "Move to"}</span><i /></div>
                 <div className="stage-tabs" role="radiogroup" aria-label="Next stage" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
                   {options.map((stage) => (
                     <button type="button" key={stage} role="radio" aria-checked={nextStage === stage} className={`stage-tab ${LIFECYCLE_STAGES[stage].tone} ${nextStage === stage ? "active" : ""}`} onClick={() => chooseStage(stage)}>
@@ -172,7 +179,7 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
                     </div>
                   )}
                   <div className="form-field">
-                    <label htmlFor="lc-date">Effective Date</label>
+                    <label htmlFor="lc-date">{isRecordAcquisition ? "Acquisition Date" : "Effective Date"}</label>
                     <input id="lc-date" type="date" value={effectiveOn} min={current.started_on ?? undefined} max={localIsoDate()} onChange={(event) => setEffectiveOn(event.target.value)} />
                   </div>
                   <div className="form-field">
@@ -184,17 +191,26 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
             )}
             {error && <p className="form-error">{error}</p>}
           </div>
+          {confirmingUndo && previousPeriod && (
+            <div className="undo-confirm">
+              <strong>Undo lifecycle change?</strong>
+              <p>
+                This will reverse {person.first_name} {person.last_name}&rsquo;s most recent lifecycle change from{" "}
+                {LIFECYCLE_STAGES[previousPeriod.stage].label} to {LIFECYCLE_STAGES[current!.stage].label} and restore the previous lifecycle state.
+              </p>
+            </div>
+          )}
           <div className="add-person-footer">
             <div>
               {person.lifecycle.length > 1 && (
                 confirmingUndo
-                  ? <button type="button" className="danger-action" onClick={handleUndo} disabled={submitting}>Confirm: remove latest stage</button>
+                  ? <><button type="button" className="light-action" onClick={() => setConfirmingUndo(false)} disabled={submitting}>Cancel</button><button type="button" className="danger-action" onClick={handleUndo} disabled={submitting}>{submitting ? "Undoing…" : "Undo Change"}</button></>
                   : <button type="button" className="light-action" onClick={() => setConfirmingUndo(true)} disabled={submitting}>Undo last change</button>
               )}
             </div>
             <div className="modal-buttons">
               <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              {options.length > 0 && <button type="submit" className="dark-action" disabled={submitting || !nextStage}>{submitting ? "Saving…" : "Change stage"}</button>}
+              {options.length > 0 && <button type="submit" className="dark-action" disabled={submitting || !nextStage}>{submitting ? "Saving…" : isRecordAcquisition ? "Record Acquisition" : "Change stage"}</button>}
             </div>
           </div>
         </form>

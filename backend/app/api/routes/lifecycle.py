@@ -17,7 +17,12 @@ from app.api.routes.people import (
 )
 from app.db.session import get_db_session
 from app.models import Person
-from app.schemas.people import LifecyclePeriodRead, LifecycleTransitionCreate, PersonRead
+from app.schemas.people import (
+    LifecyclePeriodRead,
+    LifecycleTransitionCreate,
+    LifecycleUndoRequest,
+    PersonRead,
+)
 from app.services.lifecycle import (
     LifecycleError,
     Transition,
@@ -61,6 +66,7 @@ async def create_transition(
                 prospect_score=payload.prospect_score,
                 effective_on=payload.effective_on,
                 note=payload.note,
+                actor_id=payload.actor_id,
             ),
         )
     except LifecycleError as error:
@@ -72,12 +78,14 @@ async def create_transition(
 
 @router.post("/undo", response_model=PersonRead)
 async def undo_transition(
-    person_id: UUID, session: AsyncSession = Depends(get_db_session)
+    person_id: UUID,
+    payload: LifecycleUndoRequest = LifecycleUndoRequest(),
+    session: AsyncSession = Depends(get_db_session),
 ) -> PersonRead:
     """Reverts the most recent transition, for correcting a mistake."""
     person = await lock_person_or_404(person_id, session)
     try:
-        await undo_last_transition(session, person)
+        await undo_last_transition(session, person, actor_id=payload.actor_id)
     except LifecycleError as error:
         await session.rollback()
         raise lifecycle_http_error(error) from error

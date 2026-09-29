@@ -13,6 +13,8 @@ button { cursor: pointer; }
 .context-pill, .light-action, .control-button { background: #f2f5fb; border: 1px solid #dfe5ef; border-radius: 2px; color: #344056; font-size: 12px; height: 32px; padding: 0 10px; white-space: nowrap; }
 .quick-add, .dark-action { align-items: center; background: #050505; border: 1px solid #050505; border-radius: 2px; color: #fff; display: inline-flex; gap: 7px; height: 34px; padding: 0 14px; white-space: nowrap; }.top-icon { background: transparent; border: 0; color: #606b7c; padding: 4px; }.user-dot { align-items: center; background: #657589; border-radius: 50%; color: white; display: flex; font-size: 9px; height: 25px; justify-content: center; width: 25px; }
 .stitch-topbar .top-icon { margin-left: auto; }
+.stitch-topbar .control-button { background: transparent; border: 0; box-shadow: none; color: #606b7c; gap: 6px; height: auto; padding: 0; }
+.acting-as-menu { max-height: 320px; min-width: 200px; overflow-y: auto; }
 .stitch-sidebar { background: #fff; border-right: 1px solid #dce3ec; bottom: 0; display: flex; flex-direction: column; left: 0; position: fixed; top: 54px; width: 264px; transition: width .18s ease; }
 .sidebar-toggle { align-items: center; background: #fff; border: 1px solid #dce3ec; border-radius: 50%; color: #606b7c; display: flex; height: 22px; justify-content: center; position: absolute; right: -11px; top: 16px; width: 22px; z-index: 1; }
 .stitch-sidebar.collapsed { width: 64px; }
@@ -42,6 +44,9 @@ button { cursor: pointer; }
 .menu-wrap { position: relative; }.dropdown-menu { background: #fff; border: 1px solid #d8e0ec; border-radius: 3px; box-shadow: 0 8px 22px #263a591f; min-width: 170px; padding: 5px; position: absolute; right: 0; top: calc(100% + 5px); z-index: 5; }.dropdown-menu button, .dropdown-menu label { align-items: center; background: transparent; border: 0; color: #344056; display: flex; font-size: 12px; gap: 8px; min-height: 31px; padding: 6px 8px; text-align: left; width: 100%; }.dropdown-menu button:hover, .dropdown-menu label:hover, .dropdown-menu .menu-selected { background: #eef3ff; color: #4036e6; }.column-menu { min-width: 210px; }.column-menu input { accent-color: #4b43dd; }.column-menu { min-width: 232px; }.menu-heading { color: #7d8696; font-size: 10px; letter-spacing: .06em; padding: 4px 8px 6px; text-transform: uppercase; }.column-menu label:has(input:disabled) { color: #7d8696; }.column-menu small { color: #97a0b0; font-size: 10px; margin-left: auto; }
 .linkedin-link { color: #4237e5; text-decoration: none; }.linkedin-link:hover { text-decoration: underline; }
 .form-error { background: #fff0ed; border: 1px solid #f0c5bb; color: #a04c3e; font-size: 12px; margin: 0; padding: 8px; }
+.undo-confirm { background: #fff0ed; border-top: 1px solid #f0c5bb; padding: 12px 24px; }
+.undo-confirm strong { color: #a04c3e; display: block; font-size: 13px; margin-bottom: 4px; }
+.undo-confirm p { color: #7a3a30; font-size: 12px; line-height: 1.5; margin: 0; }
 .data-card th { line-height: 14px; overflow-wrap: anywhere; white-space: normal; }
 .stitch-modal select { background: #fff; border: 1px solid #d5deeb; border-radius: 3px; height: 38px; outline: 0; padding: 0 10px; }
 .confirm-modal { width: 360px; }.confirm-modal p { color: #4e5868; font-size: 13px; line-height: 1.5; margin: 0; }.confirm-modal .danger-action { height: 34px; margin-left: 0; }.confirm-modal .danger-action:hover { background: #ffe3dc; }
@@ -237,8 +242,6 @@ button.relationship-card-title:hover { text-decoration: underline; }
 .activity-stream-actions .control-button:hover { background: var(--surface-low); color: var(--ink); }
 .activity-row-menu { min-width: 130px; }
 .activity-note-tag { color: var(--outline); font-size: 11px; font-weight: 600; letter-spacing: .02em; margin: 2px 0 0; text-transform: uppercase; }
-.activity-row-action { background: transparent; border: 0; border-radius: 4px; color: var(--outline); cursor: pointer; display: inline-flex; flex: 0 0 auto; padding: 4px; }
-.activity-row-action:hover { background: #fff0ed; color: #a04c3e; }
 
 /* Person detail — mockup parity additions */
 .pd-topbar { align-items: center; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px #0b1c301a; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding: 10px 20px; }
@@ -259,6 +262,13 @@ button.relationship-card-title:hover { text-decoration: underline; }
 .dossier-row { align-items: center; border-bottom: 1px solid var(--line); display: flex; gap: 12px; justify-content: space-between; padding: 7px 0; }
 .dossier-row-label { color: var(--outline); font-size: 12px; }
 .dossier-row-value { color: var(--ink); font-size: 12.5px; font-weight: 500; text-align: right; }
+.dossier-row-value-editable { align-items: center; display: inline-flex; gap: 4px; }
+.dossier-row-value-editable .pd-icon-btn { height: 20px; opacity: 0; width: 20px; }
+.dossier-row:hover .dossier-row-value-editable .pd-icon-btn { opacity: 1; }
+.dossier-row-edit { align-items: center; display: inline-flex; gap: 6px; }
+.dossier-row-edit input { border: 1px solid #d5deeb; border-radius: 3px; font-size: 12.5px; height: 26px; outline: 0; padding: 0 8px; width: 130px; }
+.dossier-row-edit input:focus { border-color: #4b42e7; box-shadow: 0 0 0 2px #4b42e71c; }
+.dossier-row-edit .pd-icon-btn { height: 22px; width: 22px; }
 .dossier-score-chip { align-items: center; background: var(--surface); border-radius: 4px; color: var(--ink); display: inline-flex; font-size: 11px; font-weight: 600; height: 22px; justify-content: center; width: 22px; }
 .timeline-item.muted { border-left-color: var(--surface-high); }
 .timeline-item.muted .timeline-subtitle { color: var(--ink-variant); }

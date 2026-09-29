@@ -7,6 +7,16 @@ export type SearchPhase = "pre_search" | "searching" | "under_loi" | "acquired" 
 /** The three states the Search Funds page shows; each groups several backend phases. */
 export type FundStatus = "Searching" | "Acquired" | "Concluded";
 
+export const FUND_PHASE_LABEL: Record<SearchPhase, string> = {
+  pre_search: "Pre-Search",
+  searching: "Searching",
+  under_loi: "Under LOI",
+  acquired: "Acquired",
+  operating: "Operating",
+  exited: "Exited",
+  closed: "Closed",
+};
+
 export type Searcher = { person_id: string; name: string };
 
 export type SearchFundRecord = {

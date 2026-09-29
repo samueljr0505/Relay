@@ -2,7 +2,7 @@
 
 import { ReactNode, useEffect, useState } from "react";
 
-import AddEmploymentModal from "@/components/add-employment-modal";
+import EmploymentModal from "@/components/add-employment-modal";
 import Dropdown from "@/components/dropdown";
 import EducationModal from "@/components/education-modal";
 import LogInteractionModal from "@/components/log-interaction-modal";
@@ -10,18 +10,10 @@ import { showToast } from "@/components/toast";
 import { deleteEducation, deleteEmployment, deleteInteraction, fetchEducation, fetchEmployment, fetchInteractions, fetchTeamMembers } from "@/features/people/api";
 import { Education, Employment, Interaction, InteractionType, LifecyclePeriod, PersonRecord, TeamMember } from "@/features/people/types";
 import { usePersonBookmarks } from "@/features/people/view-preferences";
-import { SearchFundRecord, SearchPhase } from "@/features/search-funds/types";
+import { updateOrganization } from "@/features/organizations/api";
+import { FUND_PHASE_LABEL, SearchFundRecord } from "@/features/search-funds/types";
 
 const TABS = ["Overview", "Activity", "Relationships", "Investments", "Notes"] as const;
-const FUND_PHASE_LABEL: Record<SearchPhase, string> = {
-  pre_search: "Pre-Search",
-  searching: "Searching",
-  under_loi: "Under LOI",
-  acquired: "Acquired",
-  operating: "Operating",
-  exited: "Exited",
-  closed: "Closed",
-};
 type Tab = (typeof TABS)[number];
 const STAGE_ORDER = ["prospect", "searcher", "operator", "exited_operator"] as const;
 
@@ -114,15 +106,50 @@ type PhaseStatus = "completed" | "active" | "planned";
 /** One entry in the Activity feed: a real, editable interaction or a read-only lifecycle event. */
 type FeedItem =
   | { kind: "interaction"; date: string; interaction: Interaction }
-  | { kind: "lifecycle"; date: string; id: string; subtitle: string };
+  | { kind: "lifecycle"; date: string; id: string; subtitle: string; actorName: string | null };
 
-function RelationshipCard({ name, typeLabel, relationship, status, since, extraRows, onClick }: {
+function EditableDossierRow({ label, value, placeholder, onSave }: { label: string; value: string | null; placeholder: string; onSave: (value: string) => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+  const [saving, setSaving] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- resyncs the draft when the underlying value changes externally (e.g. navigating to a different person)
+  useEffect(() => { setDraft(value ?? ""); }, [value]);
+  async function handleSave() {
+    setSaving(true);
+    try {
+      await onSave(draft.trim());
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="dossier-row">
+      <span className="dossier-row-label">{label}</span>
+      {editing ? (
+        <span className="dossier-row-edit">
+          <input value={draft} placeholder={placeholder} autoFocus onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") handleSave(); if (event.key === "Escape") { setDraft(value ?? ""); setEditing(false); } }} />
+          <button type="button" className="pd-icon-btn" onClick={handleSave} disabled={saving} aria-label={`Save ${label}`}><Sym name="check" size={14} /></button>
+          <button type="button" className="pd-icon-btn" onClick={() => { setDraft(value ?? ""); setEditing(false); }} disabled={saving} aria-label="Cancel"><Sym name="close" size={14} /></button>
+        </span>
+      ) : (
+        <span className="dossier-row-value dossier-row-value-editable">
+          {value || "—"}
+          <button type="button" className="pd-icon-btn" onClick={() => setEditing(true)} aria-label={`Edit ${label}`}><Sym name="edit" size={12} /></button>
+        </span>
+      )}
+    </div>
+  );
+}
+
+function RelationshipCard({ name, typeLabel, relationship, status, since, extraRows, editableRow, onClick }: {
   name: string;
   typeLabel: string;
   relationship: string;
   status: "Active" | "Historical";
   since: string | null;
   extraRows?: { label: string; value: string }[];
+  editableRow?: { label: string; value: string | null; placeholder: string; onSave: (value: string) => Promise<void> };
   onClick?: () => void;
 }) {
   return (
@@ -142,6 +169,7 @@ function RelationshipCard({ name, typeLabel, relationship, status, since, extraR
         {extraRows?.map((row) => (
           <div key={row.label} className="dossier-row"><span className="dossier-row-label">{row.label}</span><span className="dossier-row-value">{row.value}</span></div>
         ))}
+        {editableRow && <EditableDossierRow {...editableRow} />}
       </div>
     </div>
   );
@@ -195,8 +223,10 @@ function FeedRow({ item, showHeader, label, onEdit, onDelete }: { item: FeedItem
           <div>
             <div className="activity-stream-head">
               <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}><Sym name="timeline" size={13} /> Lifecycle Event</b>
+              <span>{relativeTime(item.date)}</span>
             </div>
             <p>{item.subtitle}</p>
+            {item.actorName && <p>{item.actorName}</p>}
           </div>
         </li>
       )}
@@ -209,7 +239,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [interactionsLoaded, setInteractionsLoaded] = useState(false);
   const [employment, setEmployment] = useState<Employment[]>([]);
-  const [addEmploymentOpen, setAddEmploymentOpen] = useState(false);
+  const [employmentModal, setEmploymentModal] = useState<{ record?: Employment } | null>(null);
   const [pendingDeleteEmployment, setPendingDeleteEmployment] = useState<Employment | null>(null);
   const [deleteEmploymentError, setDeleteEmploymentError] = useState("");
   const [education, setEducation] = useState<Education[]>([]);
@@ -226,6 +256,18 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   const [linkCopied, setLinkCopied] = useState(false);
   const { isBookmarked, toggleBookmark } = usePersonBookmarks();
   const bookmarked = isBookmarked(person.id);
+  // The operating company's industry isn't part of `person` (it lives on the Organization), so a
+  // save here can't update the `person` prop the parent owns — this local override just reflects
+  // it immediately in this view until the next full people refresh.
+  const [sectorOverride, setSectorOverride] = useState<string | null | undefined>(undefined);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the override when the person prop changes, before that person's own data is shown
+  useEffect(() => { setSectorOverride(undefined); }, [person.id]);
+  async function handleSaveSector(organizationId: string, value: string) {
+    const industry = value || null;
+    await updateOrganization(organizationId, { industry });
+    setSectorOverride(industry);
+    showToast("Sector updated.");
+  }
 
   async function confirmDeleteInteraction() {
     if (!pendingDeleteInteraction) return;
@@ -319,9 +361,11 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
 
   // The header/dossier snapshot of last_contact_at can go stale the moment an interaction is
   // logged, edited or deleted in this session; once interactions have loaded, derive it live from
-  // that list instead of trusting the prop, so it never needs a refetch to stay correct.
+  // that list instead of trusting the prop, so it never needs a refetch to stay correct. Only real
+  // outreach counts as contact — matches the backend's own definition (see CONTACT_INTERACTION_TYPES).
+  const contactInteractions = interactions.filter((item) => item.interaction_type === "call" || item.interaction_type === "email" || item.interaction_type === "meeting");
   const derivedLastContactAt = interactionsLoaded
-    ? (interactions.length ? interactions.reduce((latest, item) => (item.occurred_at > latest ? item.occurred_at : latest), interactions[0].occurred_at) : null)
+    ? (contactInteractions.length ? contactInteractions.reduce((latest, item) => (item.occurred_at > latest ? item.occurred_at : latest), contactInteractions[0].occurred_at) : null)
     : person.last_contact_at;
 
   const relatedOrganizations = ([
@@ -467,7 +511,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
     const previous = sortedLifecycle[index];
     const transition = `${titleCase(previous.stage.replace("_operator", " operator"))} → ${titleCase(period.stage.replace("_operator", " operator"))}`;
     const orgNote = period.organization_name ? `Linked ${period.organization_name}` : null;
-    return { kind: "lifecycle", date: period.started_on ?? period.created_at, id: period.id, subtitle: [transition, orgNote].filter(Boolean).join(" · ") };
+    return { kind: "lifecycle", date: period.started_on ?? period.created_at, id: period.id, subtitle: [transition, orgNote].filter(Boolean).join(" · "), actorName: period.created_by_name };
   });
   const activityFeed: FeedItem[] = [
     ...interactions.map((item): FeedItem => ({ kind: "interaction", date: item.occurred_at, interaction: item })),
@@ -628,6 +672,12 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
                     relationship={currentEmployment?.title ? `Operator / ${currentEmployment.title.split(" · ")[0]}` : "Operator"}
                     status={operatorPeriod.ended_on ? "Historical" : "Active"}
                     since={operatorPeriod.started_on ? formatMonthYear(operatorPeriod.started_on) : null}
+                    editableRow={operatorPeriod.organization_id ? {
+                      label: "Sector",
+                      value: sectorOverride !== undefined ? sectorOverride : operatorPeriod.organization_industry,
+                      placeholder: "e.g. Building Services",
+                      onSave: (value) => handleSaveSector(operatorPeriod.organization_id as string, value),
+                    } : undefined}
                   />
                 </div>
               )}
@@ -782,16 +832,14 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
                           <div className="timeline-title">{entry.title}</div>
                           <div className="timeline-subtitle">{entry.subtitle}</div>
                         </div>
-                        <button type="button" className="activity-row-action" onClick={() => setPendingDeleteEmployment(entry.record)} aria-label={`Delete ${entry.title} employment record`}>
-                          <Sym name="delete" size={14} />
-                        </button>
+                        <RowActionMenu onEdit={() => setEmploymentModal({ record: entry.record })} onDelete={() => setPendingDeleteEmployment(entry.record)} />
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <p className="detail-subtext">Not on file</p>
                 )}
-                <button type="button" className="section-link" style={{ marginTop: 8 }} onClick={() => setAddEmploymentOpen(true)}>+ Add Employment</button>
+                <button type="button" className="section-link" style={{ marginTop: 8 }} onClick={() => setEmploymentModal({})}>+ Add Employment</button>
               </div>
             </div>
           </Section>
@@ -861,11 +909,15 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
           </section>
         </div>
       )}
-      {addEmploymentOpen && (
-        <AddEmploymentModal
+      {employmentModal && (
+        <EmploymentModal
           personId={person.id}
-          onClose={() => setAddEmploymentOpen(false)}
-          onAdded={(job) => { setEmployment((current) => [job, ...current]); showToast("Employment added."); }}
+          employment={employmentModal.record}
+          onClose={() => setEmploymentModal(null)}
+          onSaved={(job) => {
+            setEmployment((current) => (current.some((item) => item.id === job.id) ? current.map((item) => (item.id === job.id ? job : item)) : [job, ...current]));
+            showToast(employmentModal.record ? "Employment record updated." : "Employment added.");
+          }}
         />
       )}
       {pendingDeleteEmployment && (

@@ -347,6 +347,17 @@ async def test_last_contact_is_derived_from_interactions(client: AsyncClient) ->
     assert person_after["last_contact_at"].startswith("2026-01-10T15:00")
 
 
+async def test_last_contact_ignores_notes_and_other(client: AsyncClient) -> None:
+    person = await create_person(client)
+    base = f"/api/people/{person['id']}/interactions"
+    await client.post(base, json={"interaction_type": "call", "occurred_at": "2026-01-10T15:00:00Z"})
+    # A later Note (or "other") shouldn't move Last Contact forward - it isn't real outreach.
+    await client.post(base, json={"interaction_type": "note", "occurred_at": "2026-03-05T18:30:00Z"})
+    await client.post(base, json={"interaction_type": "other", "occurred_at": "2026-03-06T18:30:00Z"})
+    person_now = (await client.get(f"/api/people/{person['id']}")).json()
+    assert person_now["last_contact_at"].startswith("2026-01-10T15:00")
+
+
 async def test_last_contact_shows_in_the_people_list(client: AsyncClient) -> None:
     logged = await create_person(client, "Ann")
     await create_person(client, "Bo")
@@ -470,6 +481,34 @@ async def test_employment_validation(client: AsyncClient) -> None:
     assert (await client.post(base, json=backwards)).status_code == 422
     unknown = {"organization_id": "00000000-0000-0000-0000-000000000000"}
     assert (await client.post(base, json=unknown)).status_code == 422
+
+
+async def test_employment_can_be_edited(client: AsyncClient) -> None:
+    person = await create_person(client)
+    created = await client.post(
+        f"/api/people/{person['id']}/employment",
+        json={"employer_name": "Local Bank", "title": "Analyst"},
+    )
+    employment_id = created.json()["id"]
+
+    updated = await client.patch(
+        f"/api/employment/{employment_id}", json={"title": "Senior Analyst", "starts_on": "2020-06-01"}
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["title"] == "Senior Analyst"
+    assert body["employer_name"] == "Local Bank"
+    assert body["starts_on"] == "2020-06-01"
+
+    backwards = await client.patch(
+        f"/api/employment/{employment_id}", json={"ends_on": "2019-01-01"}
+    )
+    assert backwards.status_code == 422
+
+    missing_id = "00000000-0000-0000-0000-000000000000"
+    assert (
+        await client.patch(f"/api/employment/{missing_id}", json={"title": "X"})
+    ).status_code == 404
 
 
 # ---------------------------------------------------------------- cleanup

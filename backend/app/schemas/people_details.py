@@ -65,6 +65,17 @@ class EmploymentCreate(BaseModel):
         return self
 
 
+class EmploymentUpdate(BaseModel):
+    """Every field is optional and only applied when present: an omitted key leaves it
+    unchanged, `null` clears a nullable field."""
+
+    employer_name: str | None = Field(default=None, min_length=1, max_length=250)
+    organization_id: UUID | None = None
+    title: str | None = Field(default=None, max_length=150)
+    starts_on: date | None = None
+    ends_on: date | None = None
+
+
 class EmploymentRead(BaseModel):
     id: UUID
     person_id: UUID

@@ -279,9 +279,45 @@ class LifecyclePeriod(TimestampMixin, Base):
     ended_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     is_current: Mapped[bool] = mapped_column(nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Who recorded this transition. No login system exists yet, so this is whichever team member
+    # the CRM was "acting as" at the time — an honest best-effort, not a verified identity.
+    created_by_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("team_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     person: Mapped[Person] = relationship(back_populates="lifecycle_periods")
     organization: Mapped[Organization | None] = relationship()
+    created_by: Mapped[TeamMember | None] = relationship()
+
+
+class LifecycleCorrection(TimestampMixin, Base):
+    """An audit trail entry for an Undo.
+
+    `undo_last_transition` deletes the reversed period outright rather than leaving it in
+    `person_lifecycle_periods` — keeping it there would misrepresent a mistake as a real stage the
+    person passed through. This table is what proves a correction happened and who made it, without
+    polluting the real lifecycle history.
+    """
+
+    __tablename__ = "lifecycle_corrections"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    person_id: Mapped[UUID] = mapped_column(
+        ForeignKey("people.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    reversed_stage: Mapped[PersonLifecycleStage] = mapped_column(
+        Enum(PersonLifecycleStage, name="lifecyclestage"), nullable=False
+    )
+    reversed_organization_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    restored_stage: Mapped[PersonLifecycleStage] = mapped_column(
+        Enum(PersonLifecycleStage, name="lifecyclestage"), nullable=False
+    )
+    performed_by_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("team_members.id", ondelete="SET NULL"), nullable=True
+    )
+
+    person: Mapped[Person] = relationship()
+    performed_by: Mapped[TeamMember | None] = relationship()
 
 
 class Organization(TimestampMixin, Base):
@@ -671,11 +707,13 @@ class Interaction(TimestampMixin, Base):
 
 
 # A person's last contact is derived from their interactions, never stored, so it cannot go stale.
+# Only genuine outreach counts — a Note or an "Other" entry isn't the firm actually contacting them.
+CONTACT_INTERACTION_TYPES = (InteractionType.CALL, InteractionType.EMAIL, InteractionType.MEETING)
 Person.__mapper__.add_property(
     "last_contact_at",
     column_property(
         select(func.max(Interaction.occurred_at))
-        .where(Interaction.person_id == Person.id)
+        .where(Interaction.person_id == Person.id, Interaction.interaction_type.in_(CONTACT_INTERACTION_TYPES))
         .correlate_except(Interaction)
         .scalar_subquery()
     ),

@@ -126,9 +126,6 @@ export type PersonEditPayload = {
   email?: string | null;
   phone?: string | null;
   linkedin_url?: string | null;
-  mba_school?: string | null;
-  undergrad_school?: string | null;
-  graduation_year?: number | null;
   country?: string | null;
   lead_source?: string | null;
   endurance_leads?: string[] | null;
@@ -161,9 +158,11 @@ export type LifecycleTransitionPayload = {
   /** YYYY-MM-DD in the user's local calendar. */
   effective_on?: string | null;
   note?: string | null;
+  /** Whichever Team Member the CRM is "acting as" — there's no login system to pull this from. */
+  actor_id?: string | null;
 };
 
-async function postLifecycle(personId: string, action: "transitions" | "undo", body?: LifecycleTransitionPayload): Promise<PersonRecord> {
+async function postLifecycle(personId: string, action: "transitions" | "undo", body?: Record<string, unknown>): Promise<PersonRecord> {
   let response: Response;
   try {
     response = await fetch(`${apiUrl}/api/people/${personId}/lifecycle/${action}`, {
@@ -184,8 +183,8 @@ export function transitionLifecycle(personId: string, payload: LifecycleTransiti
 }
 
 /** Reverts the most recent transition, for correcting a mistake. */
-export function undoLifecycleTransition(personId: string): Promise<PersonRecord> {
-  return postLifecycle(personId, "undo");
+export function undoLifecycleTransition(personId: string, actorId?: string | null): Promise<PersonRecord> {
+  return postLifecycle(personId, "undo", { actor_id: actorId ?? null });
 }
 
 export async function deletePerson(personId: string): Promise<void> {
@@ -246,6 +245,23 @@ export async function createEmployment(personId: string, payload: EmploymentPayl
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not add this employment record."));
+  }
+  return response.json();
+}
+
+export async function updateEmployment(employmentId: string, payload: EmploymentPayload): Promise<Employment> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/employment/${employmentId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, "Could not save this employment record."));
   }
   return response.json();
 }

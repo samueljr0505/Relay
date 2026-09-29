@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { Field, Section } from "@/components/person-form-shared";
 import { createInteraction, updateInteraction } from "@/features/people/api";
 import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
+import { useActingTeamMember } from "@/features/people/view-preferences";
 
 const TYPE_LABELS: Record<InteractionType, string> = {
   email: "Email",
@@ -47,7 +48,10 @@ export default function LogInteractionModal({ personId, interaction, initialType
   const [occurredAt, setOccurredAt] = useState(interaction ? toLocalInput(interaction.occurred_at) : nowForInput());
   const [summary, setSummary] = useState(interaction?.summary ?? "");
   const [organizationId, setOrganizationId] = useState(interaction?.organization_id ?? "");
-  const [loggedById, setLoggedById] = useState(interaction?.logged_by_id ?? "");
+  const [actingTeamMemberId] = useActingTeamMember();
+  // Editing keeps the original creator; a brand-new interaction defaults to whoever this browser
+  // is "acting as" (there's no real login to pull from) instead of an empty, misleading "Not set".
+  const [loggedById, setLoggedById] = useState(interaction?.logged_by_id ?? actingTeamMemberId ?? "");
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
