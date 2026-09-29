@@ -23,6 +23,17 @@ class InteractionCreate(BaseModel):
     logged_by_id: UUID | None = None
 
 
+class InteractionUpdate(BaseModel):
+    """Every field is optional and only applied when present: an omitted key leaves it
+    unchanged, `null` clears a nullable field."""
+
+    interaction_type: InteractionType | None = None
+    summary: str | None = Field(default=None, max_length=10000)
+    occurred_at: datetime | None = None
+    organization_id: UUID | None = None
+    logged_by_id: UUID | None = None
+
+
 class InteractionRead(BaseModel):
     id: UUID
     person_id: UUID

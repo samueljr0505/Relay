@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 
 from app.db.session import get_db_session
 from app.models import Interaction, Organization, Person, TeamMember
-from app.schemas.people_details import InteractionCreate, InteractionRead
+from app.schemas.people_details import InteractionCreate, InteractionRead, InteractionUpdate
 
 router = APIRouter(tags=["interactions"])
 
@@ -84,6 +84,32 @@ async def create_interaction(
         logged_by_id=payload.logged_by_id,
     )
     session.add(interaction)
+    await session.commit()
+    loaded = await load_interaction(interaction.id, session)
+    assert loaded is not None
+    return serialize_interaction(loaded)
+
+
+@router.patch("/interactions/{interaction_id}", response_model=InteractionRead)
+async def update_interaction(
+    interaction_id: UUID, payload: InteractionUpdate, session: AsyncSession = Depends(get_db_session)
+) -> InteractionRead:
+    interaction = await session.get(Interaction, interaction_id)
+    if interaction is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interaction not found")
+    changes = payload.model_dump(exclude_unset=True)
+    if "organization_id" in changes and changes["organization_id"] is not None:
+        if await session.get(Organization, changes["organization_id"]) is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="organization_id not found."
+            )
+    if "logged_by_id" in changes and changes["logged_by_id"] is not None:
+        if await session.get(TeamMember, changes["logged_by_id"]) is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="logged_by_id not found."
+            )
+    for field, value in changes.items():
+        setattr(interaction, field, value)
     await session.commit()
     loaded = await load_interaction(interaction.id, session)
     assert loaded is not None
