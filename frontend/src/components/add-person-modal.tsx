@@ -34,6 +34,7 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
   const [stage, setStage] = useState<Stage>("prospect");
   const [prospectScore, setProspectScore] = useState<number | null>(null);
@@ -110,6 +111,7 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
         first_name: firstName.trim(),
         last_name: lastName.trim(),
         email: email.trim() || null,
+        phone: phone.trim() || null,
         linkedin_url: normalizeLinkedIn(linkedinUrl),
         lifecycle,
         country: country.trim() || null,
@@ -148,6 +150,9 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
                 </Field>
                 <Field label="Email" htmlFor="ap-email" error={errors.email}>
                   <input id="ap-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="sarah.chen@example.com" />
+                </Field>
+                <Field label="Phone" htmlFor="ap-phone">
+                  <input id="ap-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(555) 123-4567" />
                 </Field>
                 <Field label="LinkedIn URL" htmlFor="ap-linkedin" error={errors.linkedinUrl}>
                   <input id="ap-linkedin" type="text" value={linkedinUrl} onChange={(event) => setLinkedinUrl(event.target.value)} placeholder="linkedin.com/in/username" />
