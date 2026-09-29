@@ -1,6 +1,7 @@
 "use client";
 
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 type DropdownProps = {
   /** Contents of the trigger button, rendered with the shared `.control-button` styling. */
@@ -13,19 +14,51 @@ type DropdownProps = {
   children: ReactNode;
 };
 
-/** Control-row button that reveals a menu panel, dismissed by an outside click or Escape. */
+/**
+ * Control-row button that reveals a menu panel, dismissed by an outside click or Escape.
+ *
+ * The panel is rendered in a portal on `document.body`, positioned from the trigger's own
+ * bounding rect, rather than as an absolutely-positioned child of the trigger. A dropdown
+ * inside a horizontally-scrolling container (e.g. a wide table) would otherwise get clipped:
+ * setting `overflow-x` on an ancestor forces `overflow-y` to compute as `auto` too, which clips
+ * anything positioned outside that container's own bounds.
+ */
 export default function Dropdown({ label, open, onToggle, onDismiss, menuClassName, children }: DropdownProps) {
   const wrapper = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const dismiss = useRef(onDismiss);
+  const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
 
   useEffect(() => {
     dismiss.current = onDismiss;
   });
 
+  useLayoutEffect(() => {
+    if (!open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the last computed position when closing; recomputed fresh from the DOM on every open
+      setPosition(null);
+      return;
+    }
+    function updatePosition() {
+      const rect = wrapper.current?.getBoundingClientRect();
+      if (!rect) return;
+      setPosition({ top: rect.bottom + 5, right: window.innerWidth - rect.right });
+    }
+    updatePosition();
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     function handlePointerDown(event: MouseEvent) {
-      if (!wrapper.current?.contains(event.target as Node)) dismiss.current();
+      const target = event.target as Node;
+      if (wrapper.current?.contains(target) || menuRef.current?.contains(target)) return;
+      dismiss.current();
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") dismiss.current();
@@ -43,7 +76,12 @@ export default function Dropdown({ label, open, onToggle, onDismiss, menuClassNa
       <button type="button" className="control-button" aria-expanded={open} aria-haspopup="menu" onClick={onToggle}>
         {label}
       </button>
-      {open && <div className={menuClassName ? `dropdown-menu ${menuClassName}` : "dropdown-menu"}>{children}</div>}
+      {open && position && createPortal(
+        <div ref={menuRef} className={menuClassName ? `dropdown-menu ${menuClassName}` : "dropdown-menu"} style={{ position: "fixed", top: position.top, right: position.right }}>
+          {children}
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

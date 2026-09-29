@@ -8,10 +8,20 @@ import EducationModal from "@/components/education-modal";
 import LogInteractionModal from "@/components/log-interaction-modal";
 import { showToast } from "@/components/toast";
 import { deleteEducation, deleteEmployment, deleteInteraction, fetchEducation, fetchEmployment, fetchInteractions, fetchTeamMembers } from "@/features/people/api";
-import { Education, Employment, Interaction, InteractionType, PersonRecord, TeamMember } from "@/features/people/types";
+import { Education, Employment, Interaction, InteractionType, LifecyclePeriod, PersonRecord, TeamMember } from "@/features/people/types";
 import { usePersonBookmarks } from "@/features/people/view-preferences";
+import { SearchFundRecord, SearchPhase } from "@/features/search-funds/types";
 
 const TABS = ["Overview", "Activity", "Relationships", "Investments", "Notes"] as const;
+const FUND_PHASE_LABEL: Record<SearchPhase, string> = {
+  pre_search: "Pre-Search",
+  searching: "Searching",
+  under_loi: "Under LOI",
+  acquired: "Acquired",
+  operating: "Operating",
+  exited: "Exited",
+  closed: "Closed",
+};
 type Tab = (typeof TABS)[number];
 const STAGE_ORDER = ["prospect", "searcher", "operator", "exited_operator"] as const;
 
@@ -86,9 +96,9 @@ function StagePill({ stage }: { stage: string }) {
   );
 }
 
-function Section({ title, icon, tag, children }: { title: string; icon: string; tag?: ReactNode; children: ReactNode }) {
+function Section({ title, icon, tag, compact, children }: { title: string; icon: string; tag?: ReactNode; compact?: boolean; children: ReactNode }) {
   return (
-    <div className="detail-card">
+    <div className={`detail-card ${compact ? "detail-card-compact" : ""}`}>
       <div className="detail-card-head">
         <Sym name={icon} size={18} className="lifecycle-icon" />
         <h3>{title}</h3>
@@ -105,6 +115,37 @@ type PhaseStatus = "completed" | "active" | "planned";
 type FeedItem =
   | { kind: "interaction"; date: string; interaction: Interaction }
   | { kind: "lifecycle"; date: string; id: string; subtitle: string };
+
+function RelationshipCard({ name, typeLabel, relationship, status, since, extraRows, onClick }: {
+  name: string;
+  typeLabel: string;
+  relationship: string;
+  status: "Active" | "Historical";
+  since: string | null;
+  extraRows?: { label: string; value: string }[];
+  onClick?: () => void;
+}) {
+  return (
+    <div className="relationship-card">
+      <div className="relationship-card-head">
+        {onClick ? (
+          <button type="button" className="relationship-card-title" onClick={onClick}>{name} <Sym name="arrow_forward" size={13} /></button>
+        ) : (
+          <span className="relationship-card-title">{name}</span>
+        )}
+        <span className="relationship-card-type">{typeLabel}</span>
+      </div>
+      <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
+        <div className="dossier-row"><span className="dossier-row-label">Relationship</span><span className="dossier-row-value">{relationship}</span></div>
+        <div className="dossier-row"><span className="dossier-row-label">Status</span><span className="dossier-row-value">{status}</span></div>
+        {since && <div className="dossier-row"><span className="dossier-row-label">Since</span><span className="dossier-row-value">{since}</span></div>}
+        {extraRows?.map((row) => (
+          <div key={row.label} className="dossier-row"><span className="dossier-row-label">{row.label}</span><span className="dossier-row-value">{row.value}</span></div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function RowActionMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
@@ -163,7 +204,7 @@ function FeedRow({ item, showHeader, label, onEdit, onDelete }: { item: FeedItem
   );
 }
 
-export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycleEvent, onDelete }: { person: PersonRecord; onBack: () => void; onEdit: (personId: string) => void; onRecordLifecycleEvent: (personId: string) => void; onDelete: (personId: string) => void }) {
+export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRecordLifecycleEvent, onDelete, onOpenSearchFund }: { person: PersonRecord; searchFunds: SearchFundRecord[]; onBack: () => void; onEdit: (personId: string) => void; onRecordLifecycleEvent: (personId: string) => void; onDelete: (personId: string) => void; onOpenSearchFund: (organizationId: string) => void }) {
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [interactionsLoaded, setInteractionsLoaded] = useState(false);
@@ -305,6 +346,21 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
     return { id: job.id, record: job, title: job.employer_name, subtitle: [job.title, range].filter(Boolean).join(" · ") };
   });
   const currentEmployment = employmentEntries[0];
+  const headerEducation = educationEntries.find((entry) => entry.record.degree_type === "mba") ?? educationEntries[0];
+
+  // The header's relationship-context line adapts to the stage instead of reserving blank rows:
+  // it always shows the core CRM fields (with a placeholder when unknown) plus whatever real
+  // organization/lead-source context is on file.
+  const currentOrgName = stage === "searcher" ? searcherPeriod?.organization_name
+    : stage === "operator" ? operatorPeriod?.organization_name
+    : stage === "exited_operator" ? (exitedPeriod?.organization_name ?? operatorPeriod?.organization_name)
+    : null;
+  const headerContextParts = [
+    currentOrgName ?? (stage === "prospect" ? person.lead_source : null),
+    titleCase(stage.replace("_operator", " operator")),
+    `Endurance Lead: ${person.endurance_leads?.length ? person.endurance_leads.join(", ") : "—"}`,
+    `Last Contact: ${derivedLastContactAt ? relativeTime(derivedLastContactAt) : "—"}`,
+  ].filter(Boolean) as string[];
 
   function phaseStatus(index: number): PhaseStatus {
     if (index < stageIndex) return "completed";
@@ -312,14 +368,24 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
     return "planned";
   }
 
+  // A period without an explicit started_on still really happened — fall back to when the record
+  // was created rather than claiming the stage was "Not reached" while it's shown as current/completed.
+  function stageDateLabel(period: LifecyclePeriod | undefined): string | null {
+    if (!period) return null;
+    const started = formatMonthYear(period.started_on ?? period.created_at);
+    const ended = period.ended_on ? formatMonthYear(period.ended_on) : null;
+    return ended ? `Started ${started} – Ended ${ended}` : `Started ${started}`;
+  }
+
   // Compact ETA Journey timeline: one entry per lifecycle phase, with only the facts that are
-  // actually on file — never invented.
+  // actually on file — never invented. A stage only reads "Not reached"/"Future" when no period
+  // for it exists at all; if a period exists (current or historical), its real dates are shown.
   const journeyStages: { key: string; label: string; status: PhaseStatus; date: string | null; notReachedLabel: string; meta: string[] }[] = [
     {
       key: "prospect",
       label: "Prospect",
       status: phaseStatus(0),
-      date: formatMonthYear(person.created_at),
+      date: stageDateLabel(prospectPeriod),
       notReachedLabel: "Not reached",
       meta: [prospectPeriod?.prospect_score != null ? `Score: ${prospectPeriod.prospect_score}` : null, person.lead_source].filter(Boolean) as string[],
     },
@@ -327,7 +393,7 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
       key: "searcher",
       label: "Searcher",
       status: phaseStatus(1),
-      date: searcherPeriod?.started_on ? formatMonthYear(searcherPeriod.started_on) : null,
+      date: stageDateLabel(searcherPeriod),
       notReachedLabel: "Not reached",
       meta: [searcherPeriod?.organization_name].filter(Boolean) as string[],
     },
@@ -335,7 +401,7 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
       key: "operator",
       label: "Operator",
       status: phaseStatus(2),
-      date: operatorPeriod?.started_on ? formatMonthYear(operatorPeriod.started_on) : null,
+      date: stageDateLabel(operatorPeriod),
       notReachedLabel: "Not reached",
       meta: [operatorPeriod?.organization_name, stage === "operator" ? currentEmployment?.title?.split(" · ")[0] : null].filter(Boolean) as string[],
     },
@@ -343,7 +409,7 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
       key: "exited",
       label: "Exited",
       status: exitedPeriod ? "completed" : phaseStatus(3),
-      date: exitedPeriod?.started_on ? formatMonthYear(exitedPeriod.started_on) : null,
+      date: stageDateLabel(exitedPeriod),
       notReachedLabel: "Future",
       meta: [exitedPeriod?.organization_name].filter(Boolean) as string[],
     },
@@ -447,6 +513,9 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
               {sideRoleTypes.map((type) => <span key={type} className="detail-pill">{titleCase(type)}</span>)}
               {person.endurance_backed && <span className="detail-backed-outline"><Sym name="stars" size={13} /> Endurance Backed</span>}
             </div>
+            <div className="detail-meta-row detail-meta-row-primary">
+              {headerContextParts.join(" · ")}
+            </div>
             <div className="detail-meta-row">
               {person.email && <a className="linkedin-link" style={{ alignItems: "center", display: "inline-flex", gap: 4 }} href={`mailto:${person.email}`}><Sym name="mail" size={13} />{person.email}</a>}
               {person.linkedin_url && <span className="detail-meta-dot" />}
@@ -455,10 +524,8 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
               {person.phone && <span style={{ alignItems: "center", display: "inline-flex", gap: 4 }}><Sym name="call" size={13} />{person.phone}</span>}
               {person.country && <span className="detail-meta-dot" />}
               {person.country && <span style={{ alignItems: "center", display: "inline-flex", gap: 4 }}><Sym name="location_on" size={13} />{person.country}</span>}
-            </div>
-            <div className="detail-meta-row">
-              {!!person.endurance_leads?.length && <span><b>Endurance Leads:</b> {person.endurance_leads.join(", ")}</span>}
-              <span><b>Last Contact:</b> {derivedLastContactAt ? relativeTime(derivedLastContactAt) : "Not on file"}</span>
+              {headerEducation && <span className="detail-meta-dot" />}
+              {headerEducation && <span style={{ alignItems: "center", display: "inline-flex", gap: 4 }}><Sym name="menu_book" size={13} />{headerEducation.title}{headerEducation.record.graduation_year ? ` '${String(headerEducation.record.graduation_year).slice(-2)}` : ""}</span>}
             </div>
           </div>
         </div>
@@ -538,23 +605,30 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
               {searcherPeriod?.organization_name && (
                 <div className="relationship-group">
                   <span className="dossier-label">Search Funds</span>
-                  <ul className="timeline-list">
-                    <li className="timeline-item accent">
-                      <div className="timeline-title">{searcherPeriod.organization_name}</div>
-                      <div className="timeline-subtitle">Searcher{searcherPeriod.started_on ? ` · ${formatMonthYear(searcherPeriod.started_on)} – ${searcherPeriod.ended_on ? formatMonthYear(searcherPeriod.ended_on) : "Present"}` : ""}</div>
-                    </li>
-                  </ul>
+                  <RelationshipCard
+                    name={searcherPeriod.organization_name}
+                    typeLabel="Search Fund"
+                    relationship="Searcher"
+                    status={searcherPeriod.ended_on ? "Historical" : "Active"}
+                    since={searcherPeriod.started_on ? formatMonthYear(searcherPeriod.started_on) : null}
+                    extraRows={(() => {
+                      const fund = searchFunds.find((item) => item.organization_id === searcherPeriod.organization_id);
+                      return fund ? [{ label: "Fund Stage", value: FUND_PHASE_LABEL[fund.phase] }] : [];
+                    })()}
+                    onClick={searcherPeriod.organization_id ? () => onOpenSearchFund(searcherPeriod.organization_id as string) : undefined}
+                  />
                 </div>
               )}
               {operatorPeriod?.organization_name && (
                 <div className="relationship-group">
                   <span className="dossier-label">Operating Companies</span>
-                  <ul className="timeline-list">
-                    <li className="timeline-item accent">
-                      <div className="timeline-title">{operatorPeriod.organization_name}</div>
-                      <div className="timeline-subtitle">Operator{currentEmployment?.title ? ` / ${currentEmployment.title.split(" · ")[0]}` : ""}{operatorPeriod.started_on ? ` · ${formatMonthYear(operatorPeriod.started_on)} – ${operatorPeriod.ended_on ? formatMonthYear(operatorPeriod.ended_on) : "Present"}` : ""}</div>
-                    </li>
-                  </ul>
+                  <RelationshipCard
+                    name={operatorPeriod.organization_name}
+                    typeLabel="Operating Company"
+                    relationship={currentEmployment?.title ? `Operator / ${currentEmployment.title.split(" · ")[0]}` : "Operator"}
+                    status={operatorPeriod.ended_on ? "Historical" : "Active"}
+                    since={operatorPeriod.started_on ? formatMonthYear(operatorPeriod.started_on) : null}
+                  />
                 </div>
               )}
               {boardRoles.length > 0 && (
@@ -654,7 +728,7 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
             </div>
           </div>
 
-          <div className="summary-card-grid">
+          <div className="summary-card-grid two">
             <Section title="ETA Profile" icon="badge">
               <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
                 {etaProfileFields.map((field) => (
@@ -664,24 +738,6 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
                   </div>
                 ))}
               </div>
-            </Section>
-            <Section title="Education" icon="menu_book">
-              {educationEntries.length ? (
-                <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
-                  {educationEntries.map((entry) => (
-                    <div key={entry.id} className="dossier-row">
-                      <span className="dossier-row-label">{entry.subtitle || "Education"}</span>
-                      <span className="dossier-row-value" style={{ alignItems: "center", display: "flex", gap: 6, justifyContent: "flex-end" }}>
-                        {entry.title}
-                        <RowActionMenu onEdit={() => setEducationModal({ record: entry.record })} onDelete={() => setPendingDeleteEducation(entry.record)} />
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="detail-subtext">Not on file</p>
-              )}
-              <button type="button" className="section-link" style={{ marginTop: 10 }} onClick={() => setEducationModal({})}>+ Add Education</button>
             </Section>
             <Section title="Relationship" icon="handshake">
               <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
@@ -695,47 +751,75 @@ export default function PersonDetail({ person, onBack, onEdit, onRecordLifecycle
             </Section>
           </div>
 
-          <Section title="Employment History" icon="work">
-            <ul className="timeline-list">
-              {employmentEntries.length ? employmentEntries.map((entry, index) => (
-                <li key={entry.id} className={`timeline-item ${index === 0 ? "accent" : "muted"}`} style={{ alignItems: "center", display: "flex", justifyContent: "space-between" }}>
-                  <div>
-                    <div className="timeline-title">{entry.title}</div>
-                    <div className="timeline-subtitle">{entry.subtitle}</div>
+          <Section title="Background" icon="school">
+            <div className="background-columns">
+              <div>
+                <span className="dossier-label">Education</span>
+                {educationEntries.length ? (
+                  <div className="dossier-rows" style={{ gridTemplateColumns: "1fr", marginTop: 8 }}>
+                    {educationEntries.map((entry) => (
+                      <div key={entry.id} className="dossier-row">
+                        <span className="dossier-row-label">{entry.subtitle || "Education"}</span>
+                        <span className="dossier-row-value" style={{ alignItems: "center", display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                          {entry.title}
+                          <RowActionMenu onEdit={() => setEducationModal({ record: entry.record })} onDelete={() => setPendingDeleteEducation(entry.record)} />
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                  <button type="button" className="activity-row-action" onClick={() => setPendingDeleteEmployment(entry.record)} aria-label={`Delete ${entry.title} employment record`}>
-                    <Sym name="delete" size={14} />
-                  </button>
-                </li>
-              )) : <li className="timeline-item"><span className="detail-subtext">Not on file</span></li>}
-            </ul>
-            <button type="button" className="section-link" style={{ marginTop: 10 }} onClick={() => setAddEmploymentOpen(true)}>+ Add Employment</button>
+                ) : (
+                  <p className="detail-subtext">Not on file</p>
+                )}
+                <button type="button" className="section-link" style={{ marginTop: 8 }} onClick={() => setEducationModal({})}>+ Add Education</button>
+              </div>
+              <div>
+                <span className="dossier-label">Employment History</span>
+                {employmentEntries.length ? (
+                  <ul className="timeline-list" style={{ marginTop: 8 }}>
+                    {employmentEntries.map((entry, index) => (
+                      <li key={entry.id} className={`timeline-item ${index === 0 ? "accent" : "muted"}`} style={{ alignItems: "center", display: "flex", justifyContent: "space-between" }}>
+                        <div>
+                          <div className="timeline-title">{entry.title}</div>
+                          <div className="timeline-subtitle">{entry.subtitle}</div>
+                        </div>
+                        <button type="button" className="activity-row-action" onClick={() => setPendingDeleteEmployment(entry.record)} aria-label={`Delete ${entry.title} employment record`}>
+                          <Sym name="delete" size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="detail-subtext">Not on file</p>
+                )}
+                <button type="button" className="section-link" style={{ marginTop: 8 }} onClick={() => setAddEmploymentOpen(true)}>+ Add Employment</button>
+              </div>
+            </div>
           </Section>
 
-          <Section title="Recent Activity" icon="history" tag={activityFeed.length > 0 ? <button type="button" className="section-link" onClick={() => setActiveTab("Activity")}>View all →</button> : undefined}>
+          <Section title="Recent Activity" icon="history" compact tag={activityFeed.length > 0 ? <button type="button" className="section-link" onClick={() => setActiveTab("Activity")}>View all →</button> : undefined}>
             {activityFeed.length ? (
               <ul className="activity-stream">
-                {activityFeed.slice(0, 3).map((item) => (
+                {activityFeed.slice(0, 5).map((item) => (
                   <FeedRow key={item.kind === "interaction" ? item.interaction.id : item.id} item={item} showHeader={false} label="" onEdit={(interaction) => setEditingInteraction(interaction)} onDelete={(interaction) => setPendingDeleteInteraction(interaction)} />
                 ))}
               </ul>
             ) : (
-              <div className="detail-empty-state" style={{ padding: "12px 0" }}>
-                <p className="detail-empty-body" style={{ margin: "0 0 12px" }}>No activity yet. Calls, meetings, lifecycle events, notes, and other relationship activity will appear here.</p>
-                <button type="button" className="dark-action" onClick={() => setInteractionModal("call")}><Sym name="phone_in_talk" size={15} /> Log Interaction</button>
+              <div className="detail-empty-state detail-empty-state-inline">
+                <p className="detail-empty-body">No activity yet. Calls, meetings, lifecycle events, notes, and other relationship activity will appear here.</p>
+                <button type="button" className="light-action" onClick={() => setInteractionModal("call")}><Sym name="phone_in_talk" size={14} /> Log Interaction</button>
               </div>
             )}
           </Section>
 
-          <Section title="Recent Notes" icon="note" tag={notes.length > 0 ? <button type="button" className="section-link" onClick={() => setActiveTab("Notes")}>View all →</button> : undefined}>
+          <Section title="Recent Notes" icon="note" compact tag={notes.length > 0 ? <button type="button" className="section-link" onClick={() => setActiveTab("Notes")}>View all →</button> : undefined}>
             {notes.length ? (
               <ul className="activity-stream">
-                {notes.slice(0, 2).map((item) => <InteractionRow key={item.id} interaction={item} variant="note" onEdit={() => setEditingInteraction(item)} onDelete={() => setPendingDeleteInteraction(item)} />)}
+                {notes.slice(0, 3).map((item) => <InteractionRow key={item.id} interaction={item} variant="note" onEdit={() => setEditingInteraction(item)} onDelete={() => setPendingDeleteInteraction(item)} />)}
               </ul>
             ) : (
-              <div className="detail-empty-state" style={{ padding: "12px 0" }}>
-                <p className="detail-empty-body" style={{ margin: "0 0 12px" }}>No notes yet. Capture internal context about this relationship.</p>
-                <button type="button" className="dark-action" onClick={() => setInteractionModal("note")}><Sym name="note_add" size={15} /> Add Note</button>
+              <div className="detail-empty-state detail-empty-state-inline">
+                <p className="detail-empty-body">No notes yet. Capture internal context about this relationship.</p>
+                <button type="button" className="light-action" onClick={() => setInteractionModal("note")}><Sym name="note_add" size={14} /> Add Note</button>
               </div>
             )}
           </Section>
