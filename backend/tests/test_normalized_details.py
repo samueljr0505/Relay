@@ -62,6 +62,35 @@ async def test_people_search_finds_them_by_mba_school(client: AsyncClient) -> No
     assert [p["first_name"] for p in response.json()["items"]] == ["Ann"]
 
 
+async def test_people_search_finds_them_by_search_fund_or_employer(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    await create_person(
+        client, "Ann", lifecycle={"stage": "searcher", "organization_id": fund["id"]}
+    )
+    bo = await create_person(client, "Bo")
+    await client.post(f"/api/people/{bo['id']}/employment", json={"employer_name": "McKinsey & Company"})
+
+    by_fund = await client.get("/api/people", params={"q": "vanderbilt"})
+    assert [p["first_name"] for p in by_fund.json()["items"]] == ["Ann"]
+
+    by_employer = await client.get("/api/people", params={"q": "mckinsey"})
+    assert [p["first_name"] for p in by_employer.json()["items"]] == ["Bo"]
+
+
+async def test_people_can_sort_by_last_contact(client: AsyncClient) -> None:
+    await create_person(client, "Ann")
+    bo = await create_person(client, "Bo")
+    await client.post(
+        f"/api/people/{bo['id']}/interactions",
+        json={"interaction_type": "call", "occurred_at": "2026-01-10T15:00:00Z"},
+    )
+
+    newest_first = await client.get("/api/people", params={"sort": "last_contact_at_desc"})
+    names = [p["first_name"] for p in newest_first.json()["items"]]
+    # Bo has a real last contact; Ann's is null and sorts last regardless of direction.
+    assert names.index("Bo") < names.index("Ann")
+
+
 async def test_updating_and_clearing_the_mba_school(client: AsyncClient) -> None:
     person = await create_person(client, mba_school="Wharton", graduation_year=2019)
     updated = await client.patch(f"/api/people/{person['id']}", json={"mba_school": "Kellogg"})
@@ -76,6 +105,49 @@ async def test_a_graduation_year_alone_is_kept(client: AsyncClient) -> None:
     person = await create_person(client, graduation_year=2021)
     assert person["graduation_year"] == 2021
     assert person["mba_school"] is None
+
+
+async def test_education_records_can_be_listed_added_edited_and_deleted(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    person = await create_person(client, mba_school="Wharton", graduation_year=2020)
+    base = f"/api/people/{person['id']}/education"
+
+    # The MBA set via the flat person fields already shows up as a real education record.
+    listed = (await client.get(base)).json()
+    assert [(row["degree_type"], row["school_name"]) for row in listed] == [("mba", "Wharton")]
+
+    added = await client.post(
+        base, json={"degree_type": "other", "school": "  INSEAD  ", "graduation_year": 2015}
+    )
+    assert added.status_code == 201, added.text
+    assert added.json()["school_name"] == "INSEAD"
+    assert await count(session_factory, "SELECT count(*) FROM schools WHERE lower(name) = 'insead'") == 1
+
+    updated = await client.patch(
+        f"/api/education/{added.json()['id']}", json={"graduation_year": 2016}
+    )
+    assert updated.json()["graduation_year"] == 2016
+    assert updated.json()["school_name"] == "INSEAD"
+
+    assert len((await client.get(base)).json()) == 2
+    assert (await client.delete(f"/api/education/{added.json()['id']}")).status_code == 204
+    assert len((await client.get(base)).json()) == 1
+
+
+async def test_education_validation(client: AsyncClient) -> None:
+    person = await create_person(client, mba_school="Wharton")
+    base = f"/api/people/{person['id']}/education"
+    # A second MBA conflicts with the one already on file.
+    duplicate = await client.post(base, json={"degree_type": "mba", "school": "Kellogg"})
+    assert duplicate.status_code == 409
+    assert (await client.post(base, json={"degree_type": "carrier pigeon", "school": "X"})).status_code == 422
+    missing_id = "00000000-0000-0000-0000-000000000000"
+    assert (
+        await client.post(f"/api/people/{missing_id}/education", json={"degree_type": "mba", "school": "X"})
+    ).status_code == 404
+    assert (await client.patch(f"/api/education/{missing_id}", json={"graduation_year": 2020})).status_code == 404
+    assert (await client.delete(f"/api/education/{missing_id}")).status_code == 404
 
 
 # ---------------------------------------------------------------- leads and lead source

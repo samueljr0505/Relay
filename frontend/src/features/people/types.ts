@@ -82,6 +82,16 @@ export type Employment = {
   ends_on: string | null;
 };
 
+export type DegreeType = "mba" | "undergrad" | "other";
+
+export type Education = {
+  id: string;
+  person_id: string;
+  degree_type: DegreeType;
+  school_name: string | null;
+  graduation_year: number | null;
+};
+
 export type PeopleResponse = {
   items: PersonRecord[];
   total: number;

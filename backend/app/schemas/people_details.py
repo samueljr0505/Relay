@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.models import InteractionType
+from app.models import DegreeType, InteractionType
 
 
 class TeamMemberRead(BaseModel):
@@ -73,3 +73,25 @@ class EmploymentRead(BaseModel):
     title: str | None
     starts_on: date | None
     ends_on: date | None
+
+
+class EducationCreate(BaseModel):
+    degree_type: DegreeType
+    school: str = Field(min_length=1, max_length=200)
+    graduation_year: int | None = Field(default=None, ge=1950, le=2100)
+
+
+class EducationUpdate(BaseModel):
+    """Every field is optional and only applied when present. `degree_type` can't be changed
+    after creation — delete the record and add a new one instead."""
+
+    school: str | None = Field(default=None, min_length=1, max_length=200)
+    graduation_year: int | None = Field(default=None, ge=1950, le=2100)
+
+
+class EducationRead(BaseModel):
+    id: UUID
+    person_id: UUID
+    degree_type: DegreeType
+    school_name: str | None
+    graduation_year: int | None

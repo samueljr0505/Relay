@@ -14,6 +14,7 @@ from app.models import (
     OrganizationRole,
     Person,
     PersonEducation,
+    PersonEmployment,
     PersonLifecycleStage,
     RoleType,
     School,
@@ -57,6 +58,8 @@ SORT_COLUMNS = {
     "prospect_score": (CurrentPeriod.prospect_score,),
     # A native enum sorts in declaration order: prospect, searcher, operator, exited.
     "lifecycle_stage": (CurrentPeriod.stage,),
+    # A computed column (max interaction date), so this sorts directly off it — no extra join.
+    "last_contact_at": (Person.last_contact_at,),
 }
 PersonSort = Literal[
     "newest",
@@ -71,6 +74,8 @@ PersonSort = Literal[
     "prospect_score_desc",
     "lifecycle_stage_asc",
     "lifecycle_stage_desc",
+    "last_contact_at_asc",
+    "last_contact_at_desc",
 ]
 
 PERSON_LOAD_OPTIONS = (
@@ -278,6 +283,12 @@ async def list_people(
                     )
                 ),
                 Person.country.ilike(search),
+                # The search fund or operating company from any lifecycle period (searcher/operator).
+                Person.lifecycle_periods.any(
+                    LifecyclePeriod.organization.has(Organization.name.ilike(search))
+                ),
+                # A job outside the ETA lifecycle, e.g. "McKinsey".
+                Person.employment.any(PersonEmployment.employer_name.ilike(search)),
             )
         )
     facet_filters = list(filters)
