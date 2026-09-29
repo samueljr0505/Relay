@@ -29,10 +29,7 @@ async function errorMessage(response: Response, fallback: string): Promise<strin
 export function peopleUrl(page: number, pageSize: number, query: string, lifecycleStage: string, sort: PeopleSort) {
   const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
   if (query.trim()) params.set("q", query.trim());
-  // "Investors" is a tab on the People page but not a lifecycle stage: it lists people holding an
-  // investor role, so it filters on role instead.
-  if (lifecycleStage === "investor") params.set("role_type", "investor");
-  else if (lifecycleStage) params.set("lifecycle_stage", lifecycleStage);
+  if (lifecycleStage) params.set("lifecycle_stage", lifecycleStage);
   params.set("sort", sort);
   return `${apiUrl}/api/people?${params.toString()}`;
 }
@@ -92,6 +89,7 @@ export type NewPersonPayload = {
   first_name: string;
   last_name: string;
   email?: string | null;
+  phone?: string | null;
   linkedin_url?: string | null;
   lifecycle: NewPersonLifecycle;
   lead_source?: string | null;
@@ -126,6 +124,7 @@ export type PersonEditPayload = {
   first_name?: string;
   last_name?: string;
   email?: string | null;
+  phone?: string | null;
   linkedin_url?: string | null;
   mba_school?: string | null;
   undergrad_school?: string | null;

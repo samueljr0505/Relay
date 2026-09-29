@@ -16,7 +16,6 @@ from app.models import (
     PersonEducation,
     PersonEmployment,
     PersonLifecycleStage,
-    RoleType,
     School,
 )
 from app.schemas.people import (
@@ -262,7 +261,6 @@ async def create_person(
 async def list_people(
     q: str | None = Query(default=None, max_length=120),
     lifecycle_stage: PersonLifecycleStage | None = None,
-    role_type: RoleType | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
     sort: PersonSort = "newest",
@@ -294,8 +292,6 @@ async def list_people(
     facet_filters = list(filters)
     if lifecycle_stage:
         filters.append(CurrentPeriod.stage == lifecycle_stage)
-    if role_type:
-        filters.append(Person.roles.any(OrganizationRole.role_type == role_type))
 
     # Outer join so a person missing a current period (only possible via hand-edited data)
     # still appears in "All" instead of silently disappearing.

@@ -34,6 +34,7 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
   const [firstName, setFirstName] = useState(person.first_name);
   const [lastName, setLastName] = useState(person.last_name);
   const [email, setEmail] = useState(person.email ?? "");
+  const [phone, setPhone] = useState(person.phone ?? "");
   const [linkedinUrl, setLinkedinUrl] = useState(person.linkedin_url ?? "");
   const [country, setCountry] = useState(person.country ?? "");
   const [mbaSchool, setMbaSchool] = useState(person.mba_school ?? "");
@@ -86,6 +87,7 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
         first_name: firstName.trim(),
         last_name: lastName.trim(),
         email: email.trim() || null,
+        phone: phone.trim() || null,
         linkedin_url: normalizeLinkedIn(linkedinUrl),
         country: country.trim() || null,
         mba_school: mbaSchool.trim() || null,
@@ -125,6 +127,9 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
                 </Field>
                 <Field label="Email" htmlFor="ep-email" error={errors.email}>
                   <input id="ep-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="sarah.chen@example.com" />
+                </Field>
+                <Field label="Phone" htmlFor="ep-phone">
+                  <input id="ep-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(555) 123-4567" />
                 </Field>
                 <Field label="LinkedIn URL" htmlFor="ep-linkedin" error={errors.linkedinUrl}>
                   <input id="ep-linkedin" type="text" value={linkedinUrl} onChange={(event) => setLinkedinUrl(event.target.value)} placeholder="linkedin.com/in/username" />
