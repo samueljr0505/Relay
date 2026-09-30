@@ -45,7 +45,6 @@ export async function saveSearchFund(values: SearchFundFormValues, organizationI
     gap_search_fund: values.gap_search_fund,
     commitment_status: values.commitment_status,
   };
-  if ("operating_company_id" in values) body.operating_company_id = values.operating_company_id;
 
   const response = await request(
     organizationId ? `${apiUrl}/api/search-funds/${organizationId}` : `${apiUrl}/api/search-funds`,
@@ -70,6 +69,25 @@ export async function closeSearchFund(organizationId: string): Promise<SearchFun
       body: JSON.stringify({ phase: "closed", search_end_date: new Date().toISOString().slice(0, 10) }),
     },
     "Could not close the search.",
+  );
+  return response.json();
+}
+
+/** Attaches an operating company to this fund directly — not through any one searcher's own
+ * transition, since a fund can't own a company while one of its searchers is still just searching:
+ * every current searcher there becomes an operator of the new company automatically. */
+export async function addPortfolioCompany(
+  organizationId: string,
+  values: { operating_company_id: string; effective_on: string | null; actor_id: string | null },
+): Promise<SearchFundRecord> {
+  const response = await request(
+    `${apiUrl}/api/search-funds/${organizationId}/portfolio-companies`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(values),
+    },
+    "Could not add this portfolio company.",
   );
   return response.json();
 }

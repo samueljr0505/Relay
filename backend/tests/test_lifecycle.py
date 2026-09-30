@@ -160,7 +160,7 @@ async def test_recording_an_acquisition_marks_the_fund_acquired_and_undo_reverts
     acquired = (await client.get(f"/api/search-funds/{fund}")).json()
     assert acquired["phase"] == "acquired"
     assert acquired["search_end_date"] == "2026-09-01"
-    assert acquired["operating_company_id"] == company
+    assert [c["organization_id"] for c in acquired["portfolio_companies"]] == [company]
     company_org = (await client.get(f"/api/organizations/{company}")).json()
     assert company_org["parent_organization_id"] == fund
 
@@ -170,9 +170,136 @@ async def test_recording_an_acquisition_marks_the_fund_acquired_and_undo_reverts
     reverted = (await client.get(f"/api/search-funds/{fund}")).json()
     assert reverted["phase"] == "searching"
     assert reverted["search_end_date"] is None
-    assert reverted["operating_company_id"] is None
+    assert reverted["portfolio_companies"] == []
     company_org = (await client.get(f"/api/organizations/{company}")).json()
     assert company_org["parent_organization_id"] is None
+
+
+async def test_a_fund_can_acquire_more_than_one_operating_company_over_time(client: AsyncClient) -> None:
+    """A second acquisition, brought in by a searcher who joins later, doesn't disturb the first."""
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company_one = await create_org(client, "ABC Services", "operating_company")
+    company_two = await create_org(client, "XYZ Logistics", "operating_company")
+    first = await create_person(client, {"stage": "prospect"}, first_name="Sarah", last_name="Chen")
+    await move(client, first["id"], stage="searcher", organization_id=fund, effective_on="2025-01-15")
+    await move(client, first["id"], stage="operator", organization_id=company_one, effective_on="2025-09-01")
+
+    fund_after_first = (await client.get(f"/api/search-funds/{fund}")).json()
+    assert fund_after_first["phase"] == "acquired"
+    assert [c["organization_id"] for c in fund_after_first["portfolio_companies"]] == [company_one]
+
+    # A second searcher joins the same fund afterward and brings in a second company; the first
+    # searcher is already an operator (not a *current* searcher), so there's no conflict.
+    second = await create_person(client, {"stage": "prospect"}, first_name="Marcus", last_name="Reed")
+    await move(client, second["id"], stage="searcher", organization_id=fund, effective_on="2025-10-01")
+    await move(client, second["id"], stage="operator", organization_id=company_two, effective_on="2026-01-01")
+
+    fund_after_second = (await client.get(f"/api/search-funds/{fund}")).json()
+    assert fund_after_second["phase"] == "acquired"
+    assert {c["organization_id"] for c in fund_after_second["portfolio_companies"]} == {
+        company_one,
+        company_two,
+    }
+
+    # Undoing the second acquisition shouldn't revert a fund that still owns the first company.
+    undone_second = await client.post(f"/api/people/{second['id']}/lifecycle/undo")
+    assert undone_second.status_code == 200
+    still_acquired = (await client.get(f"/api/search-funds/{fund}")).json()
+    assert still_acquired["phase"] == "acquired"
+    assert [c["organization_id"] for c in still_acquired["portfolio_companies"]] == [company_one]
+
+
+async def test_partnered_searchers_together_become_operators_of_an_acquired_company(
+    client: AsyncClient,
+) -> None:
+    """A fund can't own a company while one of its searchers is still just searching it — a person
+    can only hold one current lifecycle stage, so this can't be represented by one partner
+    "splitting off" with their own acquisition while the other stays behind. Attaching the company
+    to the fund directly moves every current searcher there to Operator together.
+    """
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company_one = await create_org(client, "ABC Services", "operating_company")
+    company_two = await create_org(client, "XYZ Logistics", "operating_company")
+    partner_one = await create_person(client, {"stage": "prospect"}, first_name="Sarah", last_name="Chen")
+    partner_two = await create_person(client, {"stage": "prospect"}, first_name="Marcus", last_name="Reed")
+    await move(client, partner_one["id"], stage="searcher", organization_id=fund, effective_on="2025-01-15")
+    await move(client, partner_two["id"], stage="searcher", organization_id=fund, effective_on="2025-01-15")
+
+    first = await client.post(
+        f"/api/search-funds/{fund}/portfolio-companies",
+        json={"operating_company_id": company_one, "effective_on": "2025-09-01"},
+    )
+    assert first.status_code == 201, first.text
+    assert [c["organization_id"] for c in first.json()["portfolio_companies"]] == [company_one]
+
+    # Both partners became operators together — neither is left "still searching" a fund that has
+    # already acquired something.
+    for partner in (partner_one, partner_two):
+        current = (await client.get(f"/api/people/{partner['id']}")).json()
+        assert current["lifecycle_stage"] == "operator"
+
+    # A second company can still be attached; neither partner is a current searcher anymore (both
+    # are already operators of the first company), so it's simply added with no one to promote.
+    second = await client.post(
+        f"/api/search-funds/{fund}/portfolio-companies",
+        json={"operating_company_id": company_two, "effective_on": "2025-10-01"},
+    )
+    assert second.status_code == 201, second.text
+    assert {c["organization_id"] for c in second.json()["portfolio_companies"]} == {company_one, company_two}
+
+
+async def test_one_searchers_own_transition_promotes_a_fellow_searcher_too(client: AsyncClient) -> None:
+    """The promotion isn't limited to the fund-level "Add Portfolio Company" action — it also
+    fires when a single partner records their own acquisition on the Person side."""
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company = await create_org(client, "ABC Services", "operating_company")
+    partner_one = await create_person(client, {"stage": "prospect"}, first_name="Sarah", last_name="Chen")
+    partner_two = await create_person(client, {"stage": "prospect"}, first_name="Marcus", last_name="Reed")
+    await move(client, partner_one["id"], stage="searcher", organization_id=fund, effective_on="2025-01-15")
+    await move(client, partner_two["id"], stage="searcher", organization_id=fund, effective_on="2025-01-15")
+
+    await move(client, partner_one["id"], stage="operator", organization_id=company, effective_on="2025-09-01")
+
+    for partner in (partner_one, partner_two):
+        current = (await client.get(f"/api/people/{partner['id']}")).json()
+        assert current["lifecycle_stage"] == "operator"
+
+
+async def test_undoing_one_promoted_partners_transition_keeps_the_company_linked_for_the_other(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company = await create_org(client, "ABC Services", "operating_company")
+    partner_one = await create_person(client, {"stage": "prospect"}, first_name="Sarah", last_name="Chen")
+    partner_two = await create_person(client, {"stage": "prospect"}, first_name="Marcus", last_name="Reed")
+    await move(client, partner_one["id"], stage="searcher", organization_id=fund, effective_on="2025-01-15")
+    await move(client, partner_two["id"], stage="searcher", organization_id=fund, effective_on="2025-01-15")
+    await move(client, partner_one["id"], stage="operator", organization_id=company, effective_on="2025-09-01")
+
+    undone = await client.post(f"/api/people/{partner_one['id']}/lifecycle/undo")
+    assert undone.status_code == 200
+    assert (await client.get(f"/api/people/{partner_one['id']}")).json()["lifecycle_stage"] == "searcher"
+
+    # partner_two is still this company's operator, so the fund must still show it as acquired —
+    # undoing one partner's mistaken transition shouldn't sever the other's real acquisition.
+    assert (await client.get(f"/api/people/{partner_two['id']}")).json()["lifecycle_stage"] == "operator"
+    fund_after = (await client.get(f"/api/search-funds/{fund}")).json()
+    assert fund_after["phase"] == "acquired"
+    assert [c["organization_id"] for c in fund_after["portfolio_companies"]] == [company]
+    company_org = (await client.get(f"/api/organizations/{company}")).json()
+    assert company_org["parent_organization_id"] == fund
+
+
+async def test_attaching_a_non_operating_company_is_refused(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    advisor = await create_org(client, "Advisor Co", "advisor")
+
+    response = await client.post(
+        f"/api/search-funds/{fund}/portfolio-companies",
+        json={"operating_company_id": advisor},
+    )
+    assert response.status_code == 422
+    assert "not an operating company" in response.json()["detail"]
 
 
 @pytest.mark.parametrize(
@@ -300,13 +427,17 @@ async def test_undo_writes_a_correction_audit_record(
 
 async def test_list_filters_and_counts_use_current_stage_only(client: AsyncClient) -> None:
     fund = await create_org(client, "Summit Search", "search_fund")
+    # A separate fund for Olive: sharing Sam's fund would promote him to operator too (see
+    # test_one_searchers_own_transition_promotes_a_fellow_searcher_too), which isn't what this
+    # test is checking.
+    olives_fund = await create_org(client, "Founders Search", "search_fund")
     company = await create_org(client, "ABC Fire", "operating_company")
     await create_person(client, {"stage": "prospect"}, first_name="Pat")
     searcher = await create_person(client, {"stage": "prospect"}, first_name="Sam")
     await move(client, searcher["id"], stage="searcher", organization_id=fund)
     await create_person(
         client,
-        {"stage": "operator", "organization_id": company, "search_fund_id": fund},
+        {"stage": "operator", "organization_id": company, "search_fund_id": olives_fund},
         first_name="Olive",
     )
 

@@ -2,16 +2,28 @@
 
 import { useEffect, useState } from "react";
 
+import AddInvestorModal from "@/components/add-investor-modal";
 import AddPersonModal from "@/components/add-person-modal";
+import AddPortfolioCompanyModal from "@/components/add-portfolio-company-modal";
 import AddSearcherModal from "@/components/add-searcher-modal";
 import Dropdown from "@/components/dropdown";
+import EditOperatingCompanyModal from "@/components/edit-operating-company-modal";
+import EditPersonModal from "@/components/edit-person-modal";
+import LifecycleModal from "@/components/lifecycle-modal";
 import LogInteractionModal from "@/components/log-interaction-modal";
+import OwnershipModal from "@/components/ownership-modal";
 import { showToast } from "@/components/toast";
-import { deleteInteraction, fetchOrganizationInteractions } from "@/features/people/api";
-import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
+import { deleteInvestment, fetchInvestments } from "@/features/investments/api";
+import { InvestmentRecord } from "@/features/investments/types";
+import { fetchOrganization, OrganizationRecord } from "@/features/organizations/api";
+import { deleteOwnership, fetchOwnership } from "@/features/ownership/api";
+import { OwnershipRecord } from "@/features/ownership/types";
+import { deleteInteraction, fetchOrganizationInteractions, fetchPerson } from "@/features/people/api";
+import { Interaction, InteractionType, PersonRecord, TeamMember } from "@/features/people/types";
 import {
   COMMITMENT_STATUS_LABELS,
   FUND_STATUS_TONE,
+  PortfolioCompany,
   SEARCH_TYPE_LABELS,
   SearchFundRecord,
   SearchPhase,
@@ -133,6 +145,23 @@ export default function SearchFundDetail({
   const [closeError, setCloseError] = useState("");
   const [addSearcherOpen, setAddSearcherOpen] = useState(false);
   const [addPersonOpen, setAddPersonOpen] = useState(false);
+  const [addPortfolioOpen, setAddPortfolioOpen] = useState(false);
+  const [ownership, setOwnership] = useState<OwnershipRecord[]>([]);
+  const [ownershipModalCompany, setOwnershipModalCompany] = useState<PortfolioCompany | null>(null);
+  const [pendingDeleteOwnership, setPendingDeleteOwnership] = useState<OwnershipRecord | null>(null);
+  const [deleteOwnershipError, setDeleteOwnershipError] = useState("");
+  const [openOwnershipMenuId, setOpenOwnershipMenuId] = useState<string | null>(null);
+  const [editingCompany, setEditingCompany] = useState<OrganizationRecord | null>(null);
+  const [editingSearcher, setEditingSearcher] = useState<PersonRecord | null>(null);
+  const [lifecycleSearcher, setLifecycleSearcher] = useState<PersonRecord | null>(null);
+  const [openSearcherMenuId, setOpenSearcherMenuId] = useState<string | null>(null);
+  const [investments, setInvestments] = useState<InvestmentRecord[]>([]);
+  const [investmentsLoaded, setInvestmentsLoaded] = useState(false);
+  const [investorModal, setInvestorModal] = useState(false);
+  const [editingInvestment, setEditingInvestment] = useState<InvestmentRecord | null>(null);
+  const [pendingDeleteInvestment, setPendingDeleteInvestment] = useState<InvestmentRecord | null>(null);
+  const [deleteInvestmentError, setDeleteInvestmentError] = useState("");
+  const [openInvestmentMenuId, setOpenInvestmentMenuId] = useState<string | null>(null);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [interactionsLoaded, setInteractionsLoaded] = useState(false);
   const [interactionModal, setInteractionModal] = useState(false);
@@ -151,6 +180,83 @@ export default function SearchFundDetail({
       .finally(() => { if (!cancelled) setInteractionsLoaded(true); });
     return () => { cancelled = true; };
   }, [fund.organization_id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchOwnership(fund.organization_id)
+      .then((items) => { if (!cancelled) setOwnership(items); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [fund.organization_id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the "loaded" flag when the fund changes, before that fund's own fetch resolves
+    setInvestmentsLoaded(false);
+    fetchInvestments(fund.organization_id)
+      .then((items) => { if (!cancelled) setInvestments(items); })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setInvestmentsLoaded(true); });
+    return () => { cancelled = true; };
+  }, [fund.organization_id]);
+
+  function currentStakeFor(companyOrganizationId: string): OwnershipRecord | undefined {
+    return ownership.find((record) => record.owned_organization_id === companyOrganizationId && !record.effective_to);
+  }
+
+  async function confirmDeleteOwnership() {
+    if (!pendingDeleteOwnership) return;
+    setDeleteOwnershipError("");
+    try {
+      await deleteOwnership(pendingDeleteOwnership.id);
+      setOwnership((current) => current.filter((item) => item.id !== pendingDeleteOwnership.id));
+      setPendingDeleteOwnership(null);
+      showToast("Ownership stake deleted.");
+    } catch (error) {
+      setDeleteOwnershipError(error instanceof Error ? error.message : "Could not delete this stake.");
+    }
+  }
+
+  async function openEditCompany(organizationId: string) {
+    setOpenOwnershipMenuId(null);
+    try {
+      setEditingCompany(await fetchOrganization(organizationId));
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not load this company.");
+    }
+  }
+
+  async function openEditSearcher(personId: string) {
+    setOpenSearcherMenuId(null);
+    try {
+      setEditingSearcher(await fetchPerson(personId));
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not load this person.");
+    }
+  }
+
+  async function openSearcherLifecycle(personId: string) {
+    setOpenSearcherMenuId(null);
+    try {
+      setLifecycleSearcher(await fetchPerson(personId));
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not load this person.");
+    }
+  }
+
+  async function confirmDeleteInvestment() {
+    if (!pendingDeleteInvestment) return;
+    setDeleteInvestmentError("");
+    try {
+      await deleteInvestment(pendingDeleteInvestment.id);
+      setInvestments((current) => current.filter((item) => item.id !== pendingDeleteInvestment.id));
+      setPendingDeleteInvestment(null);
+      onFundChanged();
+      showToast("Investment deleted.");
+    } catch (error) {
+      setDeleteInvestmentError(error instanceof Error ? error.message : "Could not delete this investment.");
+    }
+  }
 
   async function confirmDeleteInteraction() {
     if (!pendingDeleteInteraction) return;
@@ -189,7 +295,7 @@ export default function SearchFundDetail({
   // operating company is linked) rather than the separately-maintained `phase` field, since the
   // app doesn't enforce that a fund's phase stays in sync with its actual operating-company link.
   const hasSearchers = fund.searchers.length > 0;
-  const hasOperatingCompany = Boolean(fund.operating_company_id);
+  const hasOperatingCompany = fund.portfolio_companies.length > 0;
   const stages: { key: string; label: string; status: PhaseStatus; date: string | null; notReachedLabel: string; meta: string[] }[] = [
     {
       key: "searcher",
@@ -209,11 +315,11 @@ export default function SearchFundDetail({
     },
     {
       key: "operating-company",
-      label: "Operating Company",
+      label: fund.portfolio_companies.length > 1 ? "Operating Companies" : "Operating Company",
       status: hasOperatingCompany ? (status === "Concluded" ? "completed" : "active") : "planned",
       date: formatMonthYear(fund.search_end_date),
       notReachedLabel: "Not yet acquired",
-      meta: fund.operating_company_name ? [fund.operating_company_name, fund.operating_company_industry ?? ""].filter(Boolean) : [],
+      meta: fund.portfolio_companies.length ? [fund.portfolio_companies.map((company) => company.name).join(", ")] : [],
     },
   ];
 
@@ -275,6 +381,7 @@ export default function SearchFundDetail({
             <button type="button" key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>
               {tab}
               {tab === "Activity" && <span>{interactions.length}</span>}
+              {tab === "Search Capital & Investors" && <span>{fund.investor_count}</span>}
             </button>
           ))}
         </div>
@@ -346,7 +453,7 @@ export default function SearchFundDetail({
             </div>
           </div>
 
-          {(fund.searchers.length > 0 || fund.operating_company_name) ? (
+          {(fund.searchers.length > 0 || fund.portfolio_companies.length > 0) ? (
             <div className="relationship-groups">
               {fund.searchers.length > 0 && (
                 <div className="relationship-group">
@@ -361,34 +468,83 @@ export default function SearchFundDetail({
                           <button type="button" className="relationship-card-title" onClick={() => onOpenPerson(searcher.person_id)}>
                             {searcher.name} <Sym name="arrow_forward" size={13} />
                           </button>
-                          <span className="relationship-card-type">{partnered ? "Partnered Searcher" : "Solo Principal"}</span>
+                          <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
+                            <span className="relationship-card-type">{partnered ? "Partnered Searcher" : "Solo Principal"}</span>
+                            <Dropdown
+                              label={<Sym name="more_horiz" size={14} />}
+                              open={openSearcherMenuId === searcher.person_id}
+                              onToggle={() => setOpenSearcherMenuId((current) => current === searcher.person_id ? null : searcher.person_id)}
+                              onDismiss={() => setOpenSearcherMenuId(null)}
+                              menuClassName="activity-row-menu"
+                            >
+                              <button type="button" onClick={() => openEditSearcher(searcher.person_id)}><Sym name="edit" size={14} /> Edit Person</button>
+                              <button type="button" onClick={() => openSearcherLifecycle(searcher.person_id)}><Sym name="timeline" size={14} /> Update Stage</button>
+                            </Dropdown>
+                          </span>
                         </div>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-              {fund.operating_company_name && (
-                <div className="relationship-group">
-                  <span className="dossier-label">Operating Company</span>
-                  <div className="relationship-card">
-                    <div className="relationship-card-head">
-                      <span className="relationship-card-title">{fund.operating_company_name}</span>
-                      <span className="relationship-card-type">Operating Company</span>
-                    </div>
-                    <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
-                      <div className="dossier-row"><span className="dossier-row-label">Sector</span><span className="dossier-row-value">{fund.operating_company_industry ?? "Not on file"}</span></div>
-                    </div>
-                  </div>
+              <div className="relationship-group">
+                <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between" }}>
+                  <span className="dossier-label">{fund.portfolio_companies.length > 1 ? "Operating Companies" : "Operating Company"}</span>
+                  <button type="button" className="link-button" onClick={() => setAddPortfolioOpen(true)}>+ Add Portfolio Company</button>
                 </div>
-              )}
+                {fund.portfolio_companies.length > 0 ? (
+                  <div className="summary-card-grid two">
+                    {fund.portfolio_companies.map((company) => {
+                      const stake = currentStakeFor(company.organization_id);
+                      return (
+                        <div className="relationship-card" key={company.organization_id}>
+                          <div className="relationship-card-head">
+                            <span className="relationship-card-title">{company.name}</span>
+                            <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
+                              <span className="relationship-card-type">Operating Company</span>
+                              <Dropdown
+                                label={<Sym name="more_horiz" size={14} />}
+                                open={openOwnershipMenuId === company.organization_id}
+                                onToggle={() => setOpenOwnershipMenuId((current) => current === company.organization_id ? null : company.organization_id)}
+                                onDismiss={() => setOpenOwnershipMenuId(null)}
+                                menuClassName="activity-row-menu"
+                              >
+                                <button type="button" onClick={() => openEditCompany(company.organization_id)}>
+                                  <Sym name="edit" size={14} /> Edit Company
+                                </button>
+                                <button type="button" onClick={() => { setOpenOwnershipMenuId(null); setOwnershipModalCompany(company); }}>
+                                  <Sym name="pie_chart" size={14} /> {stake ? "Edit Ownership" : "Record Ownership"}
+                                </button>
+                                {stake && (
+                                  <button type="button" className="danger-item" onClick={() => { setOpenOwnershipMenuId(null); setPendingDeleteOwnership(stake); }}>
+                                    <Sym name="delete" size={14} /> Delete Ownership
+                                  </button>
+                                )}
+                              </Dropdown>
+                            </span>
+                          </div>
+                          <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
+                            <div className="dossier-row"><span className="dossier-row-label">Sector</span><span className="dossier-row-value">{company.industry ?? "Not on file"}</span></div>
+                            <div className="dossier-row"><span className="dossier-row-label">Ownership</span><span className="dossier-row-value">{company.ownership_percentage ? `${Number(company.ownership_percentage)}%` : "Not on file"}</span></div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="footer-note">No operating companies yet.</p>
+                )}
+              </div>
             </div>
           ) : (
             <div className="detail-card">
               <div className="detail-empty-state">
                 <p className="detail-empty-title">No relationships yet</p>
                 <p className="detail-empty-body">Add a searcher already in the CRM, or record an acquisition, to see them here.</p>
-                <button type="button" className="dark-action" onClick={() => setAddSearcherOpen(true)}><Sym name="person_add" size={15} /> Add Searcher</button>
+                <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+                  <button type="button" className="dark-action" onClick={() => setAddSearcherOpen(true)}><Sym name="person_add" size={15} /> Add Searcher</button>
+                  <button type="button" className="light-action" onClick={() => setAddPortfolioOpen(true)}><Sym name="apartment" size={15} /> Add Portfolio Company</button>
+                </div>
               </div>
             </div>
           )}
@@ -397,10 +553,63 @@ export default function SearchFundDetail({
 
       {activeTab === "Search Capital & Investors" && (
         <div className="detail-card">
-          <div className="detail-empty-state">
-            <p className="detail-empty-title">Investor tracking isn&apos;t available yet</p>
-            <p className="detail-empty-body">Recording committed and funded capital per investor is a planned feature. Once it exists, the syndicate and search capital raised will show here instead of this placeholder.</p>
-          </div>
+          {!investmentsLoaded ? null : investments.length ? (
+            <>
+              <div className="investor-stats">
+                <div className="investor-stat">
+                  <span className="investor-stat-label">Investors</span>
+                  <span className="investor-stat-value">{fund.investor_count}</span>
+                </div>
+                <div className="investor-stat">
+                  <span className="investor-stat-label">Known Investment Amount</span>
+                  <span className="investor-stat-value">{formatMoney(fund.known_investment_amount) ?? "Not on file"}</span>
+                </div>
+                <div className="investor-stat">
+                  <span className="investor-stat-label">Endurance Backed</span>
+                  <span className="investor-stat-value">{fund.endurance_backed ? "Yes" : "No"}</span>
+                </div>
+              </div>
+              <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+                <span className="dossier-label">Investors</span>
+                <button type="button" className="link-button" onClick={() => setInvestorModal(true)}>+ Add Investor</button>
+              </div>
+              <table className="investor-table">
+                <thead>
+                  <tr>
+                    <th>Investor</th>
+                    <th>Amount</th>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th className="actions-col"><span className="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {investments.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.investor_organization_name}</strong></td>
+                      <td>{formatMoney(item.amount) ?? "Not on file"}</td>
+                      <td>{formatMonthYear(item.invested_at) ?? "Not on file"}</td>
+                      <td>{item.investment_type ?? "Not on file"}</td>
+                      <td>{item.status ? COMMITMENT_STATUS_LABELS[item.status] : "Not on file"}</td>
+                      <td className="actions-col">
+                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openInvestmentMenuId === item.id} onToggle={() => setOpenInvestmentMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInvestmentMenuId(null)} menuClassName="activity-row-menu">
+                          <button type="button" onClick={() => { setOpenInvestmentMenuId(null); setEditingInvestment(item); }}><Sym name="edit" size={14} /> Edit</button>
+                          <button type="button" className="danger-item" onClick={() => { setOpenInvestmentMenuId(null); setPendingDeleteInvestment(item); }}><Sym name="delete" size={14} /> Delete</button>
+                        </Dropdown>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : (
+            <div className="detail-empty-state">
+              <p className="detail-empty-title">No investors yet</p>
+              <p className="detail-empty-body">Record an investor backing this fund&apos;s search, even before the amount or terms are known.</p>
+              <button type="button" className="dark-action" onClick={() => setInvestorModal(true)}><Sym name="person_add" size={15} /> Add Investor</button>
+            </div>
+          )}
         </div>
       )}
 
@@ -499,6 +708,92 @@ export default function SearchFundDetail({
         </div>
       )}
 
+      {editingCompany && (
+        <EditOperatingCompanyModal
+          company={editingCompany}
+          onClose={() => setEditingCompany(null)}
+          onSaved={() => { onFundChanged(); showToast("Operating company updated."); }}
+        />
+      )}
+      {editingSearcher && (
+        <EditPersonModal
+          person={editingSearcher}
+          onClose={() => setEditingSearcher(null)}
+          onSaved={() => { onFundChanged(); showToast("Person updated."); }}
+        />
+      )}
+      {lifecycleSearcher && (
+        <LifecycleModal
+          person={lifecycleSearcher}
+          onClose={() => setLifecycleSearcher(null)}
+          onChanged={() => { onFundChanged(); showToast("Stage updated."); }}
+        />
+      )}
+      {ownershipModalCompany && (
+        <OwnershipModal
+          fundOrganizationId={fund.organization_id}
+          fundName={fund.name}
+          companyName={ownershipModalCompany.name}
+          companyOrganizationId={ownershipModalCompany.organization_id}
+          ownership={currentStakeFor(ownershipModalCompany.organization_id)}
+          onClose={() => setOwnershipModalCompany(null)}
+          onSaved={(saved) => {
+            setOwnership((current) => [...current.filter((item) => item.id !== saved.id), saved]);
+            onFundChanged();
+            showToast("Ownership saved.");
+          }}
+        />
+      )}
+      {pendingDeleteOwnership && (
+        <div className="modal-backdrop" onMouseDown={() => setPendingDeleteOwnership(null)}>
+          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="modal-title">
+              <div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div>
+              <button onClick={() => setPendingDeleteOwnership(null)} aria-label="Close">×</button>
+            </div>
+            <p>Delete the ownership stake in {pendingDeleteOwnership.owned_organization_name}? This cannot be undone.</p>
+            {deleteOwnershipError && <p className="form-error">{deleteOwnershipError}</p>}
+            <div className="modal-buttons">
+              <button type="button" className="light-action" onClick={() => setPendingDeleteOwnership(null)}>Cancel</button>
+              <button type="button" className="danger-action confirm-delete" onClick={async () => { await confirmDeleteOwnership(); onFundChanged(); }}>Delete</button>
+            </div>
+          </section>
+        </div>
+      )}
+      {investorModal && (
+        <AddInvestorModal
+          recipientOrganizationId={fund.organization_id}
+          fundName={fund.name}
+          onClose={() => setInvestorModal(false)}
+          onSaved={(saved) => { setInvestments((current) => [saved, ...current]); onFundChanged(); showToast("Investor added."); }}
+        />
+      )}
+      {editingInvestment && (
+        <AddInvestorModal
+          recipientOrganizationId={fund.organization_id}
+          fundName={fund.name}
+          investment={editingInvestment}
+          onClose={() => setEditingInvestment(null)}
+          onSaved={(saved) => { setInvestments((current) => current.map((item) => (item.id === saved.id ? saved : item))); onFundChanged(); showToast("Investment updated."); }}
+        />
+      )}
+      {pendingDeleteInvestment && (
+        <div className="modal-backdrop" onMouseDown={() => setPendingDeleteInvestment(null)}>
+          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="modal-title">
+              <div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div>
+              <button onClick={() => setPendingDeleteInvestment(null)} aria-label="Close">×</button>
+            </div>
+            <p>Delete {pendingDeleteInvestment.investor_organization_name}&apos;s investment record? This cannot be undone.</p>
+            {deleteInvestmentError && <p className="form-error">{deleteInvestmentError}</p>}
+            <div className="modal-buttons">
+              <button type="button" className="light-action" onClick={() => setPendingDeleteInvestment(null)}>Cancel</button>
+              <button type="button" className="danger-action confirm-delete" onClick={confirmDeleteInvestment}>Delete</button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {addSearcherOpen && (
         <AddSearcherModal
           fund={fund}
@@ -513,6 +808,13 @@ export default function SearchFundDetail({
           initialSearchFundId={fund.organization_id}
           onClose={() => setAddPersonOpen(false)}
           onCreated={() => { onFundChanged(); showToast("Searcher added."); }}
+        />
+      )}
+      {addPortfolioOpen && (
+        <AddPortfolioCompanyModal
+          fund={fund}
+          onClose={() => setAddPortfolioOpen(false)}
+          onAdded={() => { onFundChanged(); showToast("Portfolio company added."); }}
         />
       )}
     </div>

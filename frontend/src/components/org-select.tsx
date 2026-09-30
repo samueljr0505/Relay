@@ -31,6 +31,15 @@ export default function OrgSelect({ id, organizations, value, onChange, onCreate
     return () => document.removeEventListener("mousedown", handlePointerDown);
   }, [open]);
 
+  // `organizations` often arrives after mount (async fetch), so the lazy useState initializer
+  // above can miss it. Fill the query in once the selected record shows up in the list.
+  useEffect(() => {
+    if (!value) return;
+    const match = organizations.find((org) => org.id === value);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncs the picker's text to a record that can arrive well after mount, not a value derivable during render
+    if (match) setQuery(match.name);
+  }, [organizations, value]);
+
   const matches = organizations.filter((org) => org.name.toLowerCase().includes(query.trim().toLowerCase()));
   const exactMatch = organizations.some((org) => org.name.toLowerCase() === query.trim().toLowerCase());
 

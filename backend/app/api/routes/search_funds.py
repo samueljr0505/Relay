@@ -1,12 +1,14 @@
 """Search Fund API.
 
-A search fund is the parent; its acquired operating company (if any) is the child. The link is
-stored on the child: the operating company's `parent_organization_id` points at the search fund's
-organization. For now it is single-child only (a partial unique index on `organizations`) — the
-traditional single-acquisition model, not a CCV/sponsor structure with several portfolio companies
-under one fund.
+A search fund is the parent; the operating companies it has acquired are its children. The link is
+stored on each child: an operating company's `parent_organization_id` points at the search fund's
+organization. A fund may have several (CCV/sponsor structures) — see `OwnershipRelationship` (the
+`/api/organizations/{id}/ownership` routes) for each one's ownership stake.
 """
 
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -21,6 +23,7 @@ from app.models import (
     LifecyclePeriod,
     Organization,
     OrganizationType,
+    OwnershipRelationship,
     Person,
     PersonLifecycleStage,
     SearchFund,
@@ -28,6 +31,8 @@ from app.models import (
     SearchType,
 )
 from app.schemas.search_funds import (
+    AddPortfolioCompanyRequest,
+    PortfolioCompanyRead,
     SearcherRead,
     SearchFundBulkDeleteRequest,
     SearchFundBulkDeleteResponse,
@@ -36,20 +41,21 @@ from app.schemas.search_funds import (
     SearchFundUpdate,
 )
 from app.services.details import set_organization_industry, set_search_fund_targets
+from app.services.lifecycle import LifecycleError, link_operating_company
 from app.services.organizations import OrganizationRuleError, delete_organizations
 
 router = APIRouter(prefix="/search-funds", tags=["search-funds"])
 
 
-def operating_company_of(organization: Organization) -> Organization | None:
-    """The fund's child. Requires `organization.children` to be loaded."""
-    return next(
+def operating_companies_of(organization: Organization) -> list[Organization]:
+    """The fund's children, oldest-named first. Requires `organization.children` to be loaded."""
+    return sorted(
         (
             child
             for child in organization.children
             if child.organization_type == OrganizationType.OPERATING_COMPANY
         ),
-        None,
+        key=lambda company: company.name,
     )
 
 
@@ -57,8 +63,12 @@ async def search_fund_read(session: AsyncSession, organization_id: UUID) -> Sear
     search_fund = await get_search_fund_or_404(organization_id, session)
     searchers = await load_searchers(session, [organization_id])
     investors = await load_investors(session, [organization_id])
+    ownership = await load_current_ownership(session, [organization_id])
     return serialize_search_fund(
-        search_fund, searchers.get(organization_id, []), investors.get(organization_id, [])
+        search_fund,
+        searchers.get(organization_id, []),
+        investors.get(organization_id, EMPTY_INVESTOR_SUMMARY),
+        ownership,
     )
 
 
@@ -72,50 +82,6 @@ async def get_search_fund_or_404(organization_id: UUID, session: AsyncSession) -
     if search_fund is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Search fund not found")
     return search_fund
-
-
-async def validate_operating_company(
-    operating_company_id: UUID, session: AsyncSession, *, fund_organization_id: UUID | None
-) -> Organization:
-    """Confirms an organization can become this search fund's child and returns it.
-
-    It must exist, be typed as an operating company, and not already be the child of a *different*
-    parent. `fund_organization_id` is this fund's own organization id (None while creating), so
-    re-saving the same link isn't rejected.
-    """
-    organization = await session.get(Organization, operating_company_id)
-    if organization is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="operating_company_id does not reference an existing organization",
-        )
-    if organization.organization_type != OrganizationType.OPERATING_COMPANY:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="operating_company_id must reference an organization of type operating_company",
-        )
-    if (
-        organization.parent_organization_id is not None
-        and organization.parent_organization_id != fund_organization_id
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="That operating company is already linked to another search fund",
-        )
-    return organization
-
-
-async def set_operating_company(
-    session: AsyncSession, fund_organization: Organization, operating_company: Organization | None
-) -> None:
-    """Makes `operating_company` the fund's only child, or detaches the current one if None."""
-    current = operating_company_of(fund_organization)
-    if current is not None and (operating_company is None or current.id != operating_company.id):
-        current.parent_organization_id = None
-        # Free the single-child slot before assigning the replacement.
-        await session.flush()
-    if operating_company is not None:
-        operating_company.parent_organization_id = fund_organization.id
 
 
 async def load_searchers(
@@ -141,31 +107,92 @@ async def load_searchers(
     return searchers
 
 
+@dataclass
+class InvestorSummary:
+    """Real investor data for one fund, derived from `Investment` rows — never a second,
+    independently-maintained source of truth alongside them."""
+
+    names: list[str] = field(default_factory=list)
+    count: int = 0
+    # None (not 0) when no investment has a known amount, so the UI doesn't imply a total of $0.
+    known_amount: Decimal | None = None
+    endurance_backed: bool = False
+
+
+EMPTY_INVESTOR_SUMMARY = InvestorSummary()
+
+
 async def load_investors(
     session: AsyncSession, organization_ids: list[UUID]
-) -> dict[UUID, list[str]]:
-    """Names of the organizations that have invested in each fund."""
+) -> dict[UUID, InvestorSummary]:
+    """One summary per fund, built from every Investment row naming it as the recipient."""
     if not organization_ids:
         return {}
     rows = await session.execute(
-        select(Investment.recipient_organization_id, Organization.name)
+        select(
+            Investment.recipient_organization_id,
+            Investment.investor_organization_id,
+            Organization.name,
+            Investment.amount,
+        )
         .join(Organization, Organization.id == Investment.investor_organization_id)
         .where(Investment.recipient_organization_id.in_(organization_ids))
         .order_by(Organization.name)
     )
-    investors: dict[UUID, list[str]] = {}
-    for organization_id, name in rows.all():
-        fund_investors = investors.setdefault(organization_id, [])
-        if name not in fund_investors:
-            fund_investors.append(name)
-    return investors
+    summaries: dict[UUID, InvestorSummary] = {}
+    seen: dict[UUID, set[UUID]] = {}
+    for fund_id, investor_id, name, amount in rows.all():
+        summary = summaries.setdefault(fund_id, InvestorSummary())
+        fund_seen = seen.setdefault(fund_id, set())
+        if investor_id not in fund_seen:
+            fund_seen.add(investor_id)
+            summary.names.append(name)
+            summary.count += 1
+            if name.strip().lower().startswith("endurance"):
+                summary.endurance_backed = True
+        if amount is not None:
+            summary.known_amount = (summary.known_amount or Decimal(0)) + amount
+    return summaries
+
+
+async def load_current_ownership(
+    session: AsyncSession, fund_organization_ids: list[UUID]
+) -> dict[UUID, OwnershipRelationship]:
+    """The open (no `effective_to`) OwnershipRelationship row for each company any of these funds
+    owns, most recent `effective_from` first. Keyed by the owned company's organization id."""
+    if not fund_organization_ids:
+        return {}
+    rows = await session.scalars(
+        select(OwnershipRelationship)
+        .where(
+            OwnershipRelationship.owner_organization_id.in_(fund_organization_ids),
+            OwnershipRelationship.effective_to.is_(None),
+        )
+        .order_by(OwnershipRelationship.effective_from.desc().nullslast())
+    )
+    current: dict[UUID, OwnershipRelationship] = {}
+    for record in rows.all():
+        current.setdefault(record.owned_organization_id, record)
+    return current
 
 
 def serialize_search_fund(
-    search_fund: SearchFund, searchers: list[SearcherRead], investors: list[str]
+    search_fund: SearchFund,
+    searchers: list[SearcherRead],
+    investors: InvestorSummary,
+    ownership: dict[UUID, OwnershipRelationship],
 ) -> SearchFundRead:
     organization = search_fund.organization
-    operating_company = operating_company_of(organization)
+    portfolio_companies = [
+        PortfolioCompanyRead(
+            organization_id=company.id,
+            name=company.name,
+            industry=company.industry,
+            ownership_percentage=ownership[company.id].ownership_percentage if company.id in ownership else None,
+            ownership_effective_from=ownership[company.id].effective_from if company.id in ownership else None,
+        )
+        for company in operating_companies_of(organization)
+    ]
     return SearchFundRead(
         organization_id=search_fund.organization_id,
         name=organization.name,
@@ -185,11 +212,12 @@ def serialize_search_fund(
         target_ebitda_max=search_fund.target_ebitda_max,
         gap_search_fund=search_fund.gap_search_fund,
         commitment_status=search_fund.commitment_status,
-        operating_company_id=operating_company.id if operating_company else None,
-        operating_company_name=operating_company.name if operating_company else None,
-        operating_company_industry=operating_company.industry if operating_company else None,
+        portfolio_companies=portfolio_companies,
         searchers=searchers,
-        investors=investors,
+        investors=investors.names,
+        investor_count=investors.count,
+        known_investment_amount=investors.known_amount,
+        endurance_backed=investors.endurance_backed,
         created_at=search_fund.created_at,
         updated_at=search_fund.updated_at,
     )
@@ -199,12 +227,6 @@ def serialize_search_fund(
 async def create_search_fund(
     payload: SearchFundCreate, session: AsyncSession = Depends(get_db_session)
 ) -> SearchFundRead:
-    operating_company = None
-    if payload.operating_company_id is not None:
-        operating_company = await validate_operating_company(
-            payload.operating_company_id, session, fund_organization_id=None
-        )
-
     organization = Organization(
         name=payload.name,
         organization_type=OrganizationType.SEARCH_FUND,
@@ -236,8 +258,6 @@ async def create_search_fund(
         ebitda_max=payload.target_ebitda_max,
     )
     session.add(search_fund)
-    if operating_company is not None:
-        operating_company.parent_organization_id = organization.id
     new_organization_id = organization.id
     await session.commit()
     session.expire_all()
@@ -262,9 +282,13 @@ async def list_search_funds(
     organization_ids = [fund.organization_id for fund in funds]
     searchers = await load_searchers(session, organization_ids)
     investors = await load_investors(session, organization_ids)
+    ownership = await load_current_ownership(session, organization_ids)
     return [
         serialize_search_fund(
-            fund, searchers.get(fund.organization_id, []), investors.get(fund.organization_id, [])
+            fund,
+            searchers.get(fund.organization_id, []),
+            investors.get(fund.organization_id, EMPTY_INVESTOR_SUMMARY),
+            ownership,
         )
         for fund in funds
     ]
@@ -319,23 +343,12 @@ async def update_search_fund(
     for required_field in ("phase", "gap_search_fund"):
         if changes.get(required_field, "") is None:
             changes.pop(required_field)
-    change_operating_company = "operating_company_id" in changes
-    new_operating_company_id = changes.pop("operating_company_id", None)
-    new_operating_company = None
-    if new_operating_company_id is not None:
-        new_operating_company = await validate_operating_company(
-            UUID(new_operating_company_id), session, fund_organization_id=organization_id
-        )
 
     # Acquired is a consequence of recording an acquisition (see lifecycle.link_operating_company),
-    # not a status a generic edit should be able to declare on its own.
+    # not a status a generic edit should be able to declare on its own — and a generic edit can
+    # never attach the operating company that would justify it, so the fund must already have one.
     if changes.get("phase") == SearchPhase.ACQUIRED.value:
-        will_have_operating_company = (
-            new_operating_company is not None
-            if change_operating_company
-            else operating_company_of(search_fund.organization) is not None
-        )
-        if not will_have_operating_company:
+        if not operating_companies_of(search_fund.organization):
             raise HTTPException(
                 status_code=422,
                 detail="A search fund becomes Acquired by recording an acquisition, not by editing its status directly.",
@@ -349,8 +362,35 @@ async def update_search_fund(
         await set_organization_industry(session, search_fund.organization, industry)
     if targets:
         await set_search_fund_targets(session, search_fund, **targets)
-    if change_operating_company:
-        await set_operating_company(session, search_fund.organization, new_operating_company)
+
+    await session.commit()
+    session.expire_all()
+    return await search_fund_read(session, organization_id)
+
+
+@router.post("/{organization_id}/portfolio-companies", response_model=SearchFundRead, status_code=status.HTTP_201_CREATED)
+async def add_portfolio_company(
+    organization_id: UUID,
+    payload: AddPortfolioCompanyRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> SearchFundRead:
+    search_fund = await get_search_fund_or_404(organization_id, session)
+    operating_company = await session.get(Organization, payload.operating_company_id)
+    if operating_company is None:
+        raise HTTPException(status_code=422, detail="operating_company_id not found.")
+    if operating_company.organization_type != OrganizationType.OPERATING_COMPANY:
+        raise HTTPException(
+            status_code=422, detail=f"{operating_company.name} is not an operating company."
+        )
+
+    effective_on = payload.effective_on or datetime.now(UTC).date()
+    try:
+        await link_operating_company(
+            session, organization_id, operating_company, effective_on, actor_id=payload.actor_id
+        )
+    except LifecycleError as error:
+        await session.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
 
     await session.commit()
     session.expire_all()
