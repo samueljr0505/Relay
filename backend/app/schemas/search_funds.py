@@ -80,6 +80,7 @@ class SearchFundRead(BaseModel):
     commitment_status: CommitmentStatus | None
     operating_company_id: UUID | None
     operating_company_name: str | None
+    operating_company_industry: str | None
     # People who are, or were, searchers at this fund (any searcher lifecycle period).
     searchers: list[SearcherRead]
     # Names of organizations with an investment in this fund; empty until investments are recorded.

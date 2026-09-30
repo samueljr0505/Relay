@@ -187,6 +187,7 @@ def serialize_search_fund(
         commitment_status=search_fund.commitment_status,
         operating_company_id=operating_company.id if operating_company else None,
         operating_company_name=operating_company.name if operating_company else None,
+        operating_company_industry=operating_company.industry if operating_company else None,
         searchers=searchers,
         investors=investors,
         created_at=search_fund.created_at,
@@ -290,6 +291,12 @@ async def update_search_fund(
     change_industry = "industry" in changes
     industry = changes.pop("industry", None)
 
+    # `mode="json"` stringifies date fields, which breaks a bare setattr onto a Date column
+    # (asyncpg requires a real `date`, not "2025-05-07"). Read the original typed value instead.
+    for date_field in ("search_start_date", "search_end_date"):
+        if date_field in changes:
+            changes[date_field] = getattr(payload, date_field)
+
     # Target fields live in child tables; read them from the payload so numbers stay Decimals.
     provided = payload.model_fields_set
     target_fields = {
@@ -319,6 +326,20 @@ async def update_search_fund(
         new_operating_company = await validate_operating_company(
             UUID(new_operating_company_id), session, fund_organization_id=organization_id
         )
+
+    # Acquired is a consequence of recording an acquisition (see lifecycle.link_operating_company),
+    # not a status a generic edit should be able to declare on its own.
+    if changes.get("phase") == SearchPhase.ACQUIRED.value:
+        will_have_operating_company = (
+            new_operating_company is not None
+            if change_operating_company
+            else operating_company_of(search_fund.organization) is not None
+        )
+        if not will_have_operating_company:
+            raise HTTPException(
+                status_code=422,
+                detail="A search fund becomes Acquired by recording an acquisition, not by editing its status directly.",
+            )
 
     for field, value in organization_changes.items():
         setattr(search_fund.organization, field, value)

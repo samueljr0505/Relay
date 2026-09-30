@@ -37,6 +37,7 @@ class InteractionUpdate(BaseModel):
 class InteractionRead(BaseModel):
     id: UUID
     person_id: UUID
+    person_name: str
     organization_id: UUID | None
     organization_name: str | None
     interaction_type: InteractionType

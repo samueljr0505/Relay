@@ -1,4 +1,4 @@
-import { phaseForStatus, SearchFundFormValues, SearchFundRecord } from "./types";
+import { SearchFundFormValues, SearchFundRecord } from "./types";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -26,12 +26,13 @@ export async function fetchSearchFunds(signal?: AbortSignal): Promise<SearchFund
   return response.json();
 }
 
-/** Create sends only what the user filled in; edit also sends `operating_company_id` (null detaches). */
+/** Generic save edits descriptive fund information only. Status (phase) and the operating company
+ * link are changed exclusively through the acquisition/close-search workflows, never here — see
+ * `closeSearchFund` and the Record Acquisition flow on the Person side. */
 export async function saveSearchFund(values: SearchFundFormValues, organizationId?: string): Promise<SearchFundRecord> {
   const body: Record<string, unknown> = {
     name: values.name.trim(),
     website: values.website?.trim() || null,
-    industry: values.industry?.trim() || null,
     headquarters: values.headquarters?.trim() || null,
     search_type: values.search_type,
     search_start_date: values.search_start_date || null,
@@ -44,8 +45,7 @@ export async function saveSearchFund(values: SearchFundFormValues, organizationI
     gap_search_fund: values.gap_search_fund,
     commitment_status: values.commitment_status,
   };
-  if (values.status) body.phase = phaseForStatus(values.status);
-  if (organizationId || values.operating_company_id) body.operating_company_id = values.operating_company_id;
+  if ("operating_company_id" in values) body.operating_company_id = values.operating_company_id;
 
   const response = await request(
     organizationId ? `${apiUrl}/api/search-funds/${organizationId}` : `${apiUrl}/api/search-funds`,
@@ -55,6 +55,21 @@ export async function saveSearchFund(values: SearchFundFormValues, organizationI
       body: JSON.stringify(body),
     },
     "Could not save the search fund.",
+  );
+  return response.json();
+}
+
+/** Marks a search as ended without an acquisition — a deliberate workflow action, not a generic
+ * status edit (see the backend guard on PATCH /search-funds that blocks setting phase directly). */
+export async function closeSearchFund(organizationId: string): Promise<SearchFundRecord> {
+  const response = await request(
+    `${apiUrl}/api/search-funds/${organizationId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phase: "closed", search_end_date: new Date().toISOString().slice(0, 10) }),
+    },
+    "Could not close the search.",
   );
   return response.json();
 }

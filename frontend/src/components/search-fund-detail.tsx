@@ -1,0 +1,520 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import AddPersonModal from "@/components/add-person-modal";
+import AddSearcherModal from "@/components/add-searcher-modal";
+import Dropdown from "@/components/dropdown";
+import LogInteractionModal from "@/components/log-interaction-modal";
+import { showToast } from "@/components/toast";
+import { deleteInteraction, fetchOrganizationInteractions } from "@/features/people/api";
+import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
+import {
+  COMMITMENT_STATUS_LABELS,
+  FUND_STATUS_TONE,
+  SEARCH_TYPE_LABELS,
+  SearchFundRecord,
+  SearchPhase,
+  fundStatus,
+} from "@/features/search-funds/types";
+
+const INTERACTION_ICON: Record<InteractionType, string> = {
+  email: "mail",
+  call: "call",
+  meeting: "groups",
+  note: "note",
+  other: "chat_bubble",
+};
+const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
+function relativeTime(iso: string): string {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return "recently";
+  const minutes = Math.max(0, Math.round((Date.now() - then) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return `${days}d ago`;
+}
+
+function Sym({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
+  return (
+    <span className={`icon-sym ${className ?? ""}`} style={{ fontSize: size }}>
+      {name}
+    </span>
+  );
+}
+
+/** Short, non-sequential display code — a label only, not a claim of a real external record id. */
+function recordCode(id: string) {
+  return `SF-${id.replace(/-/g, "").slice(-4).toUpperCase()}`;
+}
+
+/** "AUSTIN, TX" -> "Austin, TX" — defensive formatting for data saved before this was normalized
+ * on write. Short (<=2 letter) words are treated as abbreviations and kept uppercase. */
+function titleCaseLocation(value: string): string {
+  return value.replace(/[A-Za-z]+/g, (word) => (word.length <= 2 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()));
+}
+
+function formatMonthYear(iso: string | null): string | null {
+  if (!iso) return null;
+  // A bare "YYYY-MM-DD" (no time) parses as UTC midnight, which can land on the previous day in
+  // timezones behind UTC. Read the y/m/d directly so the calendar date never shifts.
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const date = dateOnly ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])) : new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+}
+
+/** Whole months between two dates, e.g. for "21 months to acquisition". Null if either is missing/invalid. */
+function monthsBetween(startIso: string | null, endIso: string | null): number | null {
+  if (!startIso || !endIso) return null;
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  return Math.max(0, (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth()));
+}
+
+/** Decimal fields come back from the API as strings (e.g. "2000000.00") to preserve precision. */
+function formatMoney(value: string | null): string | null {
+  if (value === null) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? `$${parsed.toLocaleString()}` : null;
+}
+
+function formatRange(min: string | null, max: string | null): string | null {
+  const minLabel = formatMoney(min);
+  const maxLabel = formatMoney(max);
+  if (minLabel && maxLabel) return `${minLabel} – ${maxLabel}`;
+  if (minLabel) return `${minLabel}+`;
+  if (maxLabel) return `Up to ${maxLabel}`;
+  return null;
+}
+
+function StatusPill({ phase }: { phase: SearchPhase }) {
+  const status = fundStatus(phase);
+  return (
+    <span className={`stage-pill ${FUND_STATUS_TONE[status]}`}>
+      <i />
+      {status}
+    </span>
+  );
+}
+
+type PhaseStatus = "completed" | "active" | "planned";
+const TABS = ["Overview", "Search Capital & Investors", "Activity"] as const;
+type Tab = (typeof TABS)[number];
+
+export default function SearchFundDetail({
+  fund,
+  onBack,
+  onEdit,
+  onDelete,
+  onOpenPerson,
+  onCloseSearch,
+  onFundChanged,
+  teamMembers,
+}: {
+  fund: SearchFundRecord;
+  onBack: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onOpenPerson: (personId: string) => void;
+  onCloseSearch: () => Promise<void>;
+  /** Refreshes the fund list after a searcher is added, so `fund.searchers` picks it up. */
+  onFundChanged: () => void;
+  teamMembers: TeamMember[];
+}) {
+  const [activeTab, setActiveTab] = useState<Tab>("Overview");
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [confirmingClose, setConfirmingClose] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [closeError, setCloseError] = useState("");
+  const [addSearcherOpen, setAddSearcherOpen] = useState(false);
+  const [addPersonOpen, setAddPersonOpen] = useState(false);
+  const [interactions, setInteractions] = useState<Interaction[]>([]);
+  const [interactionsLoaded, setInteractionsLoaded] = useState(false);
+  const [interactionModal, setInteractionModal] = useState(false);
+  const [editingInteraction, setEditingInteraction] = useState<Interaction | null>(null);
+  const [pendingDeleteInteraction, setPendingDeleteInteraction] = useState<Interaction | null>(null);
+  const [deleteInteractionError, setDeleteInteractionError] = useState("");
+  const [openInteractionMenuId, setOpenInteractionMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the "loaded" flag when the fund changes, before that fund's own fetch resolves
+    setInteractionsLoaded(false);
+    fetchOrganizationInteractions(fund.organization_id)
+      .then((items) => { if (!cancelled) setInteractions(items); })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setInteractionsLoaded(true); });
+    return () => { cancelled = true; };
+  }, [fund.organization_id]);
+
+  async function confirmDeleteInteraction() {
+    if (!pendingDeleteInteraction) return;
+    setDeleteInteractionError("");
+    try {
+      await deleteInteraction(pendingDeleteInteraction.id);
+      setInteractions((current) => current.filter((item) => item.id !== pendingDeleteInteraction.id));
+      setPendingDeleteInteraction(null);
+      showToast("Interaction deleted.");
+    } catch (error) {
+      setDeleteInteractionError(error instanceof Error ? error.message : "Could not delete this entry.");
+    }
+  }
+
+  const status = fundStatus(fund.phase);
+  const partnered = fund.searchers.length > 1;
+  const duration = monthsBetween(fund.search_start_date, fund.search_end_date);
+  const revenueRange = formatRange(fund.target_revenue_min, fund.target_revenue_max);
+  const ebitdaRange = formatRange(fund.target_ebitda_min, fund.target_ebitda_max);
+
+  async function handleConfirmClose() {
+    setClosing(true);
+    setCloseError("");
+    try {
+      await onCloseSearch();
+      setConfirmingClose(false);
+    } catch (reason) {
+      setCloseError(reason instanceof Error ? reason.message : "Could not close the search.");
+    } finally {
+      setClosing(false);
+    }
+  }
+
+  // How far along the fund is: Searcher(s) -> Search Fund -> Operating Company. Each stage's
+  // status is grounded directly in its own real relationship (who's searching, whether an
+  // operating company is linked) rather than the separately-maintained `phase` field, since the
+  // app doesn't enforce that a fund's phase stays in sync with its actual operating-company link.
+  const hasSearchers = fund.searchers.length > 0;
+  const hasOperatingCompany = Boolean(fund.operating_company_id);
+  const stages: { key: string; label: string; status: PhaseStatus; date: string | null; notReachedLabel: string; meta: string[] }[] = [
+    {
+      key: "searcher",
+      label: "Searcher(s)",
+      status: hasSearchers ? "completed" : "planned",
+      date: null,
+      notReachedLabel: "Not yet linked",
+      meta: hasSearchers ? [fund.searchers.map((searcher) => searcher.name).join(" & "), partnered ? "Partnered Search" : "Solo Searcher"] : [],
+    },
+    {
+      key: "fund",
+      label: "Search Fund",
+      status: hasOperatingCompany ? "completed" : hasSearchers ? "active" : "planned",
+      date: formatMonthYear(fund.search_start_date),
+      notReachedLabel: "Not launched",
+      meta: fund.search_type ? [SEARCH_TYPE_LABELS[fund.search_type]] : [],
+    },
+    {
+      key: "operating-company",
+      label: "Operating Company",
+      status: hasOperatingCompany ? (status === "Concluded" ? "completed" : "active") : "planned",
+      date: formatMonthYear(fund.search_end_date),
+      notReachedLabel: "Not yet acquired",
+      meta: fund.operating_company_name ? [fund.operating_company_name, fund.operating_company_industry ?? ""].filter(Boolean) : [],
+    },
+  ];
+
+  return (
+    <div className="fund-detail">
+      <div className="pd-topbar">
+        <div className="pd-topbar-left">
+          <a onClick={onBack} style={{ alignItems: "center", color: "var(--purple)", cursor: "pointer", display: "inline-flex", gap: 4 }}>
+            <Sym name="explore" size={14} /> Search Funds
+          </a>
+          <span className="text-outline-variant">/</span>
+          <b style={{ color: "var(--ink)", fontWeight: 600 }}>{fund.name}</b>
+          <span className="breadcrumb-code">{recordCode(fund.organization_id)}</span>
+        </div>
+      </div>
+
+      <div className="detail-header">
+        <div className="detail-title-row">
+          <h1>{fund.name}</h1>
+          <span className="detail-pill">Search Fund</span>
+          <StatusPill phase={fund.phase} />
+        </div>
+        <div className="detail-meta-row detail-meta-row-primary">
+          {[
+            fund.searchers.length ? fund.searchers.map((searcher) => searcher.name).join(" & ") : null,
+            fund.search_type ? SEARCH_TYPE_LABELS[fund.search_type] : null,
+            formatMonthYear(fund.search_start_date) ? `Launched ${formatMonthYear(fund.search_start_date)}` : null,
+            fund.headquarters ? titleCaseLocation(fund.headquarters) : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || "No details on file yet"}
+        </div>
+        <div className="detail-actions">
+          <button type="button" className="light-action" onClick={() => setInteractionModal(true)}>
+            <Sym name="phone_in_talk" size={15} /> Log Interaction
+          </button>
+          <button type="button" className="dark-action" onClick={onEdit}>
+            <Sym name="edit" size={15} /> Edit
+          </button>
+          <Dropdown
+            label={<Sym name="more_horiz" size={16} />}
+            open={moreMenuOpen}
+            onToggle={() => setMoreMenuOpen((current) => !current)}
+            onDismiss={() => setMoreMenuOpen(false)}
+            menuClassName="detail-more-menu"
+          >
+            {status === "Searching" && (
+              <button type="button" onClick={() => { setMoreMenuOpen(false); setCloseError(""); setConfirmingClose(true); }}>
+                <Sym name="flag" size={15} /> Close Search
+              </button>
+            )}
+            <button type="button" className="danger-item" onClick={() => { setMoreMenuOpen(false); onDelete(); }}>
+              <Sym name="delete" size={15} /> Delete Search Fund
+            </button>
+          </Dropdown>
+        </div>
+        <div className="detail-tabs">
+          {TABS.map((tab) => (
+            <button type="button" key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>
+              {tab}
+              {tab === "Activity" && <span>{interactions.length}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {activeTab === "Overview" && (
+        <>
+          <div className="lifecycle-card">
+            <div className="lifecycle-head" style={{ justifyContent: "space-between" }}>
+              <div style={{ alignItems: "center", display: "flex", gap: 8 }}>
+                <Sym name="route" size={17} className="lifecycle-icon" />
+                <span className="detail-card-label">Acquisition Provenance &amp; Lifecycle</span>
+              </div>
+              <div className="lifecycle-legend">
+                <span><i className="completed" /> Completed</span>
+                <span><i className="active" /> Active</span>
+                <span><i className="future" /> Future</span>
+              </div>
+            </div>
+            <div className="eta-timeline cols-3">
+              {stages.map((item, index) => (
+                <div key={item.key} className={`eta-stage ${item.status}`}>
+                  <div className="eta-stage-node">
+                    <span className="eta-dot" />
+                    {index < stages.length - 1 && <span className="eta-connector" />}
+                  </div>
+                  <div className="eta-stage-label">
+                    {item.label}
+                    {item.status === "active" && <span className="eta-current-tag">Current</span>}
+                  </div>
+                  <div className="eta-stage-date">{item.date ?? (item.status === "planned" ? item.notReachedLabel : "—")}</div>
+                  {item.meta.length > 0 && <div className="eta-stage-meta">{item.meta.join(" · ")}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="summary-card-grid two">
+            <div className="detail-card">
+              <div className="detail-card-head">
+                <Sym name="folder" size={18} className="lifecycle-icon" />
+                <h3>Search Fund Dossier</h3>
+                <span className="dossier-label" style={{ marginLeft: "auto" }}>{recordCode(fund.organization_id)}</span>
+              </div>
+              <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
+                <div className="dossier-row"><span className="dossier-row-label">Website</span><span className="dossier-row-value">{fund.website ? <a className="linkedin-link" href={fund.website} target="_blank" rel="noreferrer">{fund.website.replace(/^https?:\/\//, "")}</a> : "Not on file"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Fund Status</span><span className="dossier-row-value"><StatusPill phase={fund.phase} /></span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Search Fund Type</span><span className="dossier-row-value">{fund.search_type ? SEARCH_TYPE_LABELS[fund.search_type] : "Not on file"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Launch Date</span><span className="dossier-row-value">{formatMonthYear(fund.search_start_date) ?? "Not on file"}</span></div>
+                {duration !== null && <div className="dossier-row"><span className="dossier-row-label">Search Duration</span><span className="dossier-row-value">{duration} {duration === 1 ? "month" : "months"} to acquisition</span></div>}
+                <div className="dossier-row"><span className="dossier-row-label">GAP Search Fund</span><span className="dossier-row-value">{fund.gap_search_fund ? "Yes" : "No"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Partnered Search</span><span className="dossier-row-value">{fund.searchers.length ? (partnered ? "Yes" : "No") : "Not on file"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Commitment Status</span><span className="dossier-row-value">{fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "Not on file"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Headquarters</span><span className="dossier-row-value">{fund.headquarters ? titleCaseLocation(fund.headquarters) : "Not on file"}</span></div>
+              </div>
+            </div>
+
+            <div className="detail-card">
+              <div className="detail-card-head">
+                <Sym name="target" size={18} className="lifecycle-icon" />
+                <h3>Acquisition Criteria</h3>
+              </div>
+              <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
+                <div className="dossier-row"><span className="dossier-row-label">Target Industries</span><span className="dossier-row-value">{fund.target_industries?.length ? fund.target_industries.join(", ") : "Not on file"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Target Geographies</span><span className="dossier-row-value">{fund.target_geographies?.length ? fund.target_geographies.join(", ") : "Not on file"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Target Revenue</span><span className="dossier-row-value">{revenueRange ?? "Not on file"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Target EBITDA</span><span className="dossier-row-value">{ebitdaRange ?? "Not on file"}</span></div>
+              </div>
+            </div>
+          </div>
+
+          {(fund.searchers.length > 0 || fund.operating_company_name) ? (
+            <div className="relationship-groups">
+              {fund.searchers.length > 0 && (
+                <div className="relationship-group">
+                  <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between" }}>
+                    <span className="dossier-label">Searcher{fund.searchers.length > 1 ? "s" : ""}</span>
+                    <button type="button" className="link-button" onClick={() => setAddSearcherOpen(true)}>+ Add Searcher</button>
+                  </div>
+                  <div className="summary-card-grid two">
+                    {fund.searchers.map((searcher) => (
+                      <div className="relationship-card" key={searcher.person_id}>
+                        <div className="relationship-card-head">
+                          <button type="button" className="relationship-card-title" onClick={() => onOpenPerson(searcher.person_id)}>
+                            {searcher.name} <Sym name="arrow_forward" size={13} />
+                          </button>
+                          <span className="relationship-card-type">{partnered ? "Partnered Searcher" : "Solo Principal"}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {fund.operating_company_name && (
+                <div className="relationship-group">
+                  <span className="dossier-label">Operating Company</span>
+                  <div className="relationship-card">
+                    <div className="relationship-card-head">
+                      <span className="relationship-card-title">{fund.operating_company_name}</span>
+                      <span className="relationship-card-type">Operating Company</span>
+                    </div>
+                    <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
+                      <div className="dossier-row"><span className="dossier-row-label">Sector</span><span className="dossier-row-value">{fund.operating_company_industry ?? "Not on file"}</span></div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="detail-card">
+              <div className="detail-empty-state">
+                <p className="detail-empty-title">No relationships yet</p>
+                <p className="detail-empty-body">Add a searcher already in the CRM, or record an acquisition, to see them here.</p>
+                <button type="button" className="dark-action" onClick={() => setAddSearcherOpen(true)}><Sym name="person_add" size={15} /> Add Searcher</button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {activeTab === "Search Capital & Investors" && (
+        <div className="detail-card">
+          <div className="detail-empty-state">
+            <p className="detail-empty-title">Investor tracking isn&apos;t available yet</p>
+            <p className="detail-empty-body">Recording committed and funded capital per investor is a planned feature. Once it exists, the syndicate and search capital raised will show here instead of this placeholder.</p>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "Activity" && (
+        <div className="detail-card">
+          {!interactionsLoaded ? null : interactions.length ? (
+            <ul className="activity-stream">
+              {interactions.map((item) => {
+                const tone = item.interaction_type === "meeting" ? "teal" : item.interaction_type === "note" ? "purple" : "gray";
+                return (
+                  <li key={item.id}>
+                    <span className={`activity-dot ${tone}`} />
+                    <div>
+                      <div className="activity-stream-head">
+                        <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}>
+                          <Sym name={INTERACTION_ICON[item.interaction_type]} size={13} />
+                          {titleCase(item.interaction_type)}
+                          {" · "}
+                          <button type="button" className="relationship-card-title" style={{ fontSize: "inherit", fontWeight: 700 }} onClick={() => onOpenPerson(item.person_id)}>{item.person_name}</button>
+                        </b>
+                        <span className="activity-stream-actions">
+                          <span>{relativeTime(item.occurred_at)}</span>
+                          <Dropdown label={<Sym name="more_horiz" size={14} />} open={openInteractionMenuId === item.id} onToggle={() => setOpenInteractionMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInteractionMenuId(null)} menuClassName="activity-row-menu">
+                            <button type="button" onClick={() => { setOpenInteractionMenuId(null); setEditingInteraction(item); }}><Sym name="edit" size={14} /> Edit</button>
+                            <button type="button" className="danger-item" onClick={() => { setOpenInteractionMenuId(null); setPendingDeleteInteraction(item); }}><Sym name="delete" size={14} /> Delete</button>
+                          </Dropdown>
+                        </span>
+                      </div>
+                      {item.summary && <p>{item.summary}</p>}
+                      {item.logged_by_name && <p>Logged by {item.logged_by_name}</p>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="detail-empty-state">
+              <p className="detail-empty-title">No activity yet</p>
+              <p className="detail-empty-body">Calls, meetings, and notes logged about this fund — from any person&apos;s page, or from here — will appear together.</p>
+              <button type="button" className="dark-action" onClick={() => setInteractionModal(true)}><Sym name="phone_in_talk" size={15} /> Log Interaction</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {confirmingClose && (
+        <div className="modal-backdrop" onMouseDown={() => !closing && setConfirmingClose(false)}>
+          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="modal-title">
+              <div><span>CLOSE SEARCH</span><h2>Close this search?</h2></div>
+              <button onClick={() => setConfirmingClose(false)} aria-label="Close" disabled={closing}>×</button>
+            </div>
+            <p>This records that {fund.name}&apos;s search ended without an acquisition. Its status becomes Concluded.</p>
+            {closeError && <p className="form-error">{closeError}</p>}
+            <div className="modal-buttons">
+              <button type="button" className="light-action" onClick={() => setConfirmingClose(false)} disabled={closing}>Cancel</button>
+              <button type="button" className="dark-action" onClick={handleConfirmClose} disabled={closing}>{closing ? "Closing…" : "Close Search"}</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {interactionModal && (
+        <LogInteractionModal
+          people={fund.searchers.map((searcher) => ({ id: searcher.person_id, name: searcher.name }))}
+          relatedOrganizations={[{ id: fund.organization_id, name: fund.name }]}
+          defaultOrganizationId={fund.organization_id}
+          teamMembers={teamMembers}
+          onClose={() => setInteractionModal(false)}
+          onLogged={(interaction) => { setInteractions((current) => [interaction, ...current].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))); showToast("Interaction logged."); }}
+        />
+      )}
+      {editingInteraction && (
+        <LogInteractionModal
+          interaction={editingInteraction}
+          relatedOrganizations={[{ id: fund.organization_id, name: fund.name }]}
+          teamMembers={teamMembers}
+          onClose={() => setEditingInteraction(null)}
+          onLogged={(saved) => setInteractions((current) => current.map((item) => (item.id === saved.id ? saved : item)).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)))}
+        />
+      )}
+      {pendingDeleteInteraction && (
+        <div className="modal-backdrop" onMouseDown={() => setPendingDeleteInteraction(null)}>
+          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="modal-title">
+              <div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div>
+              <button onClick={() => setPendingDeleteInteraction(null)} aria-label="Close">×</button>
+            </div>
+            <p>Delete this logged interaction? This cannot be undone.</p>
+            {deleteInteractionError && <p className="form-error">{deleteInteractionError}</p>}
+            <div className="modal-buttons">
+              <button type="button" className="light-action" onClick={() => setPendingDeleteInteraction(null)}>Cancel</button>
+              <button type="button" className="danger-action confirm-delete" onClick={confirmDeleteInteraction}>Delete</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {addSearcherOpen && (
+        <AddSearcherModal
+          fund={fund}
+          onClose={() => setAddSearcherOpen(false)}
+          onAdded={() => { onFundChanged(); showToast("Searcher added."); }}
+          onCreateNew={() => { setAddSearcherOpen(false); setAddPersonOpen(true); }}
+        />
+      )}
+      {addPersonOpen && (
+        <AddPersonModal
+          initialStage="searcher"
+          initialSearchFundId={fund.organization_id}
+          onClose={() => setAddPersonOpen(false)}
+          onCreated={() => { onFundChanged(); showToast("Searcher added."); }}
+        />
+      )}
+    </div>
+  );
+}

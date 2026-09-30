@@ -30,17 +30,20 @@ export type SearchFundRecord = {
   phase: SearchPhase;
   search_start_date: string | null;
   search_end_date: string | null;
-  /** What the fund is looking to buy. */
+  /** What the fund is looking to buy. Revenue/EBITDA are Decimal on the backend, which FastAPI
+   * serializes as a JSON string (e.g. "2000000.00") to preserve precision — parse before doing
+   * arithmetic or calling toLocaleString(). */
   target_industries: string[] | null;
   target_geographies: string[] | null;
-  target_revenue_min: number | null;
-  target_revenue_max: number | null;
-  target_ebitda_min: number | null;
-  target_ebitda_max: number | null;
+  target_revenue_min: string | null;
+  target_revenue_max: string | null;
+  target_ebitda_min: string | null;
+  target_ebitda_max: string | null;
   gap_search_fund: boolean;
   commitment_status: CommitmentStatus | null;
   operating_company_id: string | null;
   operating_company_name: string | null;
+  operating_company_industry: string | null;
   searchers: Searcher[];
   investors: string[];
   created_at: string;
@@ -50,12 +53,9 @@ export type SearchFundRecord = {
 export type SearchFundFormValues = {
   name: string;
   website: string | null;
-  industry: string | null;
   headquarters: string | null;
   search_type: SearchType | null;
   search_start_date: string | null;
-  /** Only sent when the user picks a status; otherwise the stored phase is left alone. */
-  status: FundStatus | null;
   target_industries: string[];
   target_geographies: string[];
   target_revenue_min: number | null;
@@ -64,7 +64,10 @@ export type SearchFundFormValues = {
   target_ebitda_max: number | null;
   gap_search_fund: boolean;
   commitment_status: CommitmentStatus | null;
-  operating_company_id: string | null;
+  /** Omitted entirely from generic edits — the acquisition workflow (recording a Person's
+   * Searcher->Operator transition) is the only way this should normally change. See
+   * lifecycle.link_operating_company/unlink_operating_company on the backend. */
+  operating_company_id?: string | null;
 };
 
 export const SEARCH_TYPE_LABELS: Record<SearchType, string> = {
@@ -91,13 +94,13 @@ const STATUS_BY_PHASE: Record<SearchPhase, FundStatus> = {
   closed: "Concluded",
 };
 
-const PHASE_BY_STATUS: Record<FundStatus, SearchPhase> = {
-  Searching: "searching",
-  Acquired: "acquired",
-  Concluded: "closed",
+/** Reuses the People stage-pill tones so a fund's Status pill matches the same visual language:
+ * Searching feels like an in-progress Searcher, Acquired like a landed Operator, Concluded like
+ * a closed-out Exited Operator. */
+export const FUND_STATUS_TONE: Record<FundStatus, string> = {
+  Searching: "searcher",
+  Acquired: "operator",
+  Concluded: "exited",
 };
 
-export const FUND_STATUSES: FundStatus[] = ["Searching", "Acquired", "Concluded"];
-
 export const fundStatus = (phase: SearchPhase): FundStatus => STATUS_BY_PHASE[phase];
-export const phaseForStatus = (status: FundStatus): SearchPhase => PHASE_BY_STATUS[status];

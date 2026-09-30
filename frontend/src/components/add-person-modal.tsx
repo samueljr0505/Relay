@@ -28,7 +28,18 @@ const STAGE_TABS: { value: Stage; label: string; tone: string }[] = [
 
 const LEAD_SOURCES = ["Stanford GSB Referral", "Harvard MBA ETA Conference", "Wharton Inbound", "Searcher Network", "Partner Referral", "Booth Alumni Network", "General Inbound"];
 
-export default function AddPersonModal({ onClose, onCreated }: { onClose: () => void; onCreated: (person: PersonRecord) => void }) {
+export default function AddPersonModal({
+  onClose,
+  onCreated,
+  initialStage,
+  initialSearchFundId,
+}: {
+  onClose: () => void;
+  onCreated: (person: PersonRecord) => void;
+  /** Pre-selects the stage/fund when opened from a Search Fund's own "Add Searcher" flow. */
+  initialStage?: Stage;
+  initialSearchFundId?: string;
+}) {
   const firstNameRef = useRef<HTMLInputElement>(null);
 
   const [firstName, setFirstName] = useState("");
@@ -36,12 +47,12 @@ export default function AddPersonModal({ onClose, onCreated }: { onClose: () => 
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
-  const [stage, setStage] = useState<Stage>("prospect");
+  const [stage, setStage] = useState<Stage>(initialStage ?? "prospect");
   const [prospectScore, setProspectScore] = useState<number | null>(null);
   const [leadSource, setLeadSource] = useState("");
   const [country, setCountry] = useState("");
   const [enduranceLeads, setEnduranceLeads] = useState<string[]>([]);
-  const [searchFundId, setSearchFundId] = useState("");
+  const [searchFundId, setSearchFundId] = useState(initialSearchFundId ?? "");
   const [operatingCompanyId, setOperatingCompanyId] = useState("");
   const [enduranceBacked, setEnduranceBacked] = useState(false);
   const [mbaSchool, setMbaSchool] = useState("");

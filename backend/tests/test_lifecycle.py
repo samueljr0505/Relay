@@ -145,6 +145,36 @@ async def test_full_journey_records_every_stage(client: AsyncClient) -> None:
     assert lifecycle.json() == history
 
 
+async def test_recording_an_acquisition_marks_the_fund_acquired_and_undo_reverts_it(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company = await create_org(client, "ABC Services", "operating_company")
+    person = await create_person(client, {"stage": "prospect"})
+    await move(client, person["id"], stage="searcher", organization_id=fund, effective_on="2026-01-15")
+
+    await move(
+        client, person["id"], stage="operator", organization_id=company, effective_on="2026-09-01"
+    )
+
+    acquired = (await client.get(f"/api/search-funds/{fund}")).json()
+    assert acquired["phase"] == "acquired"
+    assert acquired["search_end_date"] == "2026-09-01"
+    assert acquired["operating_company_id"] == company
+    company_org = (await client.get(f"/api/organizations/{company}")).json()
+    assert company_org["parent_organization_id"] == fund
+
+    undone = await client.post(f"/api/people/{person['id']}/lifecycle/undo")
+    assert undone.status_code == 200
+
+    reverted = (await client.get(f"/api/search-funds/{fund}")).json()
+    assert reverted["phase"] == "searching"
+    assert reverted["search_end_date"] is None
+    assert reverted["operating_company_id"] is None
+    company_org = (await client.get(f"/api/organizations/{company}")).json()
+    assert company_org["parent_organization_id"] is None
+
+
 @pytest.mark.parametrize(
     ("body", "status_code", "message"),
     [

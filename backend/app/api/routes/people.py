@@ -276,6 +276,8 @@ async def list_people(
             or_(
                 Person.first_name.ilike(search),
                 Person.last_name.ilike(search),
+                # "First Last" as one query matches neither column alone.
+                func.concat(Person.first_name, " ", Person.last_name).ilike(search),
                 Person.email.ilike(search),
                 Person.education.any(
                     and_(
