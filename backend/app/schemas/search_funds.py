@@ -85,6 +85,11 @@ class SearchFundRead(BaseModel):
     searchers: list[SearcherRead]
     # Names of organizations with an investment in this fund; empty until investments are recorded.
     investors: list[str]
+    investor_count: int
+    # None (not 0) when no investment has a known amount — never implies a total that isn't real.
+    known_investment_amount: Decimal | None
+    # Derived from a real Investment row where the investor's name starts with "Endurance".
+    endurance_backed: bool
     created_at: datetime
     updated_at: datetime
 

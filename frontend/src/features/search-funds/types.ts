@@ -45,7 +45,13 @@ export type SearchFundRecord = {
   operating_company_name: string | null;
   operating_company_industry: string | null;
   searchers: Searcher[];
+  /** Names of organizations with an investment in this fund; empty until investments are recorded. */
   investors: string[];
+  investor_count: number;
+  /** null (not "0") when no investment has a known amount — never implies a total that isn't real. */
+  known_investment_amount: string | null;
+  /** Derived from a real Investment row where the investor's name starts with "Endurance". */
+  endurance_backed: boolean;
   created_at: string;
   updated_at: string;
 };

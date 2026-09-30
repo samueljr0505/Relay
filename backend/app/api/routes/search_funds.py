@@ -7,6 +7,8 @@ traditional single-acquisition model, not a CCV/sponsor structure with several p
 under one fund.
 """
 
+from dataclasses import dataclass, field
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -58,7 +60,7 @@ async def search_fund_read(session: AsyncSession, organization_id: UUID) -> Sear
     searchers = await load_searchers(session, [organization_id])
     investors = await load_investors(session, [organization_id])
     return serialize_search_fund(
-        search_fund, searchers.get(organization_id, []), investors.get(organization_id, [])
+        search_fund, searchers.get(organization_id, []), investors.get(organization_id, EMPTY_INVESTOR_SUMMARY)
     )
 
 
@@ -141,28 +143,56 @@ async def load_searchers(
     return searchers
 
 
+@dataclass
+class InvestorSummary:
+    """Real investor data for one fund, derived from `Investment` rows — never a second,
+    independently-maintained source of truth alongside them."""
+
+    names: list[str] = field(default_factory=list)
+    count: int = 0
+    # None (not 0) when no investment has a known amount, so the UI doesn't imply a total of $0.
+    known_amount: Decimal | None = None
+    endurance_backed: bool = False
+
+
+EMPTY_INVESTOR_SUMMARY = InvestorSummary()
+
+
 async def load_investors(
     session: AsyncSession, organization_ids: list[UUID]
-) -> dict[UUID, list[str]]:
-    """Names of the organizations that have invested in each fund."""
+) -> dict[UUID, InvestorSummary]:
+    """One summary per fund, built from every Investment row naming it as the recipient."""
     if not organization_ids:
         return {}
     rows = await session.execute(
-        select(Investment.recipient_organization_id, Organization.name)
+        select(
+            Investment.recipient_organization_id,
+            Investment.investor_organization_id,
+            Organization.name,
+            Investment.amount,
+        )
         .join(Organization, Organization.id == Investment.investor_organization_id)
         .where(Investment.recipient_organization_id.in_(organization_ids))
         .order_by(Organization.name)
     )
-    investors: dict[UUID, list[str]] = {}
-    for organization_id, name in rows.all():
-        fund_investors = investors.setdefault(organization_id, [])
-        if name not in fund_investors:
-            fund_investors.append(name)
-    return investors
+    summaries: dict[UUID, InvestorSummary] = {}
+    seen: dict[UUID, set[UUID]] = {}
+    for fund_id, investor_id, name, amount in rows.all():
+        summary = summaries.setdefault(fund_id, InvestorSummary())
+        fund_seen = seen.setdefault(fund_id, set())
+        if investor_id not in fund_seen:
+            fund_seen.add(investor_id)
+            summary.names.append(name)
+            summary.count += 1
+            if name.strip().lower().startswith("endurance"):
+                summary.endurance_backed = True
+        if amount is not None:
+            summary.known_amount = (summary.known_amount or Decimal(0)) + amount
+    return summaries
 
 
 def serialize_search_fund(
-    search_fund: SearchFund, searchers: list[SearcherRead], investors: list[str]
+    search_fund: SearchFund, searchers: list[SearcherRead], investors: InvestorSummary
 ) -> SearchFundRead:
     organization = search_fund.organization
     operating_company = operating_company_of(organization)
@@ -189,7 +219,10 @@ def serialize_search_fund(
         operating_company_name=operating_company.name if operating_company else None,
         operating_company_industry=operating_company.industry if operating_company else None,
         searchers=searchers,
-        investors=investors,
+        investors=investors.names,
+        investor_count=investors.count,
+        known_investment_amount=investors.known_amount,
+        endurance_backed=investors.endurance_backed,
         created_at=search_fund.created_at,
         updated_at=search_fund.updated_at,
     )
@@ -264,7 +297,7 @@ async def list_search_funds(
     investors = await load_investors(session, organization_ids)
     return [
         serialize_search_fund(
-            fund, searchers.get(fund.organization_id, []), investors.get(fund.organization_id, [])
+            fund, searchers.get(fund.organization_id, []), investors.get(fund.organization_id, EMPTY_INVESTOR_SUMMARY)
         )
         for fund in funds
     ]

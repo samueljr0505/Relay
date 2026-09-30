@@ -217,6 +217,15 @@ button.relationship-card-title:hover { text-decoration: underline; }
 .summary-card-grid { display: grid; gap: 14px; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
 .summary-card-grid.two { grid-template-columns: repeat(2, 1fr); }
 @media (max-width: 1250px) { .summary-card-grid, .summary-card-grid.two { grid-template-columns: 1fr; } }
+.investor-stats { display: grid; gap: 14px; grid-template-columns: repeat(3, 1fr); margin-bottom: 16px; }
+@media (max-width: 900px) { .investor-stats { grid-template-columns: 1fr; } }
+.investor-stat { background: var(--surface-low); border-radius: 8px; padding: 14px 16px; }
+.investor-stat-label { color: var(--outline); display: block; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+.investor-stat-value { color: var(--ink); display: block; font-size: 20px; font-weight: 700; margin-top: 4px; }
+.investor-table { border-collapse: collapse; width: 100%; }
+.investor-table th { color: var(--outline); font-size: 11px; font-weight: 600; letter-spacing: .03em; padding: 8px 10px; text-align: left; text-transform: uppercase; }
+.investor-table td { border-top: 1px solid var(--line); font-size: 13px; padding: 12px 10px; }
+.investor-table td.actions-col { text-align: right; width: 40px; }
 .background-columns { display: grid; gap: 20px; grid-template-columns: 1fr 1fr; }
 @media (max-width: 900px) { .background-columns { grid-template-columns: 1fr; } }
 .section-link { background: transparent; border: 0; color: var(--purple); font-size: 12px; font-weight: 600; }
