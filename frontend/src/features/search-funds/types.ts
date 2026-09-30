@@ -30,6 +30,13 @@ export type SearchFundRecord = {
   phase: SearchPhase;
   search_start_date: string | null;
   search_end_date: string | null;
+  /** What the fund is looking to buy. */
+  target_industries: string[] | null;
+  target_geographies: string[] | null;
+  target_revenue_min: number | null;
+  target_revenue_max: number | null;
+  target_ebitda_min: number | null;
+  target_ebitda_max: number | null;
   gap_search_fund: boolean;
   commitment_status: CommitmentStatus | null;
   operating_company_id: string | null;
@@ -42,10 +49,19 @@ export type SearchFundRecord = {
 
 export type SearchFundFormValues = {
   name: string;
+  website: string | null;
+  industry: string | null;
+  headquarters: string | null;
   search_type: SearchType | null;
   search_start_date: string | null;
   /** Only sent when the user picks a status; otherwise the stored phase is left alone. */
   status: FundStatus | null;
+  target_industries: string[];
+  target_geographies: string[];
+  target_revenue_min: number | null;
+  target_revenue_max: number | null;
+  target_ebitda_min: number | null;
+  target_ebitda_max: number | null;
   gap_search_fund: boolean;
   commitment_status: CommitmentStatus | null;
   operating_company_id: string | null;
