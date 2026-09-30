@@ -24,9 +24,6 @@ class SearchFundCreate(BaseModel):
     target_ebitda_max: Decimal | None = None
     gap_search_fund: bool = False
     commitment_status: CommitmentStatus | None = None
-    # The child operating company, if already known at creation time. Usually set later, once
-    # the acquisition closes.
-    operating_company_id: UUID | None = None
 
 
 class SearchFundUpdate(BaseModel):
@@ -47,14 +44,26 @@ class SearchFundUpdate(BaseModel):
     target_ebitda_max: Decimal | None = None
     gap_search_fund: bool | None = None
     commitment_status: CommitmentStatus | None = None
-    # Include the key with a UUID to attach/replace the child operating company, or with null to
-    # detach it. Omit the key entirely to leave it unchanged.
-    operating_company_id: UUID | None = None
 
 
 class SearcherRead(BaseModel):
     person_id: UUID
     name: str
+
+
+class PortfolioCompanyRead(BaseModel):
+    """An operating company this fund acquired, with its ownership stake if one's been recorded.
+
+    `ownership_percentage`/`ownership_effective_from` reflect the most recent (by
+    `effective_from`) OwnershipRelationship row for this company that isn't yet closed out
+    (`effective_to` unset) — None until someone records a stake.
+    """
+
+    organization_id: UUID
+    name: str
+    industry: str | None
+    ownership_percentage: Decimal | None
+    ownership_effective_from: date | None
 
 
 class SearchFundRead(BaseModel):
@@ -78,15 +87,31 @@ class SearchFundRead(BaseModel):
     target_ebitda_max: Decimal | None
     gap_search_fund: bool
     commitment_status: CommitmentStatus | None
-    operating_company_id: UUID | None
-    operating_company_name: str | None
-    operating_company_industry: str | None
+    # Every operating company this fund has acquired — usually zero or one, but a sponsor
+    # structure can have several. See PortfolioCompanyRead.
+    portfolio_companies: list[PortfolioCompanyRead]
     # People who are, or were, searchers at this fund (any searcher lifecycle period).
     searchers: list[SearcherRead]
     # Names of organizations with an investment in this fund; empty until investments are recorded.
     investors: list[str]
     created_at: datetime
     updated_at: datetime
+
+
+class AddPortfolioCompanyRequest(BaseModel):
+    """Attaches an operating company to this fund directly — not through any one searcher's own
+    Searcher->Operator transition, since a fund's searchers may acquire more than one company
+    together and a person can only hold one current lifecycle stage at a time.
+
+    Every one of the fund's *current* searchers automatically becomes an Operator at the new
+    company (see lifecycle.link_operating_company) — a fund can't own a company while one of its
+    searchers is still just searching, so there's no picking and choosing who becomes operator.
+    """
+
+    operating_company_id: UUID
+    effective_on: date | None = None
+    # Whichever Team Member the CRM was "acting as" when this was recorded.
+    actor_id: UUID | None = None
 
 
 class SearchFundBulkDeleteRequest(BaseModel):

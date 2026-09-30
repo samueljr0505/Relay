@@ -5,6 +5,8 @@ export type OrganizationRecord = {
   name: string;
   organization_type: OrganizationType;
   industry?: string | null;
+  website?: string | null;
+  headquarters?: string | null;
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -12,6 +14,12 @@ const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export async function fetchOrganizations(type: OrganizationType): Promise<OrganizationRecord[]> {
   const response = await fetch(`${apiUrl}/api/organizations?organization_type=${type}`);
   if (!response.ok) throw new Error("Could not load organizations.");
+  return response.json();
+}
+
+export async function fetchOrganization(organizationId: string): Promise<OrganizationRecord> {
+  const response = await fetch(`${apiUrl}/api/organizations/${organizationId}`);
+  if (!response.ok) throw new Error("Could not load this organization.");
   return response.json();
 }
 
@@ -33,7 +41,10 @@ export async function createOrganization(name: string, type: OrganizationType): 
   return response.json();
 }
 
-export async function updateOrganization(organizationId: string, payload: { industry?: string | null }): Promise<OrganizationRecord> {
+export async function updateOrganization(
+  organizationId: string,
+  payload: { name?: string; website?: string | null; industry?: string | null; headquarters?: string | null },
+): Promise<OrganizationRecord> {
   let response: Response;
   try {
     response = await fetch(`${apiUrl}/api/organizations/${organizationId}`, {

@@ -68,20 +68,6 @@ async def validate_parent(
         ancestor = await session.get(Organization, ancestor_id)
         ancestor_id = ancestor.parent_organization_id if ancestor else None
 
-    if organization_type == OrganizationType.OPERATING_COMPANY:
-        query = select(Organization).where(
-            Organization.parent_organization_id == parent_id,
-            Organization.organization_type == OrganizationType.OPERATING_COMPANY,
-        )
-        if organization_id is not None:
-            query = query.where(Organization.id != organization_id)
-        existing = await session.scalar(query)
-        if existing is not None:
-            raise OrganizationRuleError(
-                f"{parent.name} already has an operating company ({existing.name}); "
-                "a parent can have only one for now."
-            )
-
 
 async def organizations_in_use(session: AsyncSession, organization_ids: list[UUID]) -> set[UUID]:
     """Which of these organizations other records still point at.

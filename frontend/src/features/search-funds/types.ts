@@ -19,6 +19,15 @@ export const FUND_PHASE_LABEL: Record<SearchPhase, string> = {
 
 export type Searcher = { person_id: string; name: string };
 
+/** An operating company this fund acquired, with its current ownership stake if one's on file. */
+export type PortfolioCompany = {
+  organization_id: string;
+  name: string;
+  industry: string | null;
+  ownership_percentage: string | null;
+  ownership_effective_from: string | null;
+};
+
 export type SearchFundRecord = {
   organization_id: string;
   name: string;
@@ -41,9 +50,9 @@ export type SearchFundRecord = {
   target_ebitda_max: string | null;
   gap_search_fund: boolean;
   commitment_status: CommitmentStatus | null;
-  operating_company_id: string | null;
-  operating_company_name: string | null;
-  operating_company_industry: string | null;
+  /** Every operating company this fund has acquired — usually zero or one, but a sponsor
+   * structure can have several. */
+  portfolio_companies: PortfolioCompany[];
   searchers: Searcher[];
   investors: string[];
   created_at: string;
@@ -64,10 +73,6 @@ export type SearchFundFormValues = {
   target_ebitda_max: number | null;
   gap_search_fund: boolean;
   commitment_status: CommitmentStatus | null;
-  /** Omitted entirely from generic edits — the acquisition workflow (recording a Person's
-   * Searcher->Operator transition) is the only way this should normally change. See
-   * lifecycle.link_operating_company/unlink_operating_company on the backend. */
-  operating_company_id?: string | null;
 };
 
 export const SEARCH_TYPE_LABELS: Record<SearchType, string> = {

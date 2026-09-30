@@ -321,21 +321,13 @@ class LifecycleCorrection(TimestampMixin, Base):
 
 
 class Organization(TimestampMixin, Base):
-    """`parent_organization_id` makes a search fund the parent of its acquired operating company.
-
-    The partial unique index below allows each parent at most one operating-company child — the
-    traditional single-acquisition model. Drop it when CCV/sponsor structures (one fund, several
-    portfolio companies) are supported.
+    """`parent_organization_id` makes a search fund the parent of an operating company it
+    acquired. A fund may have several such children (CCV/sponsor structures with multiple
+    portfolio companies) — see `OwnershipRelationship` for each one's ownership stake.
     """
 
     __tablename__ = "organizations"
     __table_args__ = (
-        Index(
-            "uq_organizations_one_operating_company_per_parent",
-            "parent_organization_id",
-            unique=True,
-            postgresql_where=text("organization_type = 'OPERATING_COMPANY'"),
-        ),
         CheckConstraint(
             "parent_organization_id IS NULL OR parent_organization_id <> id",
             name="ck_organizations_not_own_parent",

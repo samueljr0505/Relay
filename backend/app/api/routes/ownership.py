@@ -1,0 +1,146 @@
+"""Ownership stakes: how much of an acquired operating company its search fund actually owns.
+
+`Organization.parent_organization_id` already records *that* a fund acquired a company (set by the
+acquisition workflow on the Person side). This is the separate, optional fact of *how much* — one
+row per stake, with an effective date range so a stake that changes over time (a follow-on
+investment, a buyout of a co-investor) is history, not an overwrite. Recording it requires the
+company to already be a child of the owner, so an ownership stake can never be claimed for a
+company that fund never actually acquired.
+"""
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
+
+from app.db.session import get_db_session
+from app.models import Organization, OrganizationType, OwnershipRelationship
+from app.schemas.ownership import (
+    OwnershipRelationshipCreate,
+    OwnershipRelationshipRead,
+    OwnershipRelationshipUpdate,
+)
+
+router = APIRouter(tags=["ownership"])
+
+
+def serialize_ownership(record: OwnershipRelationship) -> OwnershipRelationshipRead:
+    return OwnershipRelationshipRead(
+        id=record.id,
+        owner_organization_id=record.owner_organization_id,
+        owned_organization_id=record.owned_organization_id,
+        owned_organization_name=record.owned_organization.name,
+        ownership_type=record.ownership_type,
+        ownership_percentage=record.ownership_percentage,
+        effective_from=record.effective_from,
+        effective_to=record.effective_to,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+async def require_organization(organization_id: UUID, session: AsyncSession) -> None:
+    if await session.scalar(select(Organization.id).where(Organization.id == organization_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+
+
+async def require_owned_company(
+    owner_organization_id: UUID, owned_organization_id: UUID, session: AsyncSession
+) -> None:
+    """The owned organization must be an operating company this owner actually acquired."""
+    organization = await session.get(Organization, owned_organization_id)
+    if organization is None:
+        raise HTTPException(status_code=422, detail="owned_organization_id not found.")
+    if organization.organization_type != OrganizationType.OPERATING_COMPANY:
+        raise HTTPException(
+            status_code=422, detail=f"{organization.name} is not an operating company."
+        )
+    if organization.parent_organization_id != owner_organization_id:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{organization.name} was not acquired by this organization.",
+        )
+
+
+async def load_ownership(ownership_id: UUID, session: AsyncSession) -> OwnershipRelationship | None:
+    return await session.scalar(
+        select(OwnershipRelationship)
+        .where(OwnershipRelationship.id == ownership_id)
+        .options(joinedload(OwnershipRelationship.owned_organization))
+        .execution_options(populate_existing=True)
+    )
+
+
+@router.get(
+    "/organizations/{owner_organization_id}/ownership",
+    response_model=list[OwnershipRelationshipRead],
+)
+async def list_ownership(
+    owner_organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> list[OwnershipRelationshipRead]:
+    await require_organization(owner_organization_id, session)
+    result = await session.scalars(
+        select(OwnershipRelationship)
+        .where(OwnershipRelationship.owner_organization_id == owner_organization_id)
+        .options(joinedload(OwnershipRelationship.owned_organization))
+        .order_by(OwnershipRelationship.effective_from.desc().nullslast())
+    )
+    return [serialize_ownership(record) for record in result.all()]
+
+
+@router.post(
+    "/organizations/{owner_organization_id}/ownership",
+    response_model=OwnershipRelationshipRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_ownership(
+    owner_organization_id: UUID,
+    payload: OwnershipRelationshipCreate,
+    session: AsyncSession = Depends(get_db_session),
+) -> OwnershipRelationshipRead:
+    await require_organization(owner_organization_id, session)
+    await require_owned_company(owner_organization_id, payload.owned_organization_id, session)
+    record = OwnershipRelationship(
+        owner_organization_id=owner_organization_id,
+        owned_organization_id=payload.owned_organization_id,
+        ownership_type=payload.ownership_type,
+        ownership_percentage=payload.ownership_percentage,
+        effective_from=payload.effective_from,
+        effective_to=payload.effective_to,
+    )
+    session.add(record)
+    await session.commit()
+    loaded = await load_ownership(record.id, session)
+    assert loaded is not None
+    return serialize_ownership(loaded)
+
+
+@router.patch("/ownership/{ownership_id}", response_model=OwnershipRelationshipRead)
+async def update_ownership(
+    ownership_id: UUID,
+    payload: OwnershipRelationshipUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> OwnershipRelationshipRead:
+    record = await session.get(OwnershipRelationship, ownership_id)
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ownership record not found")
+    changes = payload.model_dump(exclude_unset=True)
+    for field, value in changes.items():
+        setattr(record, field, value)
+    await session.commit()
+    loaded = await load_ownership(record.id, session)
+    assert loaded is not None
+    return serialize_ownership(loaded)
+
+
+@router.delete("/ownership/{ownership_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_ownership(
+    ownership_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> None:
+    record = await session.get(OwnershipRelationship, ownership_id)
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ownership record not found")
+    await session.delete(record)
+    await session.commit()

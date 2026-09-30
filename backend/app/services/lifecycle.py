@@ -127,15 +127,56 @@ async def _search_fund_for(session: AsyncSession, organization_id: UUID) -> Sear
     return await session.scalar(select(SearchFund).where(SearchFund.organization_id == organization_id))
 
 
-async def link_operating_company(
-    session: AsyncSession, search_fund_id: UUID, operating_company: Organization, effective_on: date
+async def _promote_fellow_searchers(
+    session: AsyncSession,
+    search_fund_id: UUID,
+    operating_company_id: UUID,
+    effective_on: date,
+    *,
+    exclude_person_id: UUID | None,
+    actor_id: UUID | None,
 ) -> None:
-    """Makes `operating_company` the child of the search fund and marks the fund Acquired. Does
-    not commit.
+    """A fund cannot own a company while one of its searchers is still just searching — once it's
+    acquired, every current searcher there becomes an operator of that company together. Moves
+    everyone but `exclude_person_id` (already being transitioned by the caller). Does not commit.
+    """
+    query = select(LifecyclePeriod.person_id).where(
+        LifecyclePeriod.is_current.is_(True),
+        LifecyclePeriod.stage == Stage.SEARCHER,
+        LifecyclePeriod.organization_id == search_fund_id,
+    )
+    if exclude_person_id is not None:
+        query = query.where(LifecyclePeriod.person_id != exclude_person_id)
+    fellow_ids = (await session.scalars(query)).all()
+    for person_id in fellow_ids:
+        fellow = await lock_person_for_lifecycle(session, person_id)
+        if fellow is None:
+            continue
+        await transition(
+            session,
+            fellow,
+            Transition(stage=Stage.OPERATOR, organization_id=operating_company_id, effective_on=effective_on, actor_id=actor_id),
+        )
 
-    Linking the same pair again is a no-op. A company that already has a different parent, or a
-    fund that already has a different company, is refused rather than overwritten: a search fund
-    has at most one operating company for now, and silently re-parenting would rewrite history.
+
+async def link_operating_company(
+    session: AsyncSession,
+    search_fund_id: UUID,
+    operating_company: Organization,
+    effective_on: date,
+    *,
+    exclude_person_id: UUID | None = None,
+    actor_id: UUID | None = None,
+) -> None:
+    """Makes `operating_company` a child of the search fund, marks the fund Acquired, and moves
+    every other current searcher at that fund to Operator there too (see
+    `_promote_fellow_searchers`). Does not commit.
+
+    Linking the same pair again is a no-op — including the promotion, since nothing changed. A
+    company that already has a different parent is refused rather than overwritten: it was
+    acquired by that fund, and silently re-parenting would rewrite history. A fund may acquire
+    several operating companies over time (CCV/sponsor structures) — see `OwnershipRelationship`
+    for each one's ownership stake.
     """
     if operating_company.parent_organization_id == search_fund_id:
         return
@@ -144,35 +185,48 @@ async def link_operating_company(
             f"{operating_company.name} is already linked to another parent organization.",
             status_code=409,
         )
-    existing_child = await session.scalar(
-        select(Organization).where(
-            Organization.parent_organization_id == search_fund_id,
-            Organization.organization_type == OrganizationType.OPERATING_COMPANY,
-        )
-    )
-    if existing_child is not None:
-        raise LifecycleError(
-            f"That search fund already owns {existing_child.name}; "
-            "a search fund can have only one operating company for now.",
-            status_code=409,
-        )
     operating_company.parent_organization_id = search_fund_id
     search_fund = await _search_fund_for(session, search_fund_id)
     if search_fund is not None:
         search_fund.phase = SearchPhase.ACQUIRED
         search_fund.search_end_date = effective_on
+    await _promote_fellow_searchers(
+        session, search_fund_id, operating_company.id, effective_on, exclude_person_id=exclude_person_id, actor_id=actor_id
+    )
 
 
 async def unlink_operating_company(
-    session: AsyncSession, search_fund_id: UUID, operating_company_id: UUID
+    session: AsyncSession, search_fund_id: UUID, operating_company_id: UUID, *, excluding_person_id: UUID | None = None
 ) -> None:
-    """Removes the link created by `link_operating_company`, if it is still in place, and returns
-    the fund to Searching — the mirror image of the phase change `link_operating_company` made."""
-    operating_company = await session.get(Organization, operating_company_id)
-    if operating_company is not None and operating_company.parent_organization_id == search_fund_id:
-        operating_company.parent_organization_id = None
+    """Removes the link created by `link_operating_company`, if it is still in place, and — only
+    once the fund has no operating companies left — returns it to Searching, the mirror image of
+    the phase change `link_operating_company` made.
+
+    If another current operator of `operating_company_id` remains besides `excluding_person_id`
+    (two fellow searchers who were promoted together, one now being undone), the company stays
+    linked — undoing one person's mistaken transition shouldn't sever the other's real acquisition.
+    """
+    still_has_other_operator = await session.scalar(
+        select(LifecyclePeriod.id).where(
+            LifecyclePeriod.is_current.is_(True),
+            LifecyclePeriod.stage == Stage.OPERATOR,
+            LifecyclePeriod.organization_id == operating_company_id,
+            LifecyclePeriod.person_id != excluding_person_id if excluding_person_id is not None else True,
+        )
+    )
+    if still_has_other_operator is None:
+        operating_company = await session.get(Organization, operating_company_id)
+        if operating_company is not None and operating_company.parent_organization_id == search_fund_id:
+            operating_company.parent_organization_id = None
+            await session.flush()
+    remaining = await session.scalar(
+        select(Organization.id).where(
+            Organization.parent_organization_id == search_fund_id,
+            Organization.organization_type == OrganizationType.OPERATING_COMPANY,
+        )
+    )
     search_fund = await _search_fund_for(session, search_fund_id)
-    if search_fund is not None and search_fund.phase == SearchPhase.ACQUIRED:
+    if search_fund is not None and search_fund.phase == SearchPhase.ACQUIRED and remaining is None:
         search_fund.phase = SearchPhase.SEARCHING
         search_fund.search_end_date = None
 
@@ -287,7 +341,9 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         and current.organization_id is not None
         and organization is not None
     ):
-        await link_operating_company(session, current.organization_id, organization, effective_on)
+        await link_operating_company(
+            session, current.organization_id, organization, effective_on, exclude_person_id=person.id, actor_id=move.actor_id
+        )
 
     current.is_current = False
     current.ended_on = effective_on
@@ -335,7 +391,9 @@ async def undo_last_transition(
         and previous.organization_id is not None
         and current.organization_id is not None
     ):
-        await unlink_operating_company(session, previous.organization_id, current.organization_id)
+        await unlink_operating_company(
+            session, previous.organization_id, current.organization_id, excluding_person_id=person.id
+        )
 
     organization_name = current.organization.name if current.organization else None
     session.add(

@@ -147,6 +147,13 @@ function fundLaunchLabel(date: string | null): string {
   return `${MONTHS[Number(month) - 1] ?? ""} ${year}`.trim();
 }
 
+/** "Acme Co +1" for several portfolio companies, so one cell never has to fit them all. */
+function compactPortfolioLabel(fund: SearchFundRecord): string {
+  if (!fund.portfolio_companies.length) return "—";
+  const [first, ...rest] = fund.portfolio_companies;
+  return rest.length ? `${first.name} +${rest.length}` : first.name;
+}
+
 /** Column order: Searcher(s), Status, Type, Launch date, GAP, Partnered search, Commitment status, Investor, Operating company. */
 function fundRow(fund: SearchFundRecord, index: number): Row {
   const searcherCount = fund.searchers.length;
@@ -163,7 +170,7 @@ function fundRow(fund: SearchFundRecord, index: number): Row {
       searcherCount > 1 ? "Yes" : searcherCount === 1 ? "No" : "—",
       fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "—",
       fund.investors.length ? fund.investors.join(", ") : "—",
-      fund.operating_company_name ?? "—",
+      compactPortfolioLabel(fund),
     ],
     color: index % 2 === 0 ? "#e1dcff" : "#dbeaff",
   };
@@ -299,7 +306,7 @@ export default function CrmWorkspace() {
   function toggleFund(organizationId: string) { setSelectedFundIds((current) => current.includes(organizationId) ? current.filter((id) => id !== organizationId) : [...current, organizationId]); }
   function toggleCurrentFundsPage() { const pageIds = pageRows.flatMap((row) => row.id ? [row.id] : []); setSelectedFundIds((current) => pageIds.every((id) => current.includes(id)) ? current.filter((id) => !pageIds.includes(id)) : Array.from(new Set([...current, ...pageIds]))); }
   function deleteSelectedFunds() { if (!selectedFundIds.length) return; setDeleteError(""); setPendingDelete({ kind: "funds", ids: selectedFundIds, message: `Delete ${selectedFundIds.length} ${selectedFundIds.length === 1 ? "search fund" : "search funds"}? Their operating companies are kept but unlinked. This cannot be undone.` }); }
-  function deleteOneFund(organizationId: string, name: string) { const company = fundRecords.find((fund) => fund.organization_id === organizationId)?.operating_company_name; setDeleteError(""); setPendingDelete({ kind: "funds", ids: [organizationId], message: `Delete ${name}? ${company ? `${company} is kept but unlinked from this fund. ` : ""}This cannot be undone.` }); }
+  function deleteOneFund(organizationId: string, name: string) { const companies = fundRecords.find((fund) => fund.organization_id === organizationId)?.portfolio_companies ?? []; const companyNote = companies.length ? `${companies.map((company) => company.name).join(", ")} ${companies.length === 1 ? "is" : "are"} kept but unlinked from this fund. ` : ""; setDeleteError(""); setPendingDelete({ kind: "funds", ids: [organizationId], message: `Delete ${name}? ${companyNote}This cannot be undone.` }); }
   async function confirmDelete() {
     if (!pendingDelete) return;
     setDeleteError("");
