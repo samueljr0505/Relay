@@ -453,6 +453,10 @@ class OrganizationRole(TimestampMixin, Base):
 
 
 class Investment(TimestampMixin, Base):
+    """A backing relationship: `investor_organization` invested in/backed `recipient_organization`
+    (typically a search fund). Every field but the two organizations is optional — knowing only
+    that an investor backed a fund is already useful, even with no amount, type, or date yet."""
+
     __tablename__ = "investments"
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -462,10 +466,17 @@ class Investment(TimestampMixin, Base):
     recipient_organization_id: Mapped[UUID] = mapped_column(
         ForeignKey("organizations.id"), nullable=False, index=True
     )
-    investment_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    investment_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
     amount: Mapped[Decimal | None] = mapped_column(Numeric(16, 2), nullable=True)
     ownership_percentage: Mapped[Decimal | None] = mapped_column(Numeric(7, 4), nullable=True)
     invested_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Reuses CommitmentStatus rather than a second vocabulary: when the investor is Endurance,
+    # this status is exactly what `SearchFund.commitment_status` has always meant.
+    status: Mapped[CommitmentStatus | None] = mapped_column(nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("team_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     investor_organization: Mapped[Organization] = relationship(
         foreign_keys=[investor_organization_id], back_populates="investments_made"
@@ -473,6 +484,7 @@ class Investment(TimestampMixin, Base):
     recipient_organization: Mapped[Organization] = relationship(
         foreign_keys=[recipient_organization_id], back_populates="investments_received"
     )
+    created_by: Mapped[TeamMember | None] = relationship()
 
 
 class OwnershipRelationship(TimestampMixin, Base):

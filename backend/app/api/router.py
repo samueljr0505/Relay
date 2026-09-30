@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes.education import router as education_router
 from app.api.routes.employment import router as employment_router
 from app.api.routes.interactions import router as interactions_router
+from app.api.routes.investments import router as investments_router
 from app.api.routes.lifecycle import router as lifecycle_router
 from app.api.routes.organizations import router as organizations_router
 from app.api.routes.ownership import router as ownership_router
@@ -20,5 +21,6 @@ api_router.include_router(interactions_router)
 api_router.include_router(employment_router)
 api_router.include_router(education_router)
 api_router.include_router(ownership_router)
+api_router.include_router(investments_router)
 
 __all__ = ["api_router"]

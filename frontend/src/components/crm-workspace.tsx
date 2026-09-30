@@ -22,7 +22,7 @@ type View = "people" | "funds" | "companies";
 type MenuName = "filter";
 type IconName = "bell" | "building" | "chevronDown" | "chevronRight" | "clock" | "filter" | "grid" | "home" | "layout" | "link" | "plus" | "search" | "users" | "activity";
 
-type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string };
+type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string; enduranceBacked?: boolean };
 type FormField = { key: string; label: string; placeholder: string; type?: "text" | "url" | "number" | "select"; options?: string[] };
 type PageConfig = { title: string; count: string; description: string; tabs: string[]; columns: string[]; placeholder: string; action: string; fields: FormField[] };
 
@@ -73,7 +73,7 @@ const FUND_TAB_FILTERS: ((row: Row) => boolean)[] = [
   (row) => row.values[1] === "Acquired",
   (row) => row.values[1] === "Concluded",
   (row) => row.values[4] === "Yes",
-  (row) => row.values[6] === "Invested",
+  (row) => row.enduranceBacked === true,
 ];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** Search fund rows only carry a "Mon YYYY" launch date string; turn it into a sortable timestamp. */
@@ -154,12 +154,20 @@ function compactPortfolioLabel(fund: SearchFundRecord): string {
   return rest.length ? `${first.name} +${rest.length}` : first.name;
 }
 
+/** "Endurance Capital Fund II +2" for several investors, so one cell never has to fit them all. */
+function compactInvestorLabel(fund: SearchFundRecord): string {
+  if (!fund.investors.length) return "—";
+  const [first, ...rest] = fund.investors;
+  return rest.length ? `${first} +${rest.length}` : first;
+}
+
 /** Column order: Searcher(s), Status, Type, Launch date, GAP, Partnered search, Commitment status, Investor, Operating company. */
 function fundRow(fund: SearchFundRecord, index: number): Row {
   const searcherCount = fund.searchers.length;
   return {
     id: fund.organization_id,
     name: fund.name,
+    enduranceBacked: fund.endurance_backed,
     values: [
       searcherCount ? fund.searchers.map((searcher) => searcher.name).join(" & ") : "—",
       fundStatus(fund.phase),
@@ -169,7 +177,7 @@ function fundRow(fund: SearchFundRecord, index: number): Row {
       // Partnered means two searchers on one search, so it is derived rather than stored.
       searcherCount > 1 ? "Yes" : searcherCount === 1 ? "No" : "—",
       fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "—",
-      fund.investors.length ? fund.investors.join(", ") : "—",
+      compactInvestorLabel(fund),
       compactPortfolioLabel(fund),
     ],
     color: index % 2 === 0 ? "#e1dcff" : "#dbeaff",

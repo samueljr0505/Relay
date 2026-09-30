@@ -1,4 +1,4 @@
-export type OrganizationType = "search_fund" | "operating_company";
+export type OrganizationType = "search_fund" | "operating_company" | "investor";
 
 export type OrganizationRecord = {
   id: string;
