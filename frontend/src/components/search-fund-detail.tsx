@@ -561,7 +561,7 @@ export default function SearchFundDetail({
                   <span className="investor-stat-value">{fund.investor_count}</span>
                 </div>
                 <div className="investor-stat">
-                  <span className="investor-stat-label">Known Investment Amount</span>
+                  <span className="investor-stat-label">Known Search Capital</span>
                   <span className="investor-stat-value">{formatMoney(fund.known_investment_amount) ?? "Not on file"}</span>
                 </div>
                 <div className="investor-stat">

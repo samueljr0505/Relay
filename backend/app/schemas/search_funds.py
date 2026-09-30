@@ -10,7 +10,6 @@ from app.models.entities import CommitmentStatus, SearchPhase, SearchType
 class SearchFundCreate(BaseModel):
     name: str = Field(min_length=1, max_length=250)
     website: HttpUrl | None = None
-    industry: str | None = Field(default=None, max_length=150)
     headquarters: str | None = Field(default=None, max_length=250)
     search_type: SearchType | None = None
     phase: SearchPhase = SearchPhase.PRE_SEARCH
@@ -29,7 +28,6 @@ class SearchFundCreate(BaseModel):
 class SearchFundUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=250)
     website: HttpUrl | None = None
-    industry: str | None = Field(default=None, max_length=150)
     headquarters: str | None = Field(default=None, max_length=250)
     status: str | None = Field(default=None, max_length=50)
     search_type: SearchType | None = None
@@ -72,7 +70,6 @@ class SearchFundRead(BaseModel):
     organization_id: UUID
     name: str
     website: str | None
-    industry: str | None
     headquarters: str | None
     status: str
     search_type: SearchType | None

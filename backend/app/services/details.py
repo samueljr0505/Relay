@@ -37,6 +37,10 @@ class UnknownTeamMemberError(Exception):
         self.names = names
 
 
+class InvalidRangeError(Exception):
+    """A min/max pair was given with min greater than max."""
+
+
 def _clean(name: str | None) -> str | None:
     cleaned = " ".join(name.split()) if name else ""
     return cleaned or None
@@ -150,5 +154,11 @@ async def set_search_fund_targets(
         search_fund.criteria = criteria
     for column, value in provided.items():
         setattr(criteria, column, value)
+    # Checked against the resulting state, not just what was provided, so patching only one side
+    # of an existing range still catches an inversion.
+    if criteria.revenue_min is not None and criteria.revenue_max is not None and criteria.revenue_min > criteria.revenue_max:
+        raise InvalidRangeError("Target Revenue Min cannot be greater than Target Revenue Max.")
+    if criteria.ebitda_min is not None and criteria.ebitda_max is not None and criteria.ebitda_min > criteria.ebitda_max:
+        raise InvalidRangeError("Target EBITDA Min cannot be greater than Target EBITDA Max.")
     if all(getattr(criteria, column) is None for column in ranges):
         search_fund.criteria = None

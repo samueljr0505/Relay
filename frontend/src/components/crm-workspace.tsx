@@ -22,13 +22,13 @@ type View = "people" | "funds" | "companies";
 type MenuName = "filter";
 type IconName = "bell" | "building" | "chevronDown" | "chevronRight" | "clock" | "filter" | "grid" | "home" | "layout" | "link" | "plus" | "search" | "users" | "activity";
 
-type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string; enduranceBacked?: boolean };
+type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string; enduranceBacked?: boolean; searchText?: string };
 type FormField = { key: string; label: string; placeholder: string; type?: "text" | "url" | "number" | "select"; options?: string[] };
 type PageConfig = { title: string; count: string; description: string; tabs: string[]; columns: string[]; placeholder: string; action: string; fields: FormField[] };
 
 const configs: Record<View, PageConfig> = {
   people: { title: "People", count: "0", description: "Searchers, operators, prospects, and ETA ecosystem talent", tabs: ["All", "Prospects", "Searchers", "Operators", "Exited Operators"], columns: ["Name", "Email", "LinkedIn", "ETA Stage", "Country", "Endurance Lead", "Last Contact", "Prospect Score", "Lead Source", "Search Fund", "Fund Stage", "Launch Date", "Operating Co", "Sector", "Acquisition Date"], placeholder: "Search by name, MBA school, search fund, firm...", action: "Add Person", fields: [] },
-  funds: { title: "Search Funds", count: "0", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "Endurance Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered search", "Commitment status", "Investor", "Operating company"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund", fields: [] },
+  funds: { title: "Search Funds", count: "0", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "Endurance Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered search", "Commitment status", "Investors", "Operating company"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund", fields: [] },
   companies: { title: "Operating Companies", count: "142", description: "Portfolio & target companies acquired via Entrepreneurship Through Acquisition (ETA).", tabs: ["All", "Active", "Endurance Backed", "Exited"], columns: ["Company name", "Search fund", "Operator(s)", "Investors", "Board members", "Sector"], placeholder: "Search operating companies, sectors, operators...", action: "Add Company", fields: [{ key: "name", label: "Company name", placeholder: "e.g. ABC Fire & Safety Inc." }, { key: "fund", label: "Search fund", placeholder: "e.g. Summit Search Partners" }, { key: "sector", label: "Sector", placeholder: "e.g. Building Services" }] },
 };
 
@@ -87,8 +87,16 @@ function fundColumnValue(row: Row, column: string): string {
   const index = configs.funds.columns.indexOf(column);
   return index <= 0 ? row.name : row.values[index - 1] ?? "";
 }
+/** "—" sorts lowest; otherwise the plain investor count. */
+function fundInvestorCount(row: Row): number {
+  const value = fundColumnValue(row, "Investors");
+  return value === "—" ? -1 : Number(value);
+}
 function compareFundRows(a: Row, b: Row, column: string, direction: "asc" | "desc"): number {
-  const result = column === "Launch date" ? fundLaunchDate(a) - fundLaunchDate(b) : fundColumnValue(a, column).localeCompare(fundColumnValue(b, column));
+  const result =
+    column === "Launch date" ? fundLaunchDate(a) - fundLaunchDate(b)
+    : column === "Investors" ? fundInvestorCount(a) - fundInvestorCount(b)
+    : fundColumnValue(a, column).localeCompare(fundColumnValue(b, column));
   return direction === "asc" ? result : -result;
 }
 /** Stable hook for per-column CSS, so hiding a column cannot shift styling onto its neighbour. */
@@ -154,20 +162,16 @@ function compactPortfolioLabel(fund: SearchFundRecord): string {
   return rest.length ? `${first.name} +${rest.length}` : first.name;
 }
 
-/** "Endurance Capital Fund II +2" for several investors, so one cell never has to fit them all. */
-function compactInvestorLabel(fund: SearchFundRecord): string {
-  if (!fund.investors.length) return "—";
-  const [first, ...rest] = fund.investors;
-  return rest.length ? `${first} +${rest.length}` : first;
-}
-
-/** Column order: Searcher(s), Status, Type, Launch date, GAP, Partnered search, Commitment status, Investor, Operating company. */
+/** Column order: Searcher(s), Status, Type, Launch date, GAP, Partnered search, Commitment status, Investors, Operating company. */
 function fundRow(fund: SearchFundRecord, index: number): Row {
   const searcherCount = fund.searchers.length;
   return {
     id: fund.organization_id,
     name: fund.name,
     enduranceBacked: fund.endurance_backed,
+    // Investor names are searchable (see filteredRows) without being shown in the table — the
+    // column itself only ever shows the count (see values below).
+    searchText: fund.investors.join(" "),
     values: [
       searcherCount ? fund.searchers.map((searcher) => searcher.name).join(" & ") : "—",
       fundStatus(fund.phase),
@@ -177,7 +181,7 @@ function fundRow(fund: SearchFundRecord, index: number): Row {
       // Partnered means two searchers on one search, so it is derived rather than stored.
       searcherCount > 1 ? "Yes" : searcherCount === 1 ? "No" : "—",
       fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "—",
-      compactInvestorLabel(fund),
+      fund.investor_count > 0 ? String(fund.investor_count) : "—",
       compactPortfolioLabel(fund),
     ],
     color: index % 2 === 0 ? "#e1dcff" : "#dbeaff",
@@ -280,7 +284,7 @@ export default function CrmWorkspace() {
     const matched = (view === "people" ? peopleRows : view === "funds" ? fundRows : rows[view]).filter((row) => {
       if (view === "people") return true;
       if (view === "funds" && !FUND_TAB_FILTERS[fundsTabIndex](row)) return false;
-      return `${row.name} ${row.values.join(" ")}`.toLowerCase().includes(query.toLowerCase());
+      return `${row.name} ${row.values.join(" ")} ${row.searchText ?? ""}`.toLowerCase().includes(query.toLowerCase());
     });
     if (view !== "funds") return matched;
     return [...matched].sort((a, b) => compareFundRows(a, b, fundsSortColumn, fundsSortDirection));

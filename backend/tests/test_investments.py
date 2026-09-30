@@ -146,6 +146,28 @@ async def test_investment_records_who_entered_it(client: AsyncClient) -> None:
     assert created.json()["created_by_name"] == team[0]["name"]
 
 
+async def test_a_negative_investment_amount_is_refused(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    investor = await create_org(client, "Peterson Partners ETA I", "investor")
+
+    refused = await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": investor["id"], "amount": "-1000"},
+    )
+    assert refused.status_code == 422
+    assert await fund_investors(client, fund["id"]) == []
+
+    created = await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": investor["id"], "amount": "1000"},
+    )
+    refused_edit = await client.patch(
+        f"/api/investments/{created.json()['id']}", json={"amount": "-1"}
+    )
+    assert refused_edit.status_code == 422
+    assert float((await fund_investors(client, fund["id"]))[0]["amount"]) == 1000
+
+
 async def test_unknown_investment_or_organization_is_a_404(client: AsyncClient) -> None:
     assert (await client.get(f"/api/organizations/{MISSING_ID}/investments")).status_code == 404
     assert (

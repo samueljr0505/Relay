@@ -233,6 +233,43 @@ async def test_search_fund_targets_round_trip(client: AsyncClient) -> None:
     assert float(fund["target_ebitda_max"]) == 500_000
 
 
+async def test_search_fund_no_longer_has_its_own_industry_field(client: AsyncClient) -> None:
+    """A still-searching fund has Target Industries, not one intrinsic Industry — the field was
+    superseded and is no longer part of the search-fund API surface (Operating Companies still
+    have their own `industry`/sector via the generic `/api/organizations` endpoint)."""
+    response = await client.post("/api/search-funds", json={"name": "Fund Z", "industry": "Finance"})
+    assert response.status_code == 201, response.text
+    assert "industry" not in response.json()
+
+
+async def test_target_revenue_and_ebitda_reject_an_inverted_range(client: AsyncClient) -> None:
+    refused = await client.post(
+        "/api/search-funds",
+        json={"name": "Fund C", "target_revenue_min": "5000000", "target_revenue_max": "1000000"},
+    )
+    assert refused.status_code == 422
+    assert "Target Revenue Min" in refused.json()["detail"]
+
+    fund = (
+        await client.post("/api/search-funds", json={"name": "Fund D", "target_ebitda_min": "100"})
+    ).json()
+    # Patching just the max, against an existing min, must still catch the inversion.
+    patched = await client.patch(
+        f"/api/search-funds/{fund['organization_id']}", json={"target_ebitda_max": "50"}
+    )
+    assert patched.status_code == 422
+    assert "Target EBITDA Min" in patched.json()["detail"]
+    unchanged = (await client.get(f"/api/search-funds/{fund['organization_id']}")).json()
+    assert float(unchanged["target_ebitda_min"]) == 100
+    assert unchanged["target_ebitda_max"] is None
+
+    # A one-sided range (the other left null) is always fine.
+    one_sided = await client.post(
+        "/api/search-funds", json={"name": "Fund E", "target_revenue_min": "1000000"}
+    )
+    assert one_sided.status_code == 201, one_sided.text
+
+
 async def test_search_fund_dates_can_be_patched_after_creation(client: AsyncClient) -> None:
     """A PATCH that resends an existing search_start_date must not 500 — dates come back from
     `model_dump(mode="json")` as strings, which need to be re-typed before a bare setattr."""
@@ -289,7 +326,7 @@ async def test_search_fund_targets_can_be_replaced_and_cleared(client: AsyncClie
     assert cleared["target_industries"] is None
 
 
-async def test_search_fund_industry_and_bulk_delete_clean_up_targets(
+async def test_search_fund_bulk_delete_cleans_up_targets(
     client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
     fund = (
@@ -297,14 +334,12 @@ async def test_search_fund_industry_and_bulk_delete_clean_up_targets(
             "/api/search-funds",
             json={
                 "name": "Fund A",
-                "industry": "Finance",
                 "target_industries": ["Finance"],
                 "target_geographies": ["Ohio"],
                 "target_ebitda_min": "5",
             },
         )
     ).json()
-    assert fund["industry"] == "Finance"
     deleted = await client.request(
         "DELETE", "/api/search-funds/bulk", json={"organization_ids": [fund["organization_id"]]}
     )
