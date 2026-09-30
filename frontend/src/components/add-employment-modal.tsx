@@ -3,21 +3,24 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { Field, Section } from "@/components/person-form-shared";
-import { createEmployment } from "@/features/people/api";
+import { createEmployment, updateEmployment } from "@/features/people/api";
 import { Employment } from "@/features/people/types";
 
-type AddEmploymentModalProps = {
+type EmploymentModalProps = {
   personId: string;
+  /** Present when editing an existing record instead of adding a new one. */
+  employment?: Employment;
   onClose: () => void;
-  onAdded: (employment: Employment) => void;
+  onSaved: (employment: Employment) => void;
 };
 
-export default function AddEmploymentModal({ personId, onClose, onAdded }: AddEmploymentModalProps) {
+export default function EmploymentModal({ personId, employment, onClose, onSaved }: EmploymentModalProps) {
   const nameRef = useRef<HTMLInputElement>(null);
-  const [employerName, setEmployerName] = useState("");
-  const [title, setTitle] = useState("");
-  const [startsOn, setStartsOn] = useState("");
-  const [endsOn, setEndsOn] = useState("");
+  const isEditing = Boolean(employment);
+  const [employerName, setEmployerName] = useState(employment?.employer_name ?? "");
+  const [title, setTitle] = useState(employment?.title ?? "");
+  const [startsOn, setStartsOn] = useState(employment?.starts_on ?? "");
+  const [endsOn, setEndsOn] = useState(employment?.ends_on ?? "");
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -38,16 +41,17 @@ export default function AddEmploymentModal({ personId, onClose, onAdded }: AddEm
     setSubmitError("");
     setSubmitting(true);
     try {
-      const created = await createEmployment(personId, {
+      const payload = {
         employer_name: employerName.trim(),
         title: title.trim() || null,
         starts_on: startsOn || null,
         ends_on: endsOn || null,
-      });
-      onAdded(created);
+      };
+      const saved = employment ? await updateEmployment(employment.id, payload) : await createEmployment(personId, payload);
+      onSaved(saved);
       onClose();
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Could not add this employment record.");
+      setSubmitError(error instanceof Error ? error.message : "Could not save this employment record.");
     } finally {
       setSubmitting(false);
     }
@@ -55,9 +59,9 @@ export default function AddEmploymentModal({ personId, onClose, onAdded }: AddEm
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="add-employment-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="employment-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
-          <div><h2 id="add-employment-title">Add Employment</h2><p className="modal-subtitle">A job outside the ETA lifecycle</p></div>
+          <div><h2 id="employment-title">{isEditing ? "Edit Employment" : "Add Employment"}</h2><p className="modal-subtitle">A job outside the ETA lifecycle</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>
         </div>
         <form onSubmit={handleSubmit} className="add-person-form">
@@ -84,7 +88,7 @@ export default function AddEmploymentModal({ personId, onClose, onAdded }: AddEm
             <span className="footer-note">ⓘ Shows up in Employment History right away.</span>
             <div className="modal-buttons">
               <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting || !employerName.trim()}>{submitting ? "Saving…" : "Add Employment"}</button>
+              <button type="submit" className="dark-action" disabled={submitting || !employerName.trim()}>{submitting ? "Saving…" : isEditing ? "Save Changes" : "Add Employment"}</button>
             </div>
           </div>
         </form>

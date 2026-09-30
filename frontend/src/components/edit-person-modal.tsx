@@ -8,7 +8,6 @@ import {
   Field,
   isValidLinkedIn,
   LeadsPicker,
-  MBA_SCHOOLS,
   normalizeLinkedIn,
   Section,
 } from "@/components/person-form-shared";
@@ -37,9 +36,6 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
   const [phone, setPhone] = useState(person.phone ?? "");
   const [linkedinUrl, setLinkedinUrl] = useState(person.linkedin_url ?? "");
   const [country, setCountry] = useState(person.country ?? "");
-  const [mbaSchool, setMbaSchool] = useState(person.mba_school ?? "");
-  const [graduationYear, setGraduationYear] = useState(person.graduation_year?.toString() ?? "");
-  const [undergradSchool, setUndergradSchool] = useState(person.undergrad_school ?? "");
   const [leadSource, setLeadSource] = useState(person.lead_source ?? "");
   const [enduranceLeads, setEnduranceLeads] = useState<string[]>(person.endurance_leads ?? []);
   const [enduranceBacked, setEnduranceBacked] = useState(person.endurance_backed);
@@ -90,9 +86,6 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
         phone: phone.trim() || null,
         linkedin_url: normalizeLinkedIn(linkedinUrl),
         country: country.trim() || null,
-        mba_school: mbaSchool.trim() || null,
-        undergrad_school: undergradSchool.trim() || null,
-        graduation_year: graduationYear ? Number(graduationYear) : null,
         lead_source: leadSource.trim() || null,
         endurance_leads: enduranceLeads.length ? enduranceLeads : null,
         endurance_backed: enduranceBacked,
@@ -170,25 +163,10 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
               )}
             </Section>
 
-            <Section title="Education">
-              <div className="form-grid three">
-                <div className="form-field span-2">
-                  <label htmlFor="ep-mba">MBA School</label>
-                  <input id="ep-mba" type="text" list="ep-mba-schools" value={mbaSchool} onChange={(event) => setMbaSchool(event.target.value)} placeholder="e.g. Stanford GSB, Harvard Business School, Wharton" />
-                </div>
-                <Field label="Graduation Year" htmlFor="ep-grad-year">
-                  <input id="ep-grad-year" type="number" min={1950} max={2100} value={graduationYear} onChange={(event) => setGraduationYear(event.target.value)} placeholder="2024" />
-                </Field>
-                <div className="form-field span-3">
-                  <label htmlFor="ep-undergrad">Undergrad School</label>
-                  <input id="ep-undergrad" type="text" value={undergradSchool} onChange={(event) => setUndergradSchool(event.target.value)} placeholder="e.g. Princeton University (AB)" />
-                </div>
-              </div>
-            </Section>
             {submitError && <p className="form-error">{submitError}</p>}
           </div>
           <div className="add-person-footer">
-            <span className="footer-note">ⓘ To change lifecycle stage, search fund, or operating company, use Stage instead.</span>
+            <span className="footer-note">ⓘ To change lifecycle stage, search fund, or operating company, use Stage instead. Education is managed on the Overview tab.</span>
             <div className="modal-buttons">
               <button type="button" className="light-action" onClick={onClose}>Cancel</button>
               <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Save changes"}</button>
@@ -197,7 +175,6 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
         </form>
       </section>
       <datalist id="ep-countries">{COUNTRIES.map((option) => <option key={option} value={option} />)}</datalist>
-      <datalist id="ep-mba-schools">{MBA_SCHOOLS.map((option) => <option key={option} value={option} />)}</datalist>
       <datalist id="ep-lead-sources">{LEAD_SOURCES.map((option) => <option key={option} value={option} />)}</datalist>
     </div>
   );

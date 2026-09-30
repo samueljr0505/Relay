@@ -80,6 +80,7 @@ PersonSort = Literal[
 PERSON_LOAD_OPTIONS = (
     selectinload(Person.roles).joinedload(OrganizationRole.organization),
     selectinload(Person.lifecycle_periods).joinedload(LifecyclePeriod.organization),
+    selectinload(Person.lifecycle_periods).joinedload(LifecyclePeriod.created_by),
 )
 
 
@@ -118,12 +119,14 @@ def serialize_period(period: LifecyclePeriod) -> LifecyclePeriodRead:
         stage=period.stage,
         organization_id=period.organization_id,
         organization_name=period.organization.name if period.organization else None,
+        organization_industry=period.organization.industry if period.organization else None,
         prospect_score=period.prospect_score,
         started_on=period.started_on,
         ended_on=period.ended_on,
         is_current=period.is_current,
         note=period.note,
         created_at=period.created_at,
+        created_by_name=period.created_by.name if period.created_by else None,
     )
 
 

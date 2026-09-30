@@ -42,6 +42,12 @@ class LifecycleTransitionCreate(BaseModel):
     # When the move happened in the real world. Defaults to today.
     effective_on: date | None = None
     note: str | None = Field(default=None, max_length=2000)
+    # Whichever Team Member the CRM was "acting as" — there's no login system to pull this from.
+    actor_id: UUID | None = None
+
+
+class LifecycleUndoRequest(BaseModel):
+    actor_id: UUID | None = None
 
 
 class LifecyclePeriodRead(BaseModel):
@@ -50,12 +56,14 @@ class LifecyclePeriodRead(BaseModel):
     stage: PersonLifecycleStage
     organization_id: UUID | None
     organization_name: str | None
+    organization_industry: str | None
     prospect_score: int | None
     started_on: date | None
     ended_on: date | None
     is_current: bool
     note: str | None
     created_at: datetime
+    created_by_name: str | None
 
 
 class PersonCreate(BaseModel):

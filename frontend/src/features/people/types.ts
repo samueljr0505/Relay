@@ -8,6 +8,8 @@ export type LifecyclePeriod = {
   /** Search fund for a searcher; operating company for an operator or exited operator; null for a prospect. */
   organization_id: string | null;
   organization_name: string | null;
+  /** The organization's industry classification. Meaningful for an operating company; usually null for a search fund. */
+  organization_industry: string | null;
   prospect_score: number | null;
   /** ISO dates (YYYY-MM-DD). Null means unknown. */
   started_on: string | null;
@@ -15,6 +17,9 @@ export type LifecyclePeriod = {
   is_current: boolean;
   note: string | null;
   created_at: string;
+  /** Whichever Team Member the CRM was "acting as" when this was recorded. Null for older
+   * periods recorded before actor attribution existed. */
+  created_by_name: string | null;
 };
 
 export type PersonRole = {

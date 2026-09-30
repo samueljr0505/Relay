@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db_session
 from app.models import Organization, Person, PersonEmployment
-from app.schemas.people_details import EmploymentCreate, EmploymentRead
+from app.schemas.people_details import EmploymentCreate, EmploymentRead, EmploymentUpdate
 
 router = APIRouter(tags=["employment"])
 
@@ -70,6 +70,32 @@ async def create_employment(
         ends_on=payload.ends_on,
     )
     session.add(job)
+    await session.commit()
+    await session.refresh(job)
+    return serialize_employment(job)
+
+
+@router.patch("/employment/{employment_id}", response_model=EmploymentRead)
+async def update_employment(
+    employment_id: UUID, payload: EmploymentUpdate, session: AsyncSession = Depends(get_db_session)
+) -> EmploymentRead:
+    job = await session.get(PersonEmployment, employment_id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Employment not found")
+    changes = payload.model_dump(exclude_unset=True)
+    if "organization_id" in changes and changes["organization_id"] is not None:
+        if await session.get(Organization, changes["organization_id"]) is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="organization_id not found."
+            )
+    starts_on = changes.get("starts_on", job.starts_on)
+    ends_on = changes.get("ends_on", job.ends_on)
+    if starts_on and ends_on and ends_on < starts_on:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="ends_on cannot be before starts_on."
+        )
+    for field, value in changes.items():
+        setattr(job, field, value)
     await session.commit()
     await session.refresh(job)
     return serialize_employment(job)

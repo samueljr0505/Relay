@@ -117,7 +117,7 @@ async def test_full_journey_records_every_stage(client: AsyncClient) -> None:
         person["id"],
         stage="exited_operator",
         organization_id=company,
-        effective_on="2031-09-30",
+        effective_on="2026-09-15",
         note="Sold to strategic buyer",
     )
 
@@ -134,8 +134,8 @@ async def test_full_journey_records_every_stage(client: AsyncClient) -> None:
     assert [(p["started_on"], p["ended_on"]) for p in history] == [
         (None, "2024-01-15"),
         ("2024-01-15", "2026-03-01"),
-        ("2026-03-01", "2031-09-30"),
-        ("2031-09-30", None),
+        ("2026-03-01", "2026-09-15"),
+        ("2026-09-15", None),
     ]
     # The prospect period still carries the score it had; history is not rewritten.
     assert history[0]["prospect_score"] == 5
@@ -203,6 +203,69 @@ async def test_undo_reopens_the_previous_stage(client: AsyncClient) -> None:
 
     nothing_left = await client.post(f"/api/people/{person['id']}/lifecycle/undo")
     assert nothing_left.status_code == 409
+
+
+async def test_transitions_capture_who_made_them(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit Search", "search_fund")
+    person = await create_person(client, {"stage": "prospect"})
+    team = (await client.get("/api/team-members")).json()
+    actor = team[0]
+
+    updated = await move(
+        client, person["id"], stage="searcher", organization_id=fund, actor_id=actor["id"]
+    )
+
+    current = next(p for p in updated["lifecycle"] if p["is_current"])
+    assert current["created_by_name"] == actor["name"]
+    # The very first (prospect) period was never given an actor, so it has none.
+    assert updated["lifecycle"][0]["created_by_name"] is None
+
+
+async def test_transition_rejects_a_future_date(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit Search", "search_fund")
+    person = await create_person(client, {"stage": "prospect"})
+
+    response = await client.post(
+        f"/api/people/{person['id']}/lifecycle/transitions",
+        json={"stage": "searcher", "organization_id": fund, "effective_on": "2099-01-01"},
+    )
+
+    assert response.status_code == 422
+    assert "future" in response.json()["detail"]
+
+
+async def test_undo_writes_a_correction_audit_record(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    fund = await create_org(client, "Summit Search", "search_fund")
+    person = await create_person(client, {"stage": "prospect"})
+    team = (await client.get("/api/team-members")).json()
+    actor = team[0]
+    await move(client, person["id"], stage="searcher", organization_id=fund)
+
+    undone = await client.post(
+        f"/api/people/{person['id']}/lifecycle/undo", json={"actor_id": actor["id"]}
+    )
+    assert undone.status_code == 200
+
+    # The reversed Searcher period is gone from the real history...
+    assert stages(undone.json()) == [(1, "prospect", True)]
+
+    # ...but a correction record proves it happened and who reversed it. lifecycle_corrections
+    # isn't exposed over the API yet, so this reads the table directly.
+    async with session_factory() as session:
+        row = (
+            await session.execute(
+                text(
+                    "SELECT reversed_stage, restored_stage, performed_by_id "
+                    "FROM lifecycle_corrections WHERE person_id = :person_id"
+                ),
+                {"person_id": person["id"]},
+            )
+        ).one()
+    assert row.reversed_stage == "SEARCHER"
+    assert row.restored_stage == "PROSPECT"
+    assert str(row.performed_by_id) == actor["id"]
 
 
 async def test_list_filters_and_counts_use_current_stage_only(client: AsyncClient) -> None:

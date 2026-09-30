@@ -30,8 +30,17 @@ export async function fetchSearchFunds(signal?: AbortSignal): Promise<SearchFund
 export async function saveSearchFund(values: SearchFundFormValues, organizationId?: string): Promise<SearchFundRecord> {
   const body: Record<string, unknown> = {
     name: values.name.trim(),
+    website: values.website?.trim() || null,
+    industry: values.industry?.trim() || null,
+    headquarters: values.headquarters?.trim() || null,
     search_type: values.search_type,
     search_start_date: values.search_start_date || null,
+    target_industries: values.target_industries,
+    target_geographies: values.target_geographies,
+    target_revenue_min: values.target_revenue_min,
+    target_revenue_max: values.target_revenue_max,
+    target_ebitda_min: values.target_ebitda_min,
+    target_ebitda_max: values.target_ebitda_max,
     gap_search_fund: values.gap_search_fund,
     commitment_status: values.commitment_status,
   };

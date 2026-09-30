@@ -34,6 +34,16 @@ function Field({ label, htmlFor, required, children }: { label: string; htmlFor:
   );
 }
 
+/** Comma-separated free text, e.g. "Healthcare, Manufacturing" -> ["Healthcare", "Manufacturing"]. */
+function splitList(text: string): string[] {
+  return text.split(",").map((item) => item.trim()).filter(Boolean);
+}
+
+function parseAmount(text: string): number | null {
+  const value = Number(text.trim());
+  return text.trim() && Number.isFinite(value) ? value : null;
+}
+
 type SearchFundModalProps = {
   /** Present when editing; absent when creating. */
   fund?: SearchFundRecord;
@@ -44,11 +54,20 @@ type SearchFundModalProps = {
 export default function SearchFundModal({ fund, onClose, onSave }: SearchFundModalProps) {
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(fund?.name ?? "");
+  const [website, setWebsite] = useState(fund?.website ?? "");
+  const [industry, setIndustry] = useState(fund?.industry ?? "");
+  const [headquarters, setHeadquarters] = useState(fund?.headquarters ?? "");
   const [searchType, setSearchType] = useState<SearchType | "">(fund?.search_type ?? "");
   const [startDate, setStartDate] = useState(fund?.search_start_date ?? "");
   const [status, setStatus] = useState<FundStatus>(fund ? fundStatus(fund.phase) : "Searching");
   // The status select collapses several backend phases, so it is only sent once the user changes it.
   const [statusTouched, setStatusTouched] = useState(false);
+  const [targetIndustriesText, setTargetIndustriesText] = useState((fund?.target_industries ?? []).join(", "));
+  const [targetGeographiesText, setTargetGeographiesText] = useState((fund?.target_geographies ?? []).join(", "));
+  const [targetRevenueMin, setTargetRevenueMin] = useState(fund?.target_revenue_min?.toString() ?? "");
+  const [targetRevenueMax, setTargetRevenueMax] = useState(fund?.target_revenue_max?.toString() ?? "");
+  const [targetEbitdaMin, setTargetEbitdaMin] = useState(fund?.target_ebitda_min?.toString() ?? "");
+  const [targetEbitdaMax, setTargetEbitdaMax] = useState(fund?.target_ebitda_max?.toString() ?? "");
   const [gapSearchFund, setGapSearchFund] = useState(fund?.gap_search_fund ?? false);
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus | "">(fund?.commitment_status ?? "");
   const [operatingCompanyId, setOperatingCompanyId] = useState(fund?.operating_company_id ?? "");
@@ -92,9 +111,18 @@ export default function SearchFundModal({ fund, onClose, onSave }: SearchFundMod
       await onSave(
         {
           name,
+          website: website.trim() || null,
+          industry: industry.trim() || null,
+          headquarters: headquarters.trim() || null,
           search_type: searchType || null,
           search_start_date: startDate || null,
           status: statusTouched ? status : null,
+          target_industries: splitList(targetIndustriesText),
+          target_geographies: splitList(targetGeographiesText),
+          target_revenue_min: parseAmount(targetRevenueMin),
+          target_revenue_max: parseAmount(targetRevenueMax),
+          target_ebitda_min: parseAmount(targetEbitdaMin),
+          target_ebitda_max: parseAmount(targetEbitdaMax),
           gap_search_fund: gapSearchFund,
           commitment_status: commitmentStatus || null,
           operating_company_id: operatingCompanyId || null,
@@ -139,7 +167,41 @@ export default function SearchFundModal({ fund, onClose, onSave }: SearchFundMod
                     {FUND_STATUSES.map((option) => <option key={option} value={option}>{option}</option>)}
                   </select>
                 </Field>
+                <Field label="Industry" htmlFor="sf-industry">
+                  <input id="sf-industry" type="text" value={industry} onChange={(event) => setIndustry(event.target.value)} placeholder="e.g. Business Services" />
+                </Field>
+                <Field label="Website" htmlFor="sf-website">
+                  <input id="sf-website" type="url" value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://…" />
+                </Field>
+                <Field label="Headquarters" htmlFor="sf-hq">
+                  <input id="sf-hq" type="text" value={headquarters} onChange={(event) => setHeadquarters(event.target.value)} placeholder="e.g. Austin, TX" />
+                </Field>
               </div>
+            </Section>
+            <Section title="Acquisition Criteria">
+              <div className="form-grid two">
+                <div className="form-field span-2">
+                  <label htmlFor="sf-target-industries">Target Industries</label>
+                  <input id="sf-target-industries" type="text" value={targetIndustriesText} onChange={(event) => setTargetIndustriesText(event.target.value)} placeholder="e.g. Healthcare Services, Manufacturing" />
+                </div>
+                <div className="form-field span-2">
+                  <label htmlFor="sf-target-geographies">Target Geographies</label>
+                  <input id="sf-target-geographies" type="text" value={targetGeographiesText} onChange={(event) => setTargetGeographiesText(event.target.value)} placeholder="e.g. Southeast US, Texas" />
+                </div>
+                <Field label="Target Revenue Min" htmlFor="sf-rev-min">
+                  <input id="sf-rev-min" type="number" min={0} value={targetRevenueMin} onChange={(event) => setTargetRevenueMin(event.target.value)} placeholder="$" />
+                </Field>
+                <Field label="Target Revenue Max" htmlFor="sf-rev-max">
+                  <input id="sf-rev-max" type="number" min={0} value={targetRevenueMax} onChange={(event) => setTargetRevenueMax(event.target.value)} placeholder="$" />
+                </Field>
+                <Field label="Target EBITDA Min" htmlFor="sf-ebitda-min">
+                  <input id="sf-ebitda-min" type="number" min={0} value={targetEbitdaMin} onChange={(event) => setTargetEbitdaMin(event.target.value)} placeholder="$" />
+                </Field>
+                <Field label="Target EBITDA Max" htmlFor="sf-ebitda-max">
+                  <input id="sf-ebitda-max" type="number" min={0} value={targetEbitdaMax} onChange={(event) => setTargetEbitdaMax(event.target.value)} placeholder="$" />
+                </Field>
+              </div>
+              <p className="field-hint">Separate multiple industries or geographies with commas.</p>
             </Section>
             <Section title="Endurance">
               <div className="form-grid two">

@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import LifecyclePeriod, Organization, OrganizationType, Person
+from app.models import LifecycleCorrection, LifecyclePeriod, Organization, OrganizationType, Person
 from app.models import PersonLifecycleStage as Stage
 
 ALLOWED_TRANSITIONS: dict[Stage, frozenset[Stage]] = {
@@ -76,6 +76,8 @@ class Transition:
     prospect_score: int | None = None
     effective_on: date | None = None
     note: str | None = None
+    # Whichever Team Member the CRM was "acting as" when this was recorded.
+    actor_id: UUID | None = None
 
 
 async def _load_organizations(
@@ -212,7 +214,7 @@ async def lock_person_for_lifecycle(session: AsyncSession, person_id: UUID) -> P
     return await session.scalar(
         select(Person)
         .where(Person.id == person_id)
-        .options(selectinload(Person.lifecycle_periods))
+        .options(selectinload(Person.lifecycle_periods).joinedload(LifecyclePeriod.organization))
         .with_for_update(of=Person)
     )
 
@@ -250,6 +252,8 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
             f"The transition date {effective_on} is before the current stage began "
             f"({current.started_on})."
         )
+    if effective_on > datetime.now(UTC).date():
+        raise LifecycleError(f"The transition date {effective_on} is in the future.")
 
     if (
         current.stage == Stage.SEARCHER
@@ -273,16 +277,23 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         started_on=effective_on,
         is_current=True,
         note=move.note,
+        created_by_id=move.actor_id,
     )
     person.lifecycle_periods.append(period)
     await session.flush()
     return period
 
 
-async def undo_last_transition(session: AsyncSession, person: Person) -> LifecyclePeriod:
+async def undo_last_transition(
+    session: AsyncSession, person: Person, actor_id: UUID | None = None
+) -> LifecyclePeriod:
     """Deletes the current period and reopens the one before it. Does not commit.
 
-    This is for correcting a mistaken transition, which is the only time history is removed.
+    This is for correcting a mistaken transition, which is the only time history is removed. The
+    period itself is deleted outright rather than kept as a closed row — leaving it in the real
+    history would misrepresent a mistake as a stage the person genuinely passed through. A
+    `LifecycleCorrection` row is written first so the fact a correction happened, and who made it,
+    is not simply lost.
     """
     current = _require_current(person)
     previous = next(
@@ -299,6 +310,17 @@ async def undo_last_transition(session: AsyncSession, person: Person) -> Lifecyc
         and current.organization_id is not None
     ):
         await unlink_operating_company(session, previous.organization_id, current.organization_id)
+
+    organization_name = current.organization.name if current.organization else None
+    session.add(
+        LifecycleCorrection(
+            person_id=person.id,
+            reversed_stage=current.stage,
+            reversed_organization_name=organization_name,
+            restored_stage=previous.stage,
+            performed_by_id=actor_id,
+        )
+    )
 
     person.lifecycle_periods.remove(current)
     await session.flush()
