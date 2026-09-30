@@ -19,6 +19,7 @@ def serialize_interaction(interaction: Interaction) -> InteractionRead:
     return InteractionRead(
         id=interaction.id,
         person_id=interaction.person_id,
+        person_name=f"{interaction.person.first_name} {interaction.person.last_name}",
         organization_id=interaction.organization_id,
         organization_name=interaction.organization.name if interaction.organization else None,
         interaction_type=interaction.interaction_type,
@@ -35,11 +36,23 @@ async def require_person(person_id: UUID, session: AsyncSession) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
 
 
+async def require_organization(organization_id: UUID, session: AsyncSession) -> None:
+    if await session.scalar(select(Organization.id).where(Organization.id == organization_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+
+
+INTERACTION_LOAD_OPTIONS = (
+    joinedload(Interaction.person),
+    joinedload(Interaction.organization),
+    joinedload(Interaction.logged_by),
+)
+
+
 async def load_interaction(interaction_id: UUID, session: AsyncSession) -> Interaction | None:
     return await session.scalar(
         select(Interaction)
         .where(Interaction.id == interaction_id)
-        .options(joinedload(Interaction.organization), joinedload(Interaction.logged_by))
+        .options(*INTERACTION_LOAD_OPTIONS)
         .execution_options(populate_existing=True)
     )
 
@@ -52,7 +65,23 @@ async def list_interactions(
     result = await session.scalars(
         select(Interaction)
         .where(Interaction.person_id == person_id)
-        .options(joinedload(Interaction.organization), joinedload(Interaction.logged_by))
+        .options(*INTERACTION_LOAD_OPTIONS)
+        .order_by(Interaction.occurred_at.desc(), Interaction.created_at.desc())
+    )
+    return [serialize_interaction(interaction) for interaction in result.all()]
+
+
+@router.get("/organizations/{organization_id}/interactions", response_model=list[InteractionRead])
+async def list_organization_interactions(
+    organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> list[InteractionRead]:
+    """Every interaction logged "about" this organization (e.g. a search fund) — the same
+    records already shown on each person's own Activity tab, just filtered the other way."""
+    await require_organization(organization_id, session)
+    result = await session.scalars(
+        select(Interaction)
+        .where(Interaction.organization_id == organization_id)
+        .options(*INTERACTION_LOAD_OPTIONS)
         .order_by(Interaction.occurred_at.desc(), Interaction.created_at.desc())
     )
     return [serialize_interaction(interaction) for interaction in result.all()]

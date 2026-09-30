@@ -217,6 +217,14 @@ export async function fetchInteractions(personId: string): Promise<Interaction[]
   return response.json();
 }
 
+/** Every interaction logged "about" an organization (e.g. a search fund) — the same records
+ * shown on each person's own Activity tab, just filtered the other way. */
+export async function fetchOrganizationInteractions(organizationId: string): Promise<Interaction[]> {
+  const response = await fetch(`${apiUrl}/api/organizations/${organizationId}/interactions`);
+  if (!response.ok) throw new Error("Could not load activity.");
+  return response.json();
+}
+
 export async function fetchEmployment(personId: string): Promise<Employment[]> {
   const response = await fetch(`${apiUrl}/api/people/${personId}/employment`);
   if (!response.ok) throw new Error("Could not load employment history.");

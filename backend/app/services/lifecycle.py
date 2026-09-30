@@ -25,7 +25,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import LifecycleCorrection, LifecyclePeriod, Organization, OrganizationType, Person
+from app.models import (
+    LifecycleCorrection,
+    LifecyclePeriod,
+    Organization,
+    OrganizationType,
+    Person,
+    SearchFund,
+    SearchPhase,
+)
 from app.models import PersonLifecycleStage as Stage
 
 ALLOWED_TRANSITIONS: dict[Stage, frozenset[Stage]] = {
@@ -115,10 +123,15 @@ def _check_stage_fields(
         raise LifecycleError("Only prospects have a prospect score.")
 
 
+async def _search_fund_for(session: AsyncSession, organization_id: UUID) -> SearchFund | None:
+    return await session.scalar(select(SearchFund).where(SearchFund.organization_id == organization_id))
+
+
 async def link_operating_company(
-    session: AsyncSession, search_fund_id: UUID, operating_company: Organization
+    session: AsyncSession, search_fund_id: UUID, operating_company: Organization, effective_on: date
 ) -> None:
-    """Makes `operating_company` the child of the search fund. Does not commit.
+    """Makes `operating_company` the child of the search fund and marks the fund Acquired. Does
+    not commit.
 
     Linking the same pair again is a no-op. A company that already has a different parent, or a
     fund that already has a different company, is refused rather than overwritten: a search fund
@@ -144,15 +157,24 @@ async def link_operating_company(
             status_code=409,
         )
     operating_company.parent_organization_id = search_fund_id
+    search_fund = await _search_fund_for(session, search_fund_id)
+    if search_fund is not None:
+        search_fund.phase = SearchPhase.ACQUIRED
+        search_fund.search_end_date = effective_on
 
 
 async def unlink_operating_company(
     session: AsyncSession, search_fund_id: UUID, operating_company_id: UUID
 ) -> None:
-    """Removes the link created by `link_operating_company`, if it is still in place."""
+    """Removes the link created by `link_operating_company`, if it is still in place, and returns
+    the fund to Searching — the mirror image of the phase change `link_operating_company` made."""
     operating_company = await session.get(Organization, operating_company_id)
     if operating_company is not None and operating_company.parent_organization_id == search_fund_id:
         operating_company.parent_organization_id = None
+    search_fund = await _search_fund_for(session, search_fund_id)
+    if search_fund is not None and search_fund.phase == SearchPhase.ACQUIRED:
+        search_fund.phase = SearchPhase.SEARCHING
+        search_fund.search_end_date = None
 
 
 async def build_initial_periods(
@@ -181,7 +203,11 @@ async def build_initial_periods(
         _check_stage_fields(Stage.SEARCHER, organizations[initial.search_fund_id], None)
 
     if initial.search_fund_id is not None and organization is not None:
-        await link_operating_company(session, initial.search_fund_id, organization)
+        # Only the current period's date is known from the form; that's the closest fact we have
+        # to when the acquisition happened, so it stands in for the effective date here too.
+        await link_operating_company(
+            session, initial.search_fund_id, organization, initial.started_on or datetime.now(UTC).date()
+        )
 
     chain: list[tuple[Stage, UUID | None]] = []
     if initial.search_fund_id is not None:
@@ -261,7 +287,7 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         and current.organization_id is not None
         and organization is not None
     ):
-        await link_operating_company(session, current.organization_id, organization)
+        await link_operating_company(session, current.organization_id, organization, effective_on)
 
     current.is_current = False
     current.ended_on = effective_on

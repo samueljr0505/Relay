@@ -62,6 +62,13 @@ async def test_people_search_finds_them_by_mba_school(client: AsyncClient) -> No
     assert [p["first_name"] for p in response.json()["items"]] == ["Ann"]
 
 
+async def test_people_search_matches_a_full_first_and_last_name(client: AsyncClient) -> None:
+    await create_person(client, "Ryan", last_name="Paul")
+    await create_person(client, "Ryan", last_name="Smith")
+    response = await client.get("/api/people", params={"q": "Ryan Paul"})
+    assert [p["first_name"] + " " + p["last_name"] for p in response.json()["items"]] == ["Ryan Paul"]
+
+
 async def test_people_search_finds_them_by_search_fund_or_employer(client: AsyncClient) -> None:
     fund = await create_org(client, "Vanderbilt Partners", "search_fund")
     await create_person(
@@ -226,6 +233,29 @@ async def test_search_fund_targets_round_trip(client: AsyncClient) -> None:
     assert float(fund["target_ebitda_max"]) == 500_000
 
 
+async def test_search_fund_dates_can_be_patched_after_creation(client: AsyncClient) -> None:
+    """A PATCH that resends an existing search_start_date must not 500 — dates come back from
+    `model_dump(mode="json")` as strings, which need to be re-typed before a bare setattr."""
+    created = await client.post(
+        "/api/search-funds",
+        json={"name": "Fund B", "search_start_date": "2025-05-07"},
+    )
+    fund_id = created.json()["organization_id"]
+
+    patched = await client.patch(
+        f"/api/search-funds/{fund_id}", json={"search_start_date": "2025-05-07"}
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["search_start_date"] == "2025-05-07"
+
+    closed = await client.patch(
+        f"/api/search-funds/{fund_id}",
+        json={"search_start_date": "2025-05-07", "search_end_date": "2025-09-01"},
+    )
+    assert closed.status_code == 200, closed.text
+    assert closed.json()["search_end_date"] == "2025-09-01"
+
+
 async def test_search_fund_targets_can_be_replaced_and_cleared(client: AsyncClient) -> None:
     fund = (
         await client.post(
@@ -385,6 +415,40 @@ async def test_an_interaction_records_who_and_about_whom(client: AsyncClient) ->
     body = response.json()
     assert body["organization_name"] == "Summit"
     assert body["logged_by_name"] == team[0]["name"]
+
+
+async def test_an_interaction_about_an_organization_appears_in_both_activity_views(
+    client: AsyncClient,
+) -> None:
+    person = await create_person(client)
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+
+    created = await client.post(
+        f"/api/people/{person['id']}/interactions",
+        json={"interaction_type": "call", "summary": "Call about the fund", "organization_id": fund["id"]},
+    )
+    assert created.status_code == 201
+    interaction_id = created.json()["id"]
+    assert created.json()["person_name"] == f"{person['first_name']} {person['last_name']}"
+
+    # Same record, visible either way round.
+    from_person = await client.get(f"/api/people/{person['id']}/interactions")
+    from_fund = await client.get(f"/api/organizations/{fund['id']}/interactions")
+    assert [item["id"] for item in from_person.json()] == [interaction_id]
+    assert [item["id"] for item in from_fund.json()] == [interaction_id]
+    assert from_fund.json()[0]["person_name"] == f"{person['first_name']} {person['last_name']}"
+
+    # Editing from either "side" is the same underlying row.
+    await client.patch(f"/api/interactions/{interaction_id}", json={"summary": "Updated"})
+    assert (await client.get(f"/api/organizations/{fund['id']}/interactions")).json()[0]["summary"] == "Updated"
+
+    # Deleting removes it from both views, not just one.
+    await client.delete(f"/api/interactions/{interaction_id}")
+    assert (await client.get(f"/api/people/{person['id']}/interactions")).json() == []
+    assert (await client.get(f"/api/organizations/{fund['id']}/interactions")).json() == []
+
+    missing_id = "00000000-0000-0000-0000-000000000000"
+    assert (await client.get(f"/api/organizations/{missing_id}/interactions")).status_code == 404
 
 
 async def test_an_interaction_can_be_edited(client: AsyncClient) -> None:

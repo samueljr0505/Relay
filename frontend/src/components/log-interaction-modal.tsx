@@ -30,24 +30,31 @@ function toLocalInput(iso: string): string {
 }
 
 type LogInteractionModalProps = {
-  personId: string;
+  /** Fixed when opened from a Person's own page. Omit and pass `people` instead when opened from
+   * an organization's page (e.g. a Search Fund), where who it's about isn't decided yet. */
+  personId?: string;
+  /** Who to choose from when `personId` isn't fixed — e.g. a fund's searchers. */
+  people?: { id: string; name: string }[];
   /** Present when editing an existing interaction instead of logging a new one. */
   interaction?: Interaction;
   /** "note" when opened from Add Note; ignored once `interaction` is set. */
   initialType?: InteractionType;
   /** Organizations already linked to this person (search fund, operating company, board, investor), for a quick pick. */
   relatedOrganizations: { id: string; name: string }[];
+  /** Pre-selects "About" — e.g. the fund itself, when opened from a Search Fund's page. */
+  defaultOrganizationId?: string;
   teamMembers: TeamMember[];
   onClose: () => void;
   onLogged: (interaction: Interaction) => void;
 };
 
-export default function LogInteractionModal({ personId, interaction, initialType, relatedOrganizations, teamMembers, onClose, onLogged }: LogInteractionModalProps) {
+export default function LogInteractionModal({ personId, people, interaction, initialType, relatedOrganizations, defaultOrganizationId, teamMembers, onClose, onLogged }: LogInteractionModalProps) {
   const summaryRef = useRef<HTMLTextAreaElement>(null);
   const [interactionType, setInteractionType] = useState<InteractionType>(interaction?.interaction_type ?? initialType ?? "call");
   const [occurredAt, setOccurredAt] = useState(interaction ? toLocalInput(interaction.occurred_at) : nowForInput());
   const [summary, setSummary] = useState(interaction?.summary ?? "");
-  const [organizationId, setOrganizationId] = useState(interaction?.organization_id ?? "");
+  const [organizationId, setOrganizationId] = useState(interaction?.organization_id ?? defaultOrganizationId ?? "");
+  const [selectedPersonId, setSelectedPersonId] = useState(interaction?.person_id ?? personId ?? people?.[0]?.id ?? "");
   const [actingTeamMemberId] = useActingTeamMember();
   // Editing keeps the original creator; a brand-new interaction defaults to whoever this browser
   // is "acting as" (there's no real login to pull from) instead of an empty, misleading "Not set".
@@ -74,6 +81,10 @@ export default function LogInteractionModal({ personId, interaction, initialType
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!interaction && !selectedPersonId) {
+      setSubmitError("Select who this is about.");
+      return;
+    }
     setSubmitError("");
     setSubmitting(true);
     try {
@@ -84,7 +95,7 @@ export default function LogInteractionModal({ personId, interaction, initialType
         organization_id: organizationId || null,
         logged_by_id: loggedById || null,
       };
-      const saved = interaction ? await updateInteraction(interaction.id, payload) : await createInteraction(personId, payload);
+      const saved = interaction ? await updateInteraction(interaction.id, payload) : await createInteraction(selectedPersonId, payload);
       onLogged(saved);
       onClose();
     } catch (error) {
@@ -98,12 +109,20 @@ export default function LogInteractionModal({ personId, interaction, initialType
     <div className="modal-backdrop" onMouseDown={onClose}>
       <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="log-interaction-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
-          <div><h2 id="log-interaction-title">{title}</h2><p className="modal-subtitle">Recorded against this person&rsquo;s activity</p></div>
+          <div><h2 id="log-interaction-title">{title}</h2><p className="modal-subtitle">{people && !interaction ? "Recorded against a person's activity, shown here too" : "Recorded against this person’s activity"}</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>
         </div>
         <form onSubmit={handleSubmit} className="add-person-form">
           <div className="add-person-body">
             <Section title="Details">
+              {people && !interaction && (
+                <Field label="Person" htmlFor="li-person" required>
+                  <select id="li-person" value={selectedPersonId} onChange={(event) => setSelectedPersonId(event.target.value)} required>
+                    <option value="">Select a person…</option>
+                    {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+                  </select>
+                </Field>
+              )}
               <div className="form-grid two">
                 <Field label="Type" htmlFor="li-type" required>
                   <select id="li-type" value={interactionType} onChange={(event) => setInteractionType(event.target.value as InteractionType)} required>

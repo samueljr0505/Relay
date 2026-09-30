@@ -68,6 +68,7 @@ export type TeamMember = {
 export type Interaction = {
   id: string;
   person_id: string;
+  person_name: string;
   organization_id: string | null;
   organization_name: string | null;
   interaction_type: InteractionType;

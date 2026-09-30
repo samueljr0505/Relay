@@ -200,6 +200,24 @@ async def test_saving_the_same_parent_again_is_fine(client: AsyncClient) -> None
     assert again.json()["parent_organization_id"] == fund_id
 
 
+async def test_a_fund_cannot_be_marked_acquired_without_an_operating_company(
+    client: AsyncClient,
+) -> None:
+    fund_id = await create_org(client, "Summit", "search_fund")
+
+    refused = await client.patch(f"/api/search-funds/{fund_id}", json={"phase": "acquired"})
+    assert refused.status_code == 422
+    assert "recording an acquisition" in refused.json()["detail"]
+
+    company_id = await create_org(client, "ABC Fire", "operating_company")
+    allowed = await client.patch(
+        f"/api/search-funds/{fund_id}",
+        json={"phase": "acquired", "operating_company_id": company_id},
+    )
+    assert allowed.status_code == 200
+    assert allowed.json()["phase"] == "acquired"
+
+
 async def test_creating_a_second_company_under_a_fund_is_refused(client: AsyncClient) -> None:
     fund_id = await create_org(client, "Summit", "search_fund")
     await create_org(client, "Co One", "operating_company", parent_organization_id=fund_id)
