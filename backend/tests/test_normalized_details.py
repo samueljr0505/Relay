@@ -285,12 +285,25 @@ async def test_search_fund_dates_can_be_patched_after_creation(client: AsyncClie
     assert patched.status_code == 200, patched.text
     assert patched.json()["search_start_date"] == "2025-05-07"
 
-    closed = await client.patch(
-        f"/api/search-funds/{fund_id}",
-        json={"search_start_date": "2025-05-07", "search_end_date": "2025-09-01"},
+    repatched = await client.patch(
+        f"/api/search-funds/{fund_id}", json={"search_start_date": "2025-06-01"}
     )
-    assert closed.status_code == 200, closed.text
-    assert closed.json()["search_end_date"] == "2025-09-01"
+    assert repatched.status_code == 200, repatched.text
+    assert repatched.json()["search_start_date"] == "2025-06-01"
+
+
+async def test_search_end_date_is_not_a_generic_editable_field(client: AsyncClient) -> None:
+    """search_end_date is set only by the acquisition/conclude-search actions (see lifecycle.py) —
+    a generic edit sending it is silently ignored, exactly like commitment_status, so it can never
+    drift from a company's own acquired_on."""
+    created = await client.post("/api/search-funds", json={"name": "Fund B", "search_end_date": "2025-09-01"})
+    assert created.json()["search_end_date"] is None
+
+    patched = await client.patch(
+        f"/api/search-funds/{created.json()['organization_id']}", json={"search_end_date": "2025-09-01"}
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["search_end_date"] is None
 
 
 async def test_search_fund_targets_can_be_replaced_and_cleared(client: AsyncClient) -> None:
