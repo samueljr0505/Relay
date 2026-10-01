@@ -22,13 +22,13 @@ type View = "people" | "funds" | "companies";
 type MenuName = "filter";
 type IconName = "bell" | "building" | "chevronDown" | "chevronRight" | "clock" | "filter" | "grid" | "home" | "layout" | "link" | "plus" | "search" | "users" | "activity";
 
-type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string; enduranceBacked?: boolean };
+type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string; enduranceBacked?: boolean; searchText?: string };
 type FormField = { key: string; label: string; placeholder: string; type?: "text" | "url" | "number" | "select"; options?: string[] };
 type PageConfig = { title: string; count: string; description: string; tabs: string[]; columns: string[]; placeholder: string; action: string; fields: FormField[] };
 
 const configs: Record<View, PageConfig> = {
   people: { title: "People", count: "0", description: "Searchers, operators, prospects, and ETA ecosystem talent", tabs: ["All", "Prospects", "Searchers", "Operators", "Exited Operators"], columns: ["Name", "Email", "LinkedIn", "ETA Stage", "Country", "Endurance Lead", "Last Contact", "Prospect Score", "Lead Source", "Search Fund", "Fund Stage", "Launch Date", "Operating Co", "Sector", "Acquisition Date"], placeholder: "Search by name, MBA school, search fund, firm...", action: "Add Person", fields: [] },
-  funds: { title: "Search Funds", count: "0", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "Endurance Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered search", "Commitment status", "Investor", "Operating company"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund", fields: [] },
+  funds: { title: "Search Funds", count: "0", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "Endurance Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered search", "Commitment status", "Investors", "Operating Companies"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund", fields: [] },
   companies: { title: "Operating Companies", count: "142", description: "Portfolio & target companies acquired via Entrepreneurship Through Acquisition (ETA).", tabs: ["All", "Active", "Endurance Backed", "Exited"], columns: ["Company name", "Search fund", "Operator(s)", "Investors", "Board members", "Sector"], placeholder: "Search operating companies, sectors, operators...", action: "Add Company", fields: [{ key: "name", label: "Company name", placeholder: "e.g. ABC Fire & Safety Inc." }, { key: "fund", label: "Search fund", placeholder: "e.g. Summit Search Partners" }, { key: "sector", label: "Sector", placeholder: "e.g. Building Services" }] },
 };
 
@@ -87,8 +87,17 @@ function fundColumnValue(row: Row, column: string): string {
   const index = configs.funds.columns.indexOf(column);
   return index <= 0 ? row.name : row.values[index - 1] ?? "";
 }
+/** "—" sorts lowest; otherwise the plain count shown in the cell. */
+function fundCountValue(row: Row, column: string): number {
+  const value = fundColumnValue(row, column);
+  return value === "—" ? -1 : Number(value);
+}
+const FUND_COUNT_COLUMNS = new Set(["Investors", "Operating Companies"]);
 function compareFundRows(a: Row, b: Row, column: string, direction: "asc" | "desc"): number {
-  const result = column === "Launch date" ? fundLaunchDate(a) - fundLaunchDate(b) : fundColumnValue(a, column).localeCompare(fundColumnValue(b, column));
+  const result =
+    column === "Launch date" ? fundLaunchDate(a) - fundLaunchDate(b)
+    : FUND_COUNT_COLUMNS.has(column) ? fundCountValue(a, column) - fundCountValue(b, column)
+    : fundColumnValue(a, column).localeCompare(fundColumnValue(b, column));
   return direction === "asc" ? result : -result;
 }
 /** Stable hook for per-column CSS, so hiding a column cannot shift styling onto its neighbour. */
@@ -147,27 +156,16 @@ function fundLaunchLabel(date: string | null): string {
   return `${MONTHS[Number(month) - 1] ?? ""} ${year}`.trim();
 }
 
-/** "Acme Co +1" for several portfolio companies, so one cell never has to fit them all. */
-function compactPortfolioLabel(fund: SearchFundRecord): string {
-  if (!fund.portfolio_companies.length) return "—";
-  const [first, ...rest] = fund.portfolio_companies;
-  return rest.length ? `${first.name} +${rest.length}` : first.name;
-}
-
-/** "Endurance Capital Fund II +2" for several investors, so one cell never has to fit them all. */
-function compactInvestorLabel(fund: SearchFundRecord): string {
-  if (!fund.investors.length) return "—";
-  const [first, ...rest] = fund.investors;
-  return rest.length ? `${first} +${rest.length}` : first;
-}
-
-/** Column order: Searcher(s), Status, Type, Launch date, GAP, Partnered search, Commitment status, Investor, Operating company. */
+/** Column order: Searcher(s), Status, Type, Launch date, GAP, Partnered search, Commitment status, Investors, Operating Companies. */
 function fundRow(fund: SearchFundRecord, index: number): Row {
   const searcherCount = fund.searchers.length;
   return {
     id: fund.organization_id,
     name: fund.name,
     enduranceBacked: fund.endurance_backed,
+    // Investor and portfolio-company names are searchable (see filteredRows) without being shown
+    // in the table — both columns only ever show a count (see values below).
+    searchText: [...fund.investors, ...fund.portfolio_companies.map((company) => company.name)].join(" "),
     values: [
       searcherCount ? fund.searchers.map((searcher) => searcher.name).join(" & ") : "—",
       fundStatus(fund.phase),
@@ -177,8 +175,8 @@ function fundRow(fund: SearchFundRecord, index: number): Row {
       // Partnered means two searchers on one search, so it is derived rather than stored.
       searcherCount > 1 ? "Yes" : searcherCount === 1 ? "No" : "—",
       fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "—",
-      compactInvestorLabel(fund),
-      compactPortfolioLabel(fund),
+      fund.investor_count > 0 ? String(fund.investor_count) : "—",
+      fund.portfolio_companies.length > 0 ? String(fund.portfolio_companies.length) : "—",
     ],
     color: index % 2 === 0 ? "#e1dcff" : "#dbeaff",
   };
@@ -231,7 +229,7 @@ export default function CrmWorkspace() {
   const [visibleFundColumns, setVisibleFundColumns] = useSearchFundColumnPreference(configs.funds.columns);
   const config = configs[view];
   const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, add: addPerson, remove: removePeople, replace: replacePerson, applyStageChange, error: peopleError } = usePeople(query, lifecycleStage, peopleSort, peoplePageSize);
-  const { items: fundRecords, error: fundsError, save: saveSearchFund, remove: removeSearchFunds, closeSearch, refresh: refreshSearchFunds } = useSearchFunds();
+  const { items: fundRecords, error: fundsError, save: saveSearchFund, remove: removeSearchFunds, refresh: refreshSearchFunds } = useSearchFunds();
   const fundRows = useMemo(() => fundRecords.map(fundRow), [fundRecords]);
   const searchFundsByOrgId = useMemo(() => new Map(fundRecords.map((fund) => [fund.organization_id, fund])), [fundRecords]);
   const peopleRows: Row[] = peopleRecords?.map((person) => personRow(person, searchFundsByOrgId)) ?? rows.people;
@@ -280,7 +278,7 @@ export default function CrmWorkspace() {
     const matched = (view === "people" ? peopleRows : view === "funds" ? fundRows : rows[view]).filter((row) => {
       if (view === "people") return true;
       if (view === "funds" && !FUND_TAB_FILTERS[fundsTabIndex](row)) return false;
-      return `${row.name} ${row.values.join(" ")}`.toLowerCase().includes(query.toLowerCase());
+      return `${row.name} ${row.values.join(" ")} ${row.searchText ?? ""}`.toLowerCase().includes(query.toLowerCase());
     });
     if (view !== "funds") return matched;
     return [...matched].sort((a, b) => compareFundRows(a, b, fundsSortColumn, fundsSortDirection));
@@ -408,7 +406,7 @@ export default function CrmWorkspace() {
       </Dropdown>
     </header>
     <aside className={`stitch-sidebar ${sidebarCollapsed ? "collapsed" : ""}`}><button className="sidebar-toggle" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}><Icon name="chevronRight" size={13} /></button><p className="side-label">INTELLIGENCE & PIPELINE</p><nav>{[...navigation.map((item) => ({ label: item.label, icon: item.icon, view: item.view })), { label: "Activity", icon: "activity" as const }].map((item) =><button key={item.label} className={`side-link ${"view" in item && item.view === view ? "active" : ""}`} onClick={() => { if ("view" in item) { setView(item.view); setOpenPersonId(null); setOpenFundId(null); } }} title={sidebarCollapsed ? item.label : undefined}><Icon name={item.icon} /><span>{item.label}</span></button>)}</nav><div className="side-footer"><span className="side-footer-icon">♡</span><span>Pipeline Shortcuts</span><kbd>⌘P</kbd></div></aside>
-    <section className={`stitch-content ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>{openPerson ? <PersonDetail person={openPerson} searchFunds={fundRecords} onBack={() => setOpenPersonId(null)} onEdit={(personId) => setEditPersonId(personId)} onRecordLifecycleEvent={(personId) => setStagePersonId(personId)} onDelete={(personId) => deleteOne(personId, `${openPerson.first_name} ${openPerson.last_name}`)} onOpenSearchFund={(organizationId) => { setView("funds"); setOpenFundId(organizationId); }} /> : openFund ? <SearchFundDetail fund={openFund} onBack={() => setOpenFundId(null)} onEdit={() => setFundModal({ fund: openFund })} onDelete={() => deleteOneFund(openFund.organization_id, openFund.name)} onOpenPerson={(personId) => { setView("people"); setOpenFundId(null); setOpenPersonId(personId); }} onCloseSearch={async () => { await closeSearch(openFund.organization_id); showToast("Search closed."); }} onFundChanged={refreshSearchFunds} teamMembers={teamMembers} /> : <><div className="content-head"><div><div className="title-line"><h1>{config.title}</h1><span className="record-badge">{view === "people" ? peopleCountLabel : view === "funds" ? fundRecords.length.toLocaleString() : config.count} records</span>{view === "funds" && <span className="live-badge"><i />Live Pipeline</span>}</div><p>{config.description}</p></div><div className="head-actions">{view === "companies" && <button className="light-action">⇩ Export CSV</button>}{view === "companies" && <button className="light-action">☷ Customize View</button>}<button className="dark-action" onClick={() => (view === "people" ? setAddPersonOpen(true) : view === "funds" ? setFundModal({}) : openCreate())}><Icon name="plus" /> {config.action}</button></div></div>
+    <section className={`stitch-content ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>{openPerson ? <PersonDetail person={openPerson} searchFunds={fundRecords} onBack={() => setOpenPersonId(null)} onEdit={(personId) => setEditPersonId(personId)} onRecordLifecycleEvent={(personId) => setStagePersonId(personId)} onDelete={(personId) => deleteOne(personId, `${openPerson.first_name} ${openPerson.last_name}`)} onOpenSearchFund={(organizationId) => { setView("funds"); setOpenFundId(organizationId); }} /> : openFund ? <SearchFundDetail fund={openFund} onBack={() => setOpenFundId(null)} onEdit={() => setFundModal({ fund: openFund })} onDelete={() => deleteOneFund(openFund.organization_id, openFund.name)} onOpenPerson={(personId) => { setView("people"); setOpenFundId(null); setOpenPersonId(personId); }} onFundChanged={refreshSearchFunds} teamMembers={teamMembers} /> : <><div className="content-head"><div><div className="title-line"><h1>{config.title}</h1><span className="record-badge">{view === "people" ? peopleCountLabel : view === "funds" ? fundRecords.length.toLocaleString() : config.count} records</span>{view === "funds" && <span className="live-badge"><i />Live Pipeline</span>}</div><p>{config.description}</p></div><div className="head-actions">{view === "companies" && <button className="light-action">⇩ Export CSV</button>}{view === "companies" && <button className="light-action">☷ Customize View</button>}<button className="dark-action" onClick={() => (view === "people" ? setAddPersonOpen(true) : view === "funds" ? setFundModal({}) : openCreate())}><Icon name="plus" /> {config.action}</button></div></div>
       {view === "companies" && <div className="relationship-strip"><span className="relationship-icon">⌘</span><span>RELATIONAL CHAIN EXAMPLE:</span><b>♙ Sarah Chen</b><span>→ Searcher at</span><b>◉ Summit Search Partners</b><span>→ acquired</span><b>▣ ABC Fire &amp; Safety Inc.</b><span>→ installed as</span><b>CEO / OPERATOR</b><span className="strip-close">×</span></div>}
       <div className="tabs-band">{config.tabs.map((tab, index) => { const stage = view === "people" ? (["", "prospect", "searcher", "operator", "exited_operator"] as const)[index] : ""; const active = view === "people" ? lifecycleStage === stage : view === "funds" ? index === fundsTabIndex : index === 0; const count = view === "people" ? (index === 0 ? peopleAllCountLabel : (lifecycleCounts[stage] ?? 0).toLocaleString()) : view === "funds" ? String(fundRows.filter(FUND_TAB_FILTERS[index]).length) : ([config.count, "412", "328", "184", "96", "228"][index] ?? ""); return <button key={tab} className={active ? "selected" : ""} onClick={() => { if (view === "people") { setLifecycleStage(stage); setPeoplePage(1); } else if (view === "funds") { setFundsTabIndex(index); setFundsPage(1); } }}>{tab}<span>{count}</span></button>; })}</div>
       <div className="control-row"><label className="table-search"><Icon name="search" /><input value={query} onChange={(event) => { setQuery(event.target.value); if (view === "people") { setPeoplePage(1); setSelectedPersonIds([]); } else if (view === "funds") { setFundsPage(1); setSelectedFundIds([]); } }} placeholder={config.placeholder} /></label>
@@ -426,7 +424,7 @@ export default function CrmWorkspace() {
     {modal && <div className="modal-backdrop" onMouseDown={() => setModal(false)}><section className="stitch-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><div className="modal-title"><div><span>NEW RECORD</span><h2>{config.action}</h2></div><button onClick={() => setModal(false)} aria-label="Close">×</button></div><form onSubmit={submit}>{config.fields.map((field) => <label key={field.key}>{field.label}{field.type === "select" ? <select value={form[field.key] ?? ""} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} required><option value="">{field.placeholder}</option>{field.options?.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select> : <input type={field.type ?? "text"} min={field.type === "number" ? 0 : undefined} max={field.type === "number" ? 5 : undefined} value={form[field.key] ?? ""} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} placeholder={field.placeholder} required={field.key === "first_name" || field.key === "last_name"} />}</label>)}{formError && <p className="form-error">{formError}</p>}<div className="modal-buttons"><button type="button" className="light-action" onClick={() => setModal(false)}>Cancel</button><button className="dark-action">Create record</button></div></form></section></div>}
     {pendingDelete && <div className="modal-backdrop" onMouseDown={() => setPendingDelete(null)}><section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><div className="modal-title"><div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div><button onClick={() => setPendingDelete(null)} aria-label="Close">×</button></div><p>{pendingDelete.message}</p>{deleteError && <p className="form-error">{deleteError}</p>}<div className="modal-buttons"><button type="button" className="light-action" onClick={() => setPendingDelete(null)}>Cancel</button><button type="button" className="danger-action confirm-delete" onClick={confirmDelete}>Delete</button></div></section></div>}
     {stagePerson && <LifecycleModal person={stagePerson} onClose={() => setStagePersonId(null)} onChanged={(person) => { applyStageChange(person); showToast("Stage updated."); }} />}
-    {fundModal && <SearchFundModal key={fundModal.fund?.organization_id ?? "new"} fund={fundModal.fund} existingFunds={fundRecords} onClose={() => setFundModal(null)} onSave={saveSearchFund} onViewExisting={(organizationId) => { setFundModal(null); setView("funds"); setOpenFundId(organizationId); }} />}
+    {fundModal && <SearchFundModal key={fundModal.fund?.organization_id ?? "new"} fund={fundModal.fund} existingFunds={fundRecords} onClose={() => setFundModal(null)} onSave={saveSearchFund} onFundChanged={refreshSearchFunds} onViewExisting={(organizationId) => { setFundModal(null); setView("funds"); setOpenFundId(organizationId); }} />}
     {addPersonOpen && <AddPersonModal onClose={() => setAddPersonOpen(false)} onCreated={(person) => addPerson(person)} />}
     {editPerson && <EditPersonModal key={editPerson.id} person={editPerson} onClose={() => setEditPersonId(null)} onSaved={(person) => { replacePerson(person); showToast("Person updated."); }} />}
   </main>;

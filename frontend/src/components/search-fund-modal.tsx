@@ -2,6 +2,11 @@
 
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 
+import TagInput from "@/components/tag-input";
+import { showToast } from "@/components/toast";
+import { fetchPeople, transitionLifecycle } from "@/features/people/api";
+import { PersonRecord } from "@/features/people/types";
+import { useActingTeamMember } from "@/features/people/view-preferences";
 import {
   COMMITMENT_STATUS_LABELS,
   CommitmentStatus,
@@ -31,11 +36,6 @@ function Field({ label, htmlFor, required, children }: { label: string; htmlFor:
   );
 }
 
-/** Comma-separated free text, e.g. "Healthcare, Manufacturing" -> ["Healthcare", "Manufacturing"]. */
-function splitList(text: string): string[] {
-  return text.split(",").map((item) => item.trim()).filter(Boolean);
-}
-
 /** "AUSTIN, TX" / "austin, tx" -> "Austin, TX", regardless of how it was typed. Short (<=2 letter)
  * words are treated as state/country abbreviations and kept uppercase rather than title-cased. */
 function titleCaseLocation(value: string): string {
@@ -63,20 +63,25 @@ type SearchFundModalProps = {
   /** All existing funds, for a same-name duplicate warning while creating. */
   existingFunds?: SearchFundRecord[];
   onClose: () => void;
-  onSave: (values: SearchFundFormValues, organizationId?: string) => Promise<unknown>;
+  onSave: (values: SearchFundFormValues, organizationId?: string) => Promise<SearchFundRecord>;
   /** Opens an existing fund's own detail page instead of creating a new one. */
   onViewExisting?: (organizationId: string) => void;
+  /** Called once, after any newly-selected searchers finish linking, to refresh the fund list a
+   * second time — `onSave` itself refreshes right after creating the fund, before those links
+   * exist yet, so without this the list/detail view would show a stale, searcher-less snapshot. */
+  onFundChanged?: () => void;
 };
 
-export default function SearchFundModal({ fund, existingFunds, onClose, onSave, onViewExisting }: SearchFundModalProps) {
+export default function SearchFundModal({ fund, existingFunds, onClose, onSave, onViewExisting, onFundChanged }: SearchFundModalProps) {
   const nameRef = useRef<HTMLInputElement>(null);
+  const [actingTeamMemberId] = useActingTeamMember();
   const [name, setName] = useState(fund?.name ?? "");
   const [website, setWebsite] = useState(fund?.website ?? "");
   const [headquarters, setHeadquarters] = useState(fund?.headquarters ?? "");
   const [searchType, setSearchType] = useState<SearchType | "">(fund?.search_type ?? "");
   const [startDate, setStartDate] = useState(fund?.search_start_date ?? "");
-  const [targetIndustriesText, setTargetIndustriesText] = useState((fund?.target_industries ?? []).join(", "));
-  const [targetGeographiesText, setTargetGeographiesText] = useState((fund?.target_geographies ?? []).join(", "));
+  const [targetIndustries, setTargetIndustries] = useState<string[]>(fund?.target_industries ?? []);
+  const [targetGeographies, setTargetGeographies] = useState<string[]>(fund?.target_geographies ?? []);
   const [targetRevenueMin, setTargetRevenueMin] = useState(formatWithCommas(fund?.target_revenue_min ?? ""));
   const [targetRevenueMax, setTargetRevenueMax] = useState(formatWithCommas(fund?.target_revenue_max ?? ""));
   const [targetEbitdaMin, setTargetEbitdaMin] = useState(formatWithCommas(fund?.target_ebitda_min ?? ""));
@@ -86,6 +91,13 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [duplicateAcknowledged, setDuplicateAcknowledged] = useState(false);
+
+  // Searchers can only be linked here while creating: an existing fund's searchers already have
+  // their own relationship (with history, stage, etc.) managed on the Overview page.
+  const [searcherQuery, setSearcherQuery] = useState("");
+  const [searcherResults, setSearcherResults] = useState<PersonRecord[]>([]);
+  const [searchingSearchers, setSearchingSearchers] = useState(false);
+  const [selectedSearchers, setSelectedSearchers] = useState<PersonRecord[]>([]);
 
   // Only while creating: warn on an exact (case-insensitive) name match instead of silently
   // allowing a second "Meridian Search Partners" or silently blocking a legitimate re-use.
@@ -105,19 +117,44 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
+  useEffect(() => {
+    if (fund || !searcherQuery.trim()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale results when the search box is emptied
+      setSearcherResults([]);
+      return;
+    }
+    let cancelled = false;
+    setSearchingSearchers(true);
+    const controller = new AbortController();
+    fetchPeople(1, 8, searcherQuery, "", "newest", controller.signal)
+      .then((response) => { if (!cancelled) setSearcherResults(response.items); })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setSearchingSearchers(false); });
+    return () => { cancelled = true; controller.abort(); };
+  }, [searcherQuery, fund]);
+
+  function addSearcher(person: PersonRecord) {
+    setSelectedSearchers((current) => (current.some((existing) => existing.id === person.id) ? current : [...current, person]));
+    setSearcherQuery("");
+  }
+
+  function removeSearcher(personId: string) {
+    setSelectedSearchers((current) => current.filter((person) => person.id !== personId));
+  }
+
   async function saveFund() {
     setSubmitting(true);
     setError("");
     try {
-      await onSave(
+      const saved = await onSave(
         {
           name,
           website: website.trim() || null,
           headquarters: headquarters.trim() ? titleCaseLocation(headquarters.trim()) : null,
           search_type: searchType || null,
           search_start_date: startDate || null,
-          target_industries: splitList(targetIndustriesText),
-          target_geographies: splitList(targetGeographiesText),
+          target_industries: targetIndustries,
+          target_geographies: targetGeographies,
           target_revenue_min: parseAmount(targetRevenueMin),
           target_revenue_max: parseAmount(targetRevenueMax),
           target_ebitda_min: parseAmount(targetEbitdaMin),
@@ -127,6 +164,28 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
         },
         fund?.organization_id,
       );
+      if (!fund && selectedSearchers.length > 0) {
+        const failures: string[] = [];
+        for (const person of selectedSearchers) {
+          try {
+            await transitionLifecycle(person.id, {
+              stage: "searcher",
+              organization_id: saved.organization_id,
+              actor_id: actingTeamMemberId,
+            });
+          } catch (reason) {
+            failures.push(`${person.first_name} ${person.last_name}${reason instanceof Error ? ` (${reason.message})` : ""}`);
+          }
+        }
+        // The fund itself was already created successfully; a searcher failing to link (e.g.
+        // they're already a searcher elsewhere) shouldn't block that or look like the save failed.
+        if (failures.length > 0) {
+          showToast(`Search fund created, but couldn't link: ${failures.join(", ")}`);
+        }
+        // onSave's own refresh already fired, before these links existed — refresh again now
+        // that they're in, so the list/detail view doesn't show a stale, searcher-less snapshot.
+        onFundChanged?.();
+      }
       onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save the search fund.");
@@ -197,11 +256,11 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
               <div className="form-grid two">
                 <div className="form-field span-2">
                   <label htmlFor="sf-target-industries">Target Industries</label>
-                  <input id="sf-target-industries" type="text" value={targetIndustriesText} onChange={(event) => setTargetIndustriesText(event.target.value)} placeholder="e.g. Healthcare Services, Manufacturing" />
+                  <TagInput id="sf-target-industries" values={targetIndustries} onChange={setTargetIndustries} placeholder="e.g. Healthcare Services" />
                 </div>
                 <div className="form-field span-2">
                   <label htmlFor="sf-target-geographies">Target Geographies</label>
-                  <input id="sf-target-geographies" type="text" value={targetGeographiesText} onChange={(event) => setTargetGeographiesText(event.target.value)} placeholder="e.g. Southeast US, Texas" />
+                  <TagInput id="sf-target-geographies" values={targetGeographies} onChange={setTargetGeographies} placeholder="e.g. Southeast US" />
                 </div>
                 <Field label="Target Revenue Min" htmlFor="sf-rev-min">
                   <input id="sf-rev-min" type="text" inputMode="decimal" value={targetRevenueMin} onChange={(event) => setTargetRevenueMin(formatWithCommas(event.target.value))} placeholder="$" />
@@ -216,7 +275,7 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
                   <input id="sf-ebitda-max" type="text" inputMode="decimal" value={targetEbitdaMax} onChange={(event) => setTargetEbitdaMax(formatWithCommas(event.target.value))} placeholder="$" />
                 </Field>
               </div>
-              <p className="field-hint">Separate multiple industries or geographies with commas. What this fund is looking to buy — a still-searching fund doesn&apos;t have its own single Industry, just these targets.</p>
+              <p className="field-hint">Press Enter or comma to add each one. What this fund is looking to buy — a still-searching fund doesn&apos;t have its own single Industry, just these targets.</p>
             </Section>
             <Section title="Endurance">
               <div className="form-grid two">
@@ -234,10 +293,66 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
                 </Field>
               </div>
             </Section>
+            <Section title="Searchers">
+              {fund ? (
+                <>
+                  {fund.searchers.length > 0 ? (
+                    <div className="add-searcher-results">
+                      {fund.searchers.map((searcher) => (
+                        <div className="add-searcher-row" key={searcher.person_id}>
+                          <strong>{searcher.name}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="field-hint">No searchers linked yet.</p>
+                  )}
+                  <p className="field-hint">Manage searchers — adding, removing, or recording an acquisition — from the Overview tab.</p>
+                </>
+              ) : (
+                <>
+                  <div className="form-field span-2">
+                    <label htmlFor="sf-searcher-search">Add Searcher</label>
+                    <input id="sf-searcher-search" type="text" value={searcherQuery} onChange={(event) => setSearcherQuery(event.target.value)} placeholder="Search by name…" />
+                  </div>
+                  {searcherQuery.trim() && (
+                    <div className="add-searcher-results">
+                      {searchingSearchers && <p className="footer-note">Searching…</p>}
+                      {!searchingSearchers && searcherResults.length === 0 && <p className="footer-note">No matches.</p>}
+                      {searcherResults.map((person) => {
+                        const alreadySelected = selectedSearchers.some((selected) => selected.id === person.id);
+                        return (
+                          <div className="add-searcher-row" key={person.id}>
+                            <strong>{person.first_name} {person.last_name}</strong>
+                            <button type="button" className="light-action" disabled={alreadySelected} onClick={() => addSearcher(person)}>
+                              {alreadySelected ? "Added" : "+ Add"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {selectedSearchers.length > 0 && (
+                    <div className="summary-card-grid two">
+                      {selectedSearchers.map((person) => (
+                        <div className="relationship-card" key={person.id}>
+                          <div className="relationship-card-head">
+                            <span className="relationship-card-title">{person.first_name} {person.last_name}</span>
+                            <span className="relationship-card-type">{selectedSearchers.length > 1 ? "Partner" : "Solo Searcher"}</span>
+                          </div>
+                          <button type="button" className="link-button" onClick={() => removeSearcher(person.id)}>Remove</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p className="field-hint">Optional — you can also link searchers later from the fund&apos;s Overview tab. Only an existing CRM person can be selected here; create a brand-new person from the People page first.</p>
+                </>
+              )}
+            </Section>
             {error && <p className="form-error">{error}</p>}
           </div>
           <div className="add-person-footer">
-            <span className="footer-note">ⓘ Searchers are linked from the People page. Recording an acquisition (also on the Person side) is what links an operating company and moves this fund to Acquired.</span>
+            <span className="footer-note">ⓘ Recording an acquisition (on the Person side) is what links an operating company and moves this fund to Acquired.</span>
             <div className="modal-buttons">
               <button type="button" className="light-action" onClick={onClose}>Cancel</button>
               <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : fund ? "Save changes" : "Create Search Fund"}</button>

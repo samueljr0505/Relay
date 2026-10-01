@@ -32,6 +32,7 @@ from app.models import (
 )
 from app.schemas.search_funds import (
     AddPortfolioCompanyRequest,
+    ConcludeSearchRequest,
     PortfolioCompanyRead,
     SearcherRead,
     SearchFundBulkDeleteRequest,
@@ -40,8 +41,8 @@ from app.schemas.search_funds import (
     SearchFundRead,
     SearchFundUpdate,
 )
-from app.services.details import set_organization_industry, set_search_fund_targets
-from app.services.lifecycle import LifecycleError, link_operating_company
+from app.services.details import InvalidRangeError, set_search_fund_targets
+from app.services.lifecycle import LifecycleError, conclude_search, link_operating_company
 from app.services.organizations import OrganizationRuleError, delete_organizations
 
 router = APIRouter(prefix="/search-funds", tags=["search-funds"])
@@ -197,7 +198,6 @@ def serialize_search_fund(
         organization_id=search_fund.organization_id,
         name=organization.name,
         website=organization.website,
-        industry=organization.industry,
         headquarters=organization.headquarters,
         status=organization.status,
         search_type=search_fund.search_type,
@@ -234,7 +234,6 @@ async def create_search_fund(
         headquarters=payload.headquarters,
     )
     session.add(organization)
-    await set_organization_industry(session, organization, payload.industry)
     await session.flush()
 
     search_fund = SearchFund(
@@ -247,16 +246,19 @@ async def create_search_fund(
         commitment_status=payload.commitment_status,
     )
     # Set targets before adding the fund to the session; see create_person for why.
-    await set_search_fund_targets(
-        session,
-        search_fund,
-        industries=payload.target_industries,
-        geographies=payload.target_geographies,
-        revenue_min=payload.target_revenue_min,
-        revenue_max=payload.target_revenue_max,
-        ebitda_min=payload.target_ebitda_min,
-        ebitda_max=payload.target_ebitda_max,
-    )
+    try:
+        await set_search_fund_targets(
+            session,
+            search_fund,
+            industries=payload.target_industries,
+            geographies=payload.target_geographies,
+            revenue_min=payload.target_revenue_min,
+            revenue_max=payload.target_revenue_max,
+            ebitda_min=payload.target_ebitda_min,
+            ebitda_max=payload.target_ebitda_max,
+        )
+    except InvalidRangeError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     session.add(search_fund)
     new_organization_id = organization.id
     await session.commit()
@@ -312,8 +314,6 @@ async def update_search_fund(
 
     organization_fields = {"name", "website", "headquarters", "status"}
     organization_changes = {key: changes.pop(key) for key in organization_fields if key in changes}
-    change_industry = "industry" in changes
-    industry = changes.pop("industry", None)
 
     # `mode="json"` stringifies date fields, which breaks a bare setattr onto a Date column
     # (asyncpg requires a real `date`, not "2025-05-07"). Read the original typed value instead.
@@ -353,15 +353,23 @@ async def update_search_fund(
                 status_code=422,
                 detail="A search fund becomes Acquired by recording an acquisition, not by editing its status directly.",
             )
+    # Likewise Concluded is a consequence of the dedicated Conclude Search action (POST
+    # .../conclude), which also has to move any current searchers back to the prospect pool.
+    if changes.get("phase") == SearchPhase.CLOSED.value:
+        raise HTTPException(
+            status_code=422,
+            detail="A search fund becomes Concluded through Conclude Search, not by editing its status directly.",
+        )
 
     for field, value in organization_changes.items():
         setattr(search_fund.organization, field, value)
     for field, value in changes.items():
         setattr(search_fund, field, value)
-    if change_industry:
-        await set_organization_industry(session, search_fund.organization, industry)
     if targets:
-        await set_search_fund_targets(session, search_fund, **targets)
+        try:
+            await set_search_fund_targets(session, search_fund, **targets)
+        except InvalidRangeError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     await session.commit()
     session.expire_all()
@@ -388,6 +396,38 @@ async def add_portfolio_company(
         await link_operating_company(
             session, organization_id, operating_company, effective_on, actor_id=payload.actor_id
         )
+    except LifecycleError as error:
+        await session.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+    await session.commit()
+    session.expire_all()
+    return await search_fund_read(session, organization_id)
+
+
+STILL_SEARCHING_PHASES = (SearchPhase.PRE_SEARCH, SearchPhase.SEARCHING, SearchPhase.UNDER_LOI)
+
+
+@router.post("/{organization_id}/conclude", response_model=SearchFundRead)
+async def conclude_search_fund(
+    organization_id: UUID,
+    payload: ConcludeSearchRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> SearchFundRead:
+    search_fund = await get_search_fund_or_404(organization_id, session)
+    if operating_companies_of(search_fund.organization):
+        raise HTTPException(
+            status_code=422,
+            detail="This fund has already acquired a company; Conclude Search doesn't apply here.",
+        )
+    if search_fund.phase not in STILL_SEARCHING_PHASES:
+        raise HTTPException(status_code=422, detail="This search has already concluded.")
+
+    effective_on = payload.effective_on or datetime.now(UTC).date()
+    note_parts = [part for part in (f"Reason: {payload.reason}" if payload.reason else None, payload.notes) if part]
+    note = " — ".join(note_parts) or None
+    try:
+        await conclude_search(session, organization_id, effective_on, note=note, actor_id=payload.actor_id)
     except LifecycleError as error:
         await session.rollback()
         raise HTTPException(status_code=error.status_code, detail=error.message) from error

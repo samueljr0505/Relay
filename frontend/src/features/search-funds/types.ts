@@ -32,7 +32,6 @@ export type SearchFundRecord = {
   organization_id: string;
   name: string;
   website: string | null;
-  industry: string | null;
   headquarters: string | null;
   status: string;
   search_type: SearchType | null;

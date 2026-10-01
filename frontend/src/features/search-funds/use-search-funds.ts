@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { bulkDeleteSearchFunds, closeSearchFund, fetchSearchFunds, saveSearchFund } from "./api";
+import { bulkDeleteSearchFunds, fetchSearchFunds, saveSearchFund } from "./api";
 import { SearchFundFormValues, SearchFundRecord } from "./types";
 
 export function useSearchFunds() {
@@ -41,12 +41,5 @@ export function useSearchFunds() {
     refresh();
   }
 
-  /** Marks a search as ended without an acquisition. */
-  async function closeSearch(organizationId: string) {
-    const closed = await closeSearchFund(organizationId);
-    refresh();
-    return closed;
-  }
-
-  return { items, loaded, error, save, remove, closeSearch, refresh };
+  return { items, loaded, error, save, remove, refresh };
 }

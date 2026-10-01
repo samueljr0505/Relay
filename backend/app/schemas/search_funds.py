@@ -10,7 +10,6 @@ from app.models.entities import CommitmentStatus, SearchPhase, SearchType
 class SearchFundCreate(BaseModel):
     name: str = Field(min_length=1, max_length=250)
     website: HttpUrl | None = None
-    industry: str | None = Field(default=None, max_length=150)
     headquarters: str | None = Field(default=None, max_length=250)
     search_type: SearchType | None = None
     phase: SearchPhase = SearchPhase.PRE_SEARCH
@@ -29,7 +28,6 @@ class SearchFundCreate(BaseModel):
 class SearchFundUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=250)
     website: HttpUrl | None = None
-    industry: str | None = Field(default=None, max_length=150)
     headquarters: str | None = Field(default=None, max_length=250)
     status: str | None = Field(default=None, max_length=50)
     search_type: SearchType | None = None
@@ -72,7 +70,6 @@ class SearchFundRead(BaseModel):
     organization_id: UUID
     name: str
     website: str | None
-    industry: str | None
     headquarters: str | None
     status: str
     search_type: SearchType | None
@@ -115,6 +112,18 @@ class AddPortfolioCompanyRequest(BaseModel):
 
     operating_company_id: UUID
     effective_on: date | None = None
+    # Whichever Team Member the CRM was "acting as" when this was recorded.
+    actor_id: UUID | None = None
+
+
+class ConcludeSearchRequest(BaseModel):
+    """The counterpart to AddPortfolioCompanyRequest for a search that ends without an
+    acquisition: concluding is a dedicated business action, not a generic status edit, since it
+    also has to move any current searchers back to the prospect pool."""
+
+    effective_on: date | None = None
+    reason: str | None = Field(default=None, max_length=250)
+    notes: str | None = Field(default=None, max_length=4000)
     # Whichever Team Member the CRM was "acting as" when this was recorded.
     actor_id: UUID | None = None
 

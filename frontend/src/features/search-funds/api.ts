@@ -59,16 +59,20 @@ export async function saveSearchFund(values: SearchFundFormValues, organizationI
 }
 
 /** Marks a search as ended without an acquisition — a deliberate workflow action, not a generic
- * status edit (see the backend guard on PATCH /search-funds that blocks setting phase directly). */
-export async function closeSearchFund(organizationId: string): Promise<SearchFundRecord> {
+ * status edit (see the backend guard on PATCH /search-funds that blocks setting phase directly).
+ * Also returns any current searchers at the fund to the prospect pool. */
+export async function concludeSearch(
+  organizationId: string,
+  values: { effective_on: string | null; reason: string | null; notes: string | null; actor_id: string | null },
+): Promise<SearchFundRecord> {
   const response = await request(
-    `${apiUrl}/api/search-funds/${organizationId}`,
+    `${apiUrl}/api/search-funds/${organizationId}/conclude`,
     {
-      method: "PATCH",
+      method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phase: "closed", search_end_date: new Date().toISOString().slice(0, 10) }),
+      body: JSON.stringify(values),
     },
-    "Could not close the search.",
+    "Could not conclude the search.",
   );
   return response.json();
 }
