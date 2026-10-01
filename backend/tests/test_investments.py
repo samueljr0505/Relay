@@ -100,6 +100,33 @@ async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncC
     assert read_after["endurance_backed"] is True
 
 
+async def test_commitment_status_is_derived_from_endurances_own_investment(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    other = await create_org(client, "Peterson Partners ETA I", "investor")
+    endurance = await create_org(client, "Endurance Capital Fund II", "investor")
+
+    read_before = await search_fund(client, fund["id"])
+    assert read_before["commitment_status"] is None
+
+    # An unrelated investor's status is never the fund's own commitment status.
+    await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": other["id"], "status": "invested"},
+    )
+    assert (await search_fund(client, fund["id"]))["commitment_status"] is None
+
+    created = await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": endurance["id"], "status": "committed"},
+    )
+    assert (await search_fund(client, fund["id"]))["commitment_status"] == "committed"
+
+    # Editing Endurance's own investment status moves the fund's derived status with it — there's
+    # nothing left to independently fall out of sync.
+    await client.patch(f"/api/investments/{created.json()['id']}", json={"status": "invested"})
+    assert (await search_fund(client, fund["id"]))["commitment_status"] == "invested"
+
+
 async def test_editing_an_investment_does_not_duplicate_it(client: AsyncClient) -> None:
     fund = await create_org(client, "Vanderbilt Partners", "search_fund")
     investor = await create_org(client, "Peterson Partners ETA I", "investor")

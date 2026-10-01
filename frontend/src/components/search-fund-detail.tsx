@@ -401,7 +401,7 @@ export default function SearchFundDetail({
             fund.searchers.length ? fund.searchers.map((searcher) => searcher.name).join(" & ") : null,
             fund.search_type ? SEARCH_TYPE_LABELS[fund.search_type] : null,
             formatMonthYear(fund.search_start_date) ? `Launched ${formatMonthYear(fund.search_start_date)}` : null,
-            fund.headquarters ? titleCaseLocation(fund.headquarters) : null,
+            fund.headquarters_display ? titleCaseLocation(fund.headquarters_display) : null,
           ]
             .filter(Boolean)
             .join(" · ") || "No details on file yet"}
@@ -490,7 +490,7 @@ export default function SearchFundDetail({
                 <div className="dossier-row"><span className="dossier-row-label">GAP Search Fund</span><span className="dossier-row-value">{fund.gap_search_fund ? "Yes" : "No"}</span></div>
                 <div className="dossier-row"><span className="dossier-row-label">Partnered Search</span><span className="dossier-row-value">{fund.searchers.length ? (partnered ? "Yes" : "No") : "Not on file"}</span></div>
                 <div className="dossier-row"><span className="dossier-row-label">Commitment Status</span><span className="dossier-row-value">{fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "Not on file"}</span></div>
-                <div className="dossier-row"><span className="dossier-row-label">Headquarters</span><span className="dossier-row-value">{fund.headquarters ? titleCaseLocation(fund.headquarters) : "Not on file"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Headquarters</span><span className="dossier-row-value">{fund.headquarters_display ? titleCaseLocation(fund.headquarters_display) : "Not on file"}</span></div>
               </div>
             </div>
 

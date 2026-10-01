@@ -9,7 +9,6 @@ import { PersonRecord } from "@/features/people/types";
 import { useActingTeamMember } from "@/features/people/view-preferences";
 import {
   COMMITMENT_STATUS_LABELS,
-  CommitmentStatus,
   FUND_STATUS_TONE,
   fundStatus,
   SEARCH_TYPE_LABELS,
@@ -78,6 +77,9 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
   const [name, setName] = useState(fund?.name ?? "");
   const [website, setWebsite] = useState(fund?.website ?? "");
   const [headquarters, setHeadquarters] = useState(fund?.headquarters ?? "");
+  const [headquartersCity, setHeadquartersCity] = useState(fund?.headquarters_city ?? "");
+  const [headquartersStateRegion, setHeadquartersStateRegion] = useState(fund?.headquarters_state_region ?? "");
+  const [headquartersCountry, setHeadquartersCountry] = useState(fund?.headquarters_country ?? "");
   const [searchType, setSearchType] = useState<SearchType | "">(fund?.search_type ?? "");
   const [startDate, setStartDate] = useState(fund?.search_start_date ?? "");
   const [targetIndustries, setTargetIndustries] = useState<string[]>(fund?.target_industries ?? []);
@@ -87,7 +89,6 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
   const [targetEbitdaMin, setTargetEbitdaMin] = useState(formatWithCommas(fund?.target_ebitda_min ?? ""));
   const [targetEbitdaMax, setTargetEbitdaMax] = useState(formatWithCommas(fund?.target_ebitda_max ?? ""));
   const [gapSearchFund, setGapSearchFund] = useState(fund?.gap_search_fund ?? false);
-  const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus | "">(fund?.commitment_status ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [duplicateAcknowledged, setDuplicateAcknowledged] = useState(false);
@@ -151,6 +152,9 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
           name,
           website: website.trim() || null,
           headquarters: headquarters.trim() ? titleCaseLocation(headquarters.trim()) : null,
+          headquarters_city: headquartersCity.trim() || null,
+          headquarters_state_region: headquartersStateRegion.trim() || null,
+          headquarters_country: headquartersCountry.trim() || null,
           search_type: searchType || null,
           search_start_date: startDate || null,
           target_industries: targetIndustries,
@@ -160,7 +164,6 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
           target_ebitda_min: parseAmount(targetEbitdaMin),
           target_ebitda_max: parseAmount(targetEbitdaMax),
           gap_search_fund: gapSearchFund,
-          commitment_status: commitmentStatus || null,
         },
         fund?.organization_id,
       );
@@ -248,9 +251,21 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
                   <input id="sf-website" type="url" value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://…" />
                 </Field>
                 <Field label="Headquarters" htmlFor="sf-hq">
-                  <input id="sf-hq" type="text" value={headquarters} onChange={(event) => setHeadquarters(event.target.value)} placeholder="e.g. Austin, TX" />
+                  <input id="sf-hq" type="text" value={headquarters} onChange={(event) => setHeadquarters(event.target.value)} placeholder="e.g. Austin, TX, or Remote" />
                 </Field>
               </div>
+              <div className="form-grid three">
+                <Field label="City" htmlFor="sf-hq-city">
+                  <input id="sf-hq-city" type="text" value={headquartersCity} onChange={(event) => setHeadquartersCity(event.target.value)} placeholder="e.g. Austin" />
+                </Field>
+                <Field label="State / Region" htmlFor="sf-hq-state">
+                  <input id="sf-hq-state" type="text" value={headquartersStateRegion} onChange={(event) => setHeadquartersStateRegion(event.target.value)} placeholder="e.g. TX" />
+                </Field>
+                <Field label="Country" htmlFor="sf-hq-country">
+                  <input id="sf-hq-country" type="text" value={headquartersCountry} onChange={(event) => setHeadquartersCountry(event.target.value)} placeholder="e.g. USA" />
+                </Field>
+              </div>
+              <p className="field-hint">Fill in City/State/Country once you have them structured — they take over from the plain Headquarters text above once any is set.</p>
             </Section>
             <Section title="Acquisition Criteria">
               <div className="form-grid two">
@@ -285,13 +300,12 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
                     <option value="yes">Yes</option>
                   </select>
                 </Field>
-                <Field label="Commitment Status" htmlFor="sf-commitment">
-                  <select id="sf-commitment" value={commitmentStatus} onChange={(event) => setCommitmentStatus(event.target.value as CommitmentStatus | "")}>
-                    <option value="">Not set</option>
-                    {(Object.keys(COMMITMENT_STATUS_LABELS) as CommitmentStatus[]).map((option) => <option key={option} value={option}>{COMMITMENT_STATUS_LABELS[option]}</option>)}
-                  </select>
-                </Field>
               </div>
+              {fund && (
+                <p className="field-hint">
+                  Commitment Status: {fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "Not set"} — set from Endurance&apos;s own investment record on the Search Capital &amp; Investors tab, not edited here.
+                </p>
+              )}
             </Section>
             <Section title="Searchers">
               {fund ? (

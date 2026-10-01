@@ -32,7 +32,13 @@ export type SearchFundRecord = {
   organization_id: string;
   name: string;
   website: string | null;
+  /** Free-text, kept for records entered before structure existed. Prefer headquarters_display. */
   headquarters: string | null;
+  headquarters_city: string | null;
+  headquarters_state_region: string | null;
+  headquarters_country: string | null;
+  /** The structured fields, joined, when any is set; otherwise the free-text `headquarters` above. */
+  headquarters_display: string | null;
   status: string;
   search_type: SearchType | null;
   phase: SearchPhase;
@@ -48,6 +54,8 @@ export type SearchFundRecord = {
   target_ebitda_min: string | null;
   target_ebitda_max: string | null;
   gap_search_fund: boolean;
+  /** Derived from the Endurance Investment row for this fund, if any — not independently settable.
+   * See Search Capital & Investors. */
   commitment_status: CommitmentStatus | null;
   /** Every operating company this fund has acquired — usually zero or one, but a sponsor
    * structure can have several. */
@@ -68,6 +76,9 @@ export type SearchFundFormValues = {
   name: string;
   website: string | null;
   headquarters: string | null;
+  headquarters_city: string | null;
+  headquarters_state_region: string | null;
+  headquarters_country: string | null;
   search_type: SearchType | null;
   search_start_date: string | null;
   target_industries: string[];
@@ -77,7 +88,6 @@ export type SearchFundFormValues = {
   target_ebitda_min: number | null;
   target_ebitda_max: number | null;
   gap_search_fund: boolean;
-  commitment_status: CommitmentStatus | null;
 };
 
 export const SEARCH_TYPE_LABELS: Record<SearchType, string> = {

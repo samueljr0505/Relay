@@ -13,6 +13,9 @@ class OrganizationCreate(BaseModel):
     website: HttpUrl | None = None
     industry: str | None = Field(default=None, max_length=150)
     headquarters: str | None = Field(default=None, max_length=250)
+    headquarters_city: str | None = Field(default=None, max_length=100)
+    headquarters_state_region: str | None = Field(default=None, max_length=100)
+    headquarters_country: str | None = Field(default=None, max_length=100)
 
 
 class OrganizationUpdate(BaseModel):
@@ -22,6 +25,9 @@ class OrganizationUpdate(BaseModel):
     website: HttpUrl | None = None
     industry: str | None = Field(default=None, max_length=150)
     headquarters: str | None = Field(default=None, max_length=250)
+    headquarters_city: str | None = Field(default=None, max_length=100)
+    headquarters_state_region: str | None = Field(default=None, max_length=100)
+    headquarters_country: str | None = Field(default=None, max_length=100)
     status: str | None = Field(default=None, max_length=50)
 
 
@@ -35,6 +41,10 @@ class OrganizationRead(BaseModel):
     website: str | None
     industry: str | None
     headquarters: str | None
+    headquarters_city: str | None
+    headquarters_state_region: str | None
+    headquarters_country: str | None
+    headquarters_display: str | None
     status: str
     created_at: datetime
     updated_at: datetime
