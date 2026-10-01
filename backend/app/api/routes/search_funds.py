@@ -19,6 +19,7 @@ from sqlalchemy.orm import selectinload
 from app.api.errors import organization_http_error
 from app.db.session import get_db_session
 from app.models import (
+    CommitmentStatus,
     Investment,
     LifecyclePeriod,
     Organization,
@@ -118,6 +119,9 @@ class InvestorSummary:
     # None (not 0) when no investment has a known amount, so the UI doesn't imply a total of $0.
     known_amount: Decimal | None = None
     endurance_backed: bool = False
+    # Endurance's own commitment status is exactly the status of its own Investment row in this
+    # fund (see be21cac8a1ee) — there's no separate "Endurance's decision" field to maintain.
+    commitment_status: CommitmentStatus | None = None
 
 
 EMPTY_INVESTOR_SUMMARY = InvestorSummary()
@@ -135,6 +139,7 @@ async def load_investors(
             Investment.investor_organization_id,
             Organization.name,
             Investment.amount,
+            Investment.status,
         )
         .join(Organization, Organization.id == Investment.investor_organization_id)
         .where(Investment.recipient_organization_id.in_(organization_ids))
@@ -142,7 +147,7 @@ async def load_investors(
     )
     summaries: dict[UUID, InvestorSummary] = {}
     seen: dict[UUID, set[UUID]] = {}
-    for fund_id, investor_id, name, amount in rows.all():
+    for fund_id, investor_id, name, amount, investment_status in rows.all():
         summary = summaries.setdefault(fund_id, InvestorSummary())
         fund_seen = seen.setdefault(fund_id, set())
         if investor_id not in fund_seen:
@@ -151,6 +156,7 @@ async def load_investors(
             summary.count += 1
             if name.strip().lower().startswith("endurance"):
                 summary.endurance_backed = True
+                summary.commitment_status = investment_status
         if amount is not None:
             summary.known_amount = (summary.known_amount or Decimal(0)) + amount
     return summaries
@@ -199,6 +205,10 @@ def serialize_search_fund(
         name=organization.name,
         website=organization.website,
         headquarters=organization.headquarters,
+        headquarters_city=organization.headquarters_city,
+        headquarters_state_region=organization.headquarters_state_region,
+        headquarters_country=organization.headquarters_country,
+        headquarters_display=organization.headquarters_display,
         status=organization.status,
         search_type=search_fund.search_type,
         phase=search_fund.phase,
@@ -211,7 +221,7 @@ def serialize_search_fund(
         target_ebitda_min=search_fund.target_ebitda_min,
         target_ebitda_max=search_fund.target_ebitda_max,
         gap_search_fund=search_fund.gap_search_fund,
-        commitment_status=search_fund.commitment_status,
+        commitment_status=investors.commitment_status,
         portfolio_companies=portfolio_companies,
         searchers=searchers,
         investors=investors.names,
@@ -232,6 +242,9 @@ async def create_search_fund(
         organization_type=OrganizationType.SEARCH_FUND,
         website=str(payload.website) if payload.website else None,
         headquarters=payload.headquarters,
+        headquarters_city=payload.headquarters_city,
+        headquarters_state_region=payload.headquarters_state_region,
+        headquarters_country=payload.headquarters_country,
     )
     session.add(organization)
     await session.flush()
@@ -243,7 +256,6 @@ async def create_search_fund(
         search_start_date=payload.search_start_date,
         search_end_date=payload.search_end_date,
         gap_search_fund=payload.gap_search_fund,
-        commitment_status=payload.commitment_status,
     )
     # Set targets before adding the fund to the session; see create_person for why.
     try:
@@ -312,7 +324,10 @@ async def update_search_fund(
     search_fund = await get_search_fund_or_404(organization_id, session)
     changes = payload.model_dump(exclude_unset=True, mode="json")
 
-    organization_fields = {"name", "website", "headquarters", "status"}
+    organization_fields = {
+        "name", "website", "headquarters", "headquarters_city", "headquarters_state_region",
+        "headquarters_country", "status",
+    }
     organization_changes = {key: changes.pop(key) for key in organization_fields if key in changes}
 
     # `mode="json"` stringifies date fields, which breaks a bare setattr onto a Date column

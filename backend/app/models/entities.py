@@ -344,8 +344,22 @@ class Organization(TimestampMixin, Base):
     industry_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("industries.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Free-text, kept for records entered before structure existed (or that just don't fit it,
+    # e.g. "Remote"). New/edited records should prefer the structured fields below; `headquarters`
+    # is never parsed to backfill them — see docs/data-model.md.
     headquarters: Mapped[str | None] = mapped_column(String(250), nullable=True)
+    headquarters_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    headquarters_state_region: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    headquarters_country: Mapped[str | None] = mapped_column(String(100), nullable=True)
     status: Mapped[str] = mapped_column(String(50), default="active", nullable=False)
+
+    @property
+    def headquarters_display(self) -> str | None:
+        """The structured fields, joined, when any is set; otherwise the free-text fallback."""
+        structured = ", ".join(
+            part for part in (self.headquarters_city, self.headquarters_state_region, self.headquarters_country) if part
+        )
+        return structured or self.headquarters
 
     industry_ref: Mapped[Industry | None] = relationship(lazy="joined")
 
@@ -392,8 +406,6 @@ class SearchFund(TimestampMixin, Base):
     gap_search_fund: Mapped[bool] = mapped_column(
         default=False, server_default=text("false"), nullable=False
     )
-    commitment_status: Mapped[CommitmentStatus | None] = mapped_column(nullable=True)
-
     organization: Mapped[Organization] = relationship(back_populates="search_fund")
     opportunities: Mapped[list[Opportunity]] = relationship(back_populates="search_fund")
     # What the searcher is looking to buy; each piece is its own child table.

@@ -34,6 +34,9 @@ export async function saveSearchFund(values: SearchFundFormValues, organizationI
     name: values.name.trim(),
     website: values.website?.trim() || null,
     headquarters: values.headquarters?.trim() || null,
+    headquarters_city: values.headquarters_city?.trim() || null,
+    headquarters_state_region: values.headquarters_state_region?.trim() || null,
+    headquarters_country: values.headquarters_country?.trim() || null,
     search_type: values.search_type,
     search_start_date: values.search_start_date || null,
     target_industries: values.target_industries,
@@ -43,7 +46,6 @@ export async function saveSearchFund(values: SearchFundFormValues, organizationI
     target_ebitda_min: values.target_ebitda_min,
     target_ebitda_max: values.target_ebitda_max,
     gap_search_fund: values.gap_search_fund,
-    commitment_status: values.commitment_status,
   };
 
   const response = await request(

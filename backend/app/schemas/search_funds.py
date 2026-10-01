@@ -11,6 +11,9 @@ class SearchFundCreate(BaseModel):
     name: str = Field(min_length=1, max_length=250)
     website: HttpUrl | None = None
     headquarters: str | None = Field(default=None, max_length=250)
+    headquarters_city: str | None = Field(default=None, max_length=100)
+    headquarters_state_region: str | None = Field(default=None, max_length=100)
+    headquarters_country: str | None = Field(default=None, max_length=100)
     search_type: SearchType | None = None
     phase: SearchPhase = SearchPhase.PRE_SEARCH
     search_start_date: date | None = None
@@ -22,13 +25,15 @@ class SearchFundCreate(BaseModel):
     target_ebitda_min: Decimal | None = None
     target_ebitda_max: Decimal | None = None
     gap_search_fund: bool = False
-    commitment_status: CommitmentStatus | None = None
 
 
 class SearchFundUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=250)
     website: HttpUrl | None = None
     headquarters: str | None = Field(default=None, max_length=250)
+    headquarters_city: str | None = Field(default=None, max_length=100)
+    headquarters_state_region: str | None = Field(default=None, max_length=100)
+    headquarters_country: str | None = Field(default=None, max_length=100)
     status: str | None = Field(default=None, max_length=50)
     search_type: SearchType | None = None
     phase: SearchPhase | None = None
@@ -41,7 +46,6 @@ class SearchFundUpdate(BaseModel):
     target_ebitda_min: Decimal | None = None
     target_ebitda_max: Decimal | None = None
     gap_search_fund: bool | None = None
-    commitment_status: CommitmentStatus | None = None
 
 
 class SearcherRead(BaseModel):
@@ -71,6 +75,11 @@ class SearchFundRead(BaseModel):
     name: str
     website: str | None
     headquarters: str | None
+    headquarters_city: str | None
+    headquarters_state_region: str | None
+    headquarters_country: str | None
+    # The structured fields, joined, when any is set; otherwise the free-text `headquarters` above.
+    headquarters_display: str | None
     status: str
     search_type: SearchType | None
     phase: SearchPhase
@@ -83,6 +92,9 @@ class SearchFundRead(BaseModel):
     target_ebitda_min: Decimal | None
     target_ebitda_max: Decimal | None
     gap_search_fund: bool
+    # Derived from the Endurance Investment row for this fund (if any) — see
+    # `Investment.status`/`InvestorSummary`. Not a separately-maintained field: when Endurance
+    # hasn't invested, or has no status recorded on that investment, this is None.
     commitment_status: CommitmentStatus | None
     # Every operating company this fund has acquired — usually zero or one, but a sponsor
     # structure can have several. See PortfolioCompanyRead.
