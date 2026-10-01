@@ -335,7 +335,8 @@ export default function SearchFundDetail({
         status: (status === "Acquired" ? "active" : "completed") as PhaseStatus,
         date: formatMonthYear(fund.search_end_date),
         notReachedLabel: "Not yet acquired",
-        meta: [fund.portfolio_companies.map((company) => company.name).join(", ")],
+        // Rendered as clickable company links directly in the stage JSX instead of plain text.
+        meta: [],
       }
     : status === "Concluded"
       ? {
@@ -366,11 +367,15 @@ export default function SearchFundDetail({
     {
       key: "fund",
       label: "Search Fund",
+      // Once the fund has moved on (Acquired/Concluded), this stage is simply done — a missing
+      // launch date is a gap in the record, not a reason to make a completed stage look stalled.
       status: isSearching ? "active" : "completed",
-      date: isSearching ? FUND_PHASE_LABEL[fund.phase] : (launchLabel ?? "Launch date not on file"),
+      date: isSearching ? FUND_PHASE_LABEL[fund.phase] : (launchLabel ?? "Completed"),
       notReachedLabel: "Not launched",
       meta: [
-        ...(isSearching ? [launchLabel ? `Launched ${launchLabel}` : "Launch date not on file"] : []),
+        // Skip this once the launch date is already the headline above (completed + known) —
+        // otherwise it's the only place the launch date (or its absence) shows at all.
+        ...(isSearching || !launchLabel ? [launchLabel ? `Launched ${launchLabel}` : "Launch date not on file"] : []),
         ...(fund.search_type ? [SEARCH_TYPE_LABELS[fund.search_type]] : []),
       ],
     },
@@ -468,7 +473,20 @@ export default function SearchFundDetail({
                     {item.status === "active" && <span className="eta-current-tag">Current</span>}
                   </div>
                   <div className="eta-stage-date">{item.date ?? (item.status === "planned" ? item.notReachedLabel : "—")}</div>
-                  {item.meta.length > 0 && <div className="eta-stage-meta">{item.meta.join(" · ")}</div>}
+                  {item.key === "operating-company" && hasOperatingCompany ? (
+                    <div className="eta-stage-meta">
+                      {fund.portfolio_companies.map((company, companyIndex) => (
+                        <span key={company.organization_id}>
+                          {companyIndex > 0 && " · "}
+                          <button type="button" className="relationship-card-title" style={{ fontSize: "inherit", fontWeight: "inherit" }} onClick={() => openEditCompany(company.organization_id)}>
+                            {company.name}
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    item.meta.length > 0 && <div className="eta-stage-meta">{item.meta.join(" · ")}</div>
+                  )}
                 </div>
               ))}
             </div>
@@ -513,7 +531,7 @@ export default function SearchFundDetail({
               {fund.searchers.length > 0 && (
                 <div className="relationship-group">
                   <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between" }}>
-                    <span className="dossier-label">Searcher{fund.searchers.length > 1 ? "s" : ""}</span>
+                    <span className="dossier-label">Searcher(s)</span>
                     <button type="button" className="link-button" onClick={() => setAddSearcherOpen(true)}>+ Add Searcher</button>
                   </div>
                   <div className="summary-card-grid two">
@@ -554,7 +572,9 @@ export default function SearchFundDetail({
                       return (
                         <div className="relationship-card" key={company.organization_id}>
                           <div className="relationship-card-head">
-                            <span className="relationship-card-title">{company.name}</span>
+                            <button type="button" className="relationship-card-title" onClick={() => openEditCompany(company.organization_id)}>
+                              {company.name}
+                            </button>
                             <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
                               <span className="relationship-card-type">Operating Company</span>
                               <Dropdown
@@ -579,6 +599,7 @@ export default function SearchFundDetail({
                             </span>
                           </div>
                           <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
+                            <div className="dossier-row"><span className="dossier-row-label">Acquired On</span><span className="dossier-row-value">{formatMonthYear(company.acquired_on) ?? "Not on file"}</span></div>
                             <div className="dossier-row"><span className="dossier-row-label">Sector</span><span className="dossier-row-value">{company.industry ?? "Not on file"}</span></div>
                             <div className="dossier-row"><span className="dossier-row-label">Ownership</span><span className="dossier-row-value">{company.ownership_percentage ? `${Number(company.ownership_percentage)}%` : "Not on file"}</span></div>
                           </div>
@@ -680,7 +701,7 @@ export default function SearchFundDetail({
                   <span className="investor-stat-value">{fund.investor_count}</span>
                 </div>
                 <div className="investor-stat">
-                  <span className="investor-stat-label">Known Search Capital</span>
+                  <span className="investor-stat-label">Known Search Capital Raised</span>
                   <span className="investor-stat-value">{formatMoney(fund.known_investment_amount) ?? "Not on file"}</span>
                 </div>
                 <div className="investor-stat">

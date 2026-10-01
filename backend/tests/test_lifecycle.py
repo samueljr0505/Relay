@@ -161,6 +161,7 @@ async def test_recording_an_acquisition_marks_the_fund_acquired_and_undo_reverts
     assert acquired["phase"] == "acquired"
     assert acquired["search_end_date"] == "2026-09-01"
     assert [c["organization_id"] for c in acquired["portfolio_companies"]] == [company]
+    assert acquired["portfolio_companies"][0]["acquired_on"] == "2026-09-01"
     company_org = (await client.get(f"/api/organizations/{company}")).json()
     assert company_org["parent_organization_id"] == fund
 
@@ -173,6 +174,7 @@ async def test_recording_an_acquisition_marks_the_fund_acquired_and_undo_reverts
     assert reverted["portfolio_companies"] == []
     company_org = (await client.get(f"/api/organizations/{company}")).json()
     assert company_org["parent_organization_id"] is None
+    assert company_org["acquired_on"] is None
 
 
 async def test_a_fund_can_acquire_more_than_one_operating_company_over_time(client: AsyncClient) -> None:
@@ -186,6 +188,7 @@ async def test_a_fund_can_acquire_more_than_one_operating_company_over_time(clie
 
     fund_after_first = (await client.get(f"/api/search-funds/{fund}")).json()
     assert fund_after_first["phase"] == "acquired"
+    assert fund_after_first["search_end_date"] == "2025-09-01"
     assert [c["organization_id"] for c in fund_after_first["portfolio_companies"]] == [company_one]
 
     # A second searcher joins the same fund afterward and brings in a second company; the first
@@ -196,10 +199,16 @@ async def test_a_fund_can_acquire_more_than_one_operating_company_over_time(clie
 
     fund_after_second = (await client.get(f"/api/search-funds/{fund}")).json()
     assert fund_after_second["phase"] == "acquired"
+    # The fund's search ended at the *first* acquisition — a later one doesn't push that date out.
+    assert fund_after_second["search_end_date"] == "2025-09-01"
     assert {c["organization_id"] for c in fund_after_second["portfolio_companies"]} == {
         company_one,
         company_two,
     }
+    # Each company still carries its own true acquisition date.
+    by_id = {c["organization_id"]: c["acquired_on"] for c in fund_after_second["portfolio_companies"]}
+    assert by_id[company_one] == "2025-09-01"
+    assert by_id[company_two] == "2026-01-01"
 
     # Undoing the second acquisition shouldn't revert a fund that still owns the first company.
     undone_second = await client.post(f"/api/people/{second['id']}/lifecycle/undo")
