@@ -6,6 +6,7 @@ import AddInvestorModal from "@/components/add-investor-modal";
 import AddPersonModal from "@/components/add-person-modal";
 import AddPortfolioCompanyModal from "@/components/add-portfolio-company-modal";
 import AddSearcherModal from "@/components/add-searcher-modal";
+import ConcludeSearchModal from "@/components/conclude-search-modal";
 import Dropdown from "@/components/dropdown";
 import EditOperatingCompanyModal from "@/components/edit-operating-company-modal";
 import EditPersonModal from "@/components/edit-person-modal";
@@ -22,6 +23,7 @@ import { deleteInteraction, fetchOrganizationInteractions, fetchPerson } from "@
 import { Interaction, InteractionType, PersonRecord, TeamMember } from "@/features/people/types";
 import {
   COMMITMENT_STATUS_LABELS,
+  FUND_PHASE_LABEL,
   FUND_STATUS_TONE,
   PortfolioCompany,
   SEARCH_TYPE_LABELS,
@@ -124,7 +126,6 @@ export default function SearchFundDetail({
   onEdit,
   onDelete,
   onOpenPerson,
-  onCloseSearch,
   onFundChanged,
   teamMembers,
 }: {
@@ -133,16 +134,13 @@ export default function SearchFundDetail({
   onEdit: () => void;
   onDelete: () => void;
   onOpenPerson: (personId: string) => void;
-  onCloseSearch: () => Promise<void>;
   /** Refreshes the fund list after a searcher is added, so `fund.searchers` picks it up. */
   onFundChanged: () => void;
   teamMembers: TeamMember[];
 }) {
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-  const [confirmingClose, setConfirmingClose] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const [closeError, setCloseError] = useState("");
+  const [concludeModalOpen, setConcludeModalOpen] = useState(false);
   const [addSearcherOpen, setAddSearcherOpen] = useState(false);
   const [addPersonOpen, setAddPersonOpen] = useState(false);
   const [addPortfolioOpen, setAddPortfolioOpen] = useState(false);
@@ -169,6 +167,12 @@ export default function SearchFundDetail({
   const [pendingDeleteInteraction, setPendingDeleteInteraction] = useState<Interaction | null>(null);
   const [deleteInteractionError, setDeleteInteractionError] = useState("");
   const [openInteractionMenuId, setOpenInteractionMenuId] = useState<string | null>(null);
+
+  function refreshInteractions() {
+    return fetchOrganizationInteractions(fund.organization_id)
+      .then((items) => setInteractions(items))
+      .catch(() => undefined);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -277,25 +281,44 @@ export default function SearchFundDetail({
   const revenueRange = formatRange(fund.target_revenue_min, fund.target_revenue_max);
   const ebitdaRange = formatRange(fund.target_ebitda_min, fund.target_ebitda_max);
 
-  async function handleConfirmClose() {
-    setClosing(true);
-    setCloseError("");
-    try {
-      await onCloseSearch();
-      setConfirmingClose(false);
-    } catch (reason) {
-      setCloseError(reason instanceof Error ? reason.message : "Could not close the search.");
-    } finally {
-      setClosing(false);
-    }
-  }
 
-  // How far along the fund is: Searcher(s) -> Search Fund -> Operating Company. Each stage's
-  // status is grounded directly in its own real relationship (who's searching, whether an
-  // operating company is linked) rather than the separately-maintained `phase` field, since the
-  // app doesn't enforce that a fund's phase stays in sync with its actual operating-company link.
+  // How far along the fund is: Searcher(s) -> Search Fund -> Operating Company/Concluded. The
+  // fund itself is "current" for as long as it's genuinely still searching — that's a fact about
+  // `fund.phase`, not about whether a launch date or a searcher happens to be on file yet. Missing
+  // data (no launch date) and a missing relationship (no searcher) are shown as gaps, never as if
+  // the stage itself hadn't started. Concluding a search is a distinct outcome from acquiring a
+  // company — a fund with no operating company can still be Concluded, and that must not be drawn
+  // as an unstarted "Operating Company" stage.
   const hasSearchers = fund.searchers.length > 0;
   const hasOperatingCompany = fund.portfolio_companies.length > 0;
+  const isSearching = status === "Searching";
+  const launchLabel = formatMonthYear(fund.search_start_date);
+  const finalStage = hasOperatingCompany
+    ? {
+        key: "operating-company",
+        label: fund.portfolio_companies.length > 1 ? "Operating Companies" : "Operating Company",
+        status: (status === "Acquired" ? "active" : "completed") as PhaseStatus,
+        date: formatMonthYear(fund.search_end_date),
+        notReachedLabel: "Not yet acquired",
+        meta: [fund.portfolio_companies.map((company) => company.name).join(", ")],
+      }
+    : status === "Concluded"
+      ? {
+          key: "concluded",
+          label: "Concluded",
+          status: "completed" as PhaseStatus,
+          date: formatMonthYear(fund.search_end_date),
+          notReachedLabel: "Not yet acquired",
+          meta: [],
+        }
+      : {
+          key: "operating-company",
+          label: "Operating Company",
+          status: "planned" as PhaseStatus,
+          date: null,
+          notReachedLabel: "Not yet acquired",
+          meta: [],
+        };
   const stages: { key: string; label: string; status: PhaseStatus; date: string | null; notReachedLabel: string; meta: string[] }[] = [
     {
       key: "searcher",
@@ -308,19 +331,15 @@ export default function SearchFundDetail({
     {
       key: "fund",
       label: "Search Fund",
-      status: hasOperatingCompany ? "completed" : hasSearchers ? "active" : "planned",
-      date: formatMonthYear(fund.search_start_date),
+      status: isSearching ? "active" : "completed",
+      date: isSearching ? FUND_PHASE_LABEL[fund.phase] : (launchLabel ?? "Launch date not on file"),
       notReachedLabel: "Not launched",
-      meta: fund.search_type ? [SEARCH_TYPE_LABELS[fund.search_type]] : [],
+      meta: [
+        ...(isSearching ? [launchLabel ? `Launched ${launchLabel}` : "Launch date not on file"] : []),
+        ...(fund.search_type ? [SEARCH_TYPE_LABELS[fund.search_type]] : []),
+      ],
     },
-    {
-      key: "operating-company",
-      label: fund.portfolio_companies.length > 1 ? "Operating Companies" : "Operating Company",
-      status: hasOperatingCompany ? (status === "Concluded" ? "completed" : "active") : "planned",
-      date: formatMonthYear(fund.search_end_date),
-      notReachedLabel: "Not yet acquired",
-      meta: fund.portfolio_companies.length ? [fund.portfolio_companies.map((company) => company.name).join(", ")] : [],
-    },
+    finalStage,
   ];
 
   return (
@@ -367,8 +386,8 @@ export default function SearchFundDetail({
             menuClassName="detail-more-menu"
           >
             {status === "Searching" && (
-              <button type="button" onClick={() => { setMoreMenuOpen(false); setCloseError(""); setConfirmingClose(true); }}>
-                <Sym name="flag" size={15} /> Close Search
+              <button type="button" onClick={() => { setMoreMenuOpen(false); setConcludeModalOpen(true); }}>
+                <Sym name="flag" size={15} /> Conclude Search
               </button>
             )}
             <button type="button" className="danger-item" onClick={() => { setMoreMenuOpen(false); onDelete(); }}>
@@ -595,7 +614,7 @@ export default function SearchFundDetail({
                       <td className="actions-col">
                         <Dropdown label={<Sym name="more_horiz" size={14} />} open={openInvestmentMenuId === item.id} onToggle={() => setOpenInvestmentMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInvestmentMenuId(null)} menuClassName="activity-row-menu">
                           <button type="button" onClick={() => { setOpenInvestmentMenuId(null); setEditingInvestment(item); }}><Sym name="edit" size={14} /> Edit</button>
-                          <button type="button" className="danger-item" onClick={() => { setOpenInvestmentMenuId(null); setPendingDeleteInvestment(item); }}><Sym name="delete" size={14} /> Delete</button>
+                          <button type="button" className="danger-item" onClick={() => { setOpenInvestmentMenuId(null); setPendingDeleteInvestment(item); }}><Sym name="delete" size={14} /> Remove from Fund</button>
                         </Dropdown>
                       </td>
                     </tr>
@@ -655,21 +674,12 @@ export default function SearchFundDetail({
         </div>
       )}
 
-      {confirmingClose && (
-        <div className="modal-backdrop" onMouseDown={() => !closing && setConfirmingClose(false)}>
-          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="modal-title">
-              <div><span>CLOSE SEARCH</span><h2>Close this search?</h2></div>
-              <button onClick={() => setConfirmingClose(false)} aria-label="Close" disabled={closing}>×</button>
-            </div>
-            <p>This records that {fund.name}&apos;s search ended without an acquisition. Its status becomes Concluded.</p>
-            {closeError && <p className="form-error">{closeError}</p>}
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={() => setConfirmingClose(false)} disabled={closing}>Cancel</button>
-              <button type="button" className="dark-action" onClick={handleConfirmClose} disabled={closing}>{closing ? "Closing…" : "Close Search"}</button>
-            </div>
-          </section>
-        </div>
+      {concludeModalOpen && (
+        <ConcludeSearchModal
+          fund={fund}
+          onClose={() => setConcludeModalOpen(false)}
+          onConcluded={() => { onFundChanged(); refreshInteractions(); showToast("Search concluded."); }}
+        />
       )}
 
       {interactionModal && (
@@ -726,7 +736,7 @@ export default function SearchFundDetail({
         <LifecycleModal
           person={lifecycleSearcher}
           onClose={() => setLifecycleSearcher(null)}
-          onChanged={() => { onFundChanged(); showToast("Stage updated."); }}
+          onChanged={() => { onFundChanged(); refreshInteractions(); showToast("Stage updated."); }}
         />
       )}
       {ownershipModalCompany && (
@@ -781,14 +791,14 @@ export default function SearchFundDetail({
         <div className="modal-backdrop" onMouseDown={() => setPendingDeleteInvestment(null)}>
           <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
             <div className="modal-title">
-              <div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div>
+              <div><span>REMOVE INVESTOR</span><h2>Remove from this fund?</h2></div>
               <button onClick={() => setPendingDeleteInvestment(null)} aria-label="Close">×</button>
             </div>
-            <p>Delete {pendingDeleteInvestment.investor_organization_name}&apos;s investment record? This cannot be undone.</p>
+            <p>This removes {pendingDeleteInvestment.investor_organization_name}&apos;s investment record from {fund.name} only — {pendingDeleteInvestment.investor_organization_name} itself, and any other funds it&apos;s invested in, are unaffected. This cannot be undone.</p>
             {deleteInvestmentError && <p className="form-error">{deleteInvestmentError}</p>}
             <div className="modal-buttons">
               <button type="button" className="light-action" onClick={() => setPendingDeleteInvestment(null)}>Cancel</button>
-              <button type="button" className="danger-action confirm-delete" onClick={confirmDeleteInvestment}>Delete</button>
+              <button type="button" className="danger-action confirm-delete" onClick={confirmDeleteInvestment}>Remove</button>
             </div>
           </section>
         </div>
@@ -814,7 +824,7 @@ export default function SearchFundDetail({
         <AddPortfolioCompanyModal
           fund={fund}
           onClose={() => setAddPortfolioOpen(false)}
-          onAdded={() => { onFundChanged(); showToast("Portfolio company added."); }}
+          onAdded={() => { onFundChanged(); refreshInteractions(); showToast("Portfolio company added."); }}
         />
       )}
     </div>

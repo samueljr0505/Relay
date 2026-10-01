@@ -26,6 +26,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models import (
+    Interaction,
+    InteractionType,
     LifecycleCorrection,
     LifecyclePeriod,
     Organization,
@@ -125,6 +127,23 @@ def _check_stage_fields(
 
 async def _search_fund_for(session: AsyncSession, organization_id: UUID) -> SearchFund | None:
     return await session.scalar(select(SearchFund).where(SearchFund.organization_id == organization_id))
+
+
+async def _log_fund_activity(
+    session: AsyncSession, person_id: UUID, organization_id: UUID, summary: str, actor_id: UUID | None
+) -> None:
+    """A lightweight, real activity record for a lifecycle event — shows up on both the person's
+    and the fund's Activity feeds (see `Interaction.organization_id`), never fabricated: only
+    written when there's an actual person and fund involved. Does not commit."""
+    session.add(
+        Interaction(
+            person_id=person_id,
+            organization_id=organization_id,
+            interaction_type=InteractionType.NOTE,
+            summary=summary,
+            logged_by_id=actor_id,
+        )
+    )
 
 
 async def _promote_fellow_searchers(
@@ -229,6 +248,42 @@ async def unlink_operating_company(
     if search_fund is not None and search_fund.phase == SearchPhase.ACQUIRED and remaining is None:
         search_fund.phase = SearchPhase.SEARCHING
         search_fund.search_end_date = None
+
+
+async def conclude_search(
+    session: AsyncSession,
+    search_fund_id: UUID,
+    effective_on: date,
+    *,
+    note: str | None = None,
+    actor_id: UUID | None = None,
+) -> None:
+    """The counterpart to `link_operating_company` for a search that ends without an acquisition:
+    every current searcher at the fund returns to the prospect pool (already a valid move — see
+    ALLOWED_TRANSITIONS) and the fund moves to Closed. Concluded is not Acquired: this never
+    touches or requires an operating company. Does not commit.
+    """
+    search_fund = await _search_fund_for(session, search_fund_id)
+    if search_fund is None:
+        raise LifecycleError("Search fund not found.", status_code=404)
+    searcher_ids = (
+        await session.scalars(
+            select(LifecyclePeriod.person_id).where(
+                LifecyclePeriod.is_current.is_(True),
+                LifecyclePeriod.stage == Stage.SEARCHER,
+                LifecyclePeriod.organization_id == search_fund_id,
+            )
+        )
+    ).all()
+    for person_id in searcher_ids:
+        person = await lock_person_for_lifecycle(session, person_id)
+        if person is None:
+            continue
+        await transition(
+            session, person, Transition(stage=Stage.PROSPECT, effective_on=effective_on, note=note, actor_id=actor_id)
+        )
+    search_fund.phase = SearchPhase.CLOSED
+    search_fund.search_end_date = effective_on
 
 
 async def build_initial_periods(
@@ -344,6 +399,19 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         await link_operating_company(
             session, current.organization_id, organization, effective_on, exclude_person_id=person.id, actor_id=move.actor_id
         )
+        await _log_fund_activity(
+            session,
+            person.id,
+            current.organization_id,
+            f"Acquisition recorded: acquired {organization.name}. "
+            f"{person.first_name} {person.last_name} transitioned from Searcher to Operator.",
+            move.actor_id,
+        )
+    elif current.stage == Stage.SEARCHER and move.stage == Stage.PROSPECT and current.organization_id is not None:
+        summary = f"{person.first_name} {person.last_name} returned to the prospect pool; the search ended without an acquisition."
+        if move.note:
+            summary = f"{summary} {move.note}"
+        await _log_fund_activity(session, person.id, current.organization_id, summary, move.actor_id)
 
     current.is_current = False
     current.ended_on = effective_on
@@ -431,6 +499,7 @@ __all__ = [
     "LifecycleError",
     "Transition",
     "build_initial_periods",
+    "conclude_search",
     "link_operating_company",
     "lock_person_for_lifecycle",
     "transition",

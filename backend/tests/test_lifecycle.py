@@ -302,6 +302,82 @@ async def test_attaching_a_non_operating_company_is_refused(client: AsyncClient)
     assert "not an operating company" in response.json()["detail"]
 
 
+async def fund_activity(client: AsyncClient, fund_id: str) -> list[dict]:
+    response = await client.get(f"/api/organizations/{fund_id}/interactions")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_recording_an_acquisition_logs_activity_on_the_fund(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company = await create_org(client, "ABC Services", "operating_company")
+    person = await create_person(client, {"stage": "prospect"}, first_name="Sarah", last_name="Chen")
+    await move(client, person["id"], stage="searcher", organization_id=fund, effective_on="2026-01-15")
+    await move(client, person["id"], stage="operator", organization_id=company, effective_on="2026-09-01")
+
+    activity = await fund_activity(client, fund)
+    assert len(activity) == 1
+    assert "Acquisition recorded" in activity[0]["summary"]
+    assert "Sarah Chen" in activity[0]["summary"]
+    assert activity[0]["person_id"] == person["id"]
+
+
+async def test_concluding_a_search_returns_searchers_to_prospect_and_closes_the_fund(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    person = await create_person(client, {"stage": "prospect"}, first_name="Sarah", last_name="Chen")
+    await move(client, person["id"], stage="searcher", organization_id=fund, effective_on="2026-01-15")
+
+    response = await client.post(
+        f"/api/search-funds/{fund}/conclude",
+        json={"effective_on": "2026-09-15", "reason": "No suitable deal found", "notes": "Wrapping up."},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["phase"] == "closed"
+    assert body["search_end_date"] == "2026-09-15"
+
+    updated_person = (await client.get(f"/api/people/{person['id']}")).json()
+    assert updated_person["lifecycle_stage"] == "prospect"
+
+    activity = await fund_activity(client, fund)
+    assert len(activity) == 1
+    assert "returned to the prospect pool" in activity[0]["summary"]
+    assert "Reason: No suitable deal found" in activity[0]["summary"]
+    assert "Wrapping up." in activity[0]["summary"]
+
+
+async def test_concluding_a_search_with_no_searchers_is_fine(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    response = await client.post(f"/api/search-funds/{fund}/conclude", json={})
+    assert response.status_code == 200, response.text
+    assert response.json()["phase"] == "closed"
+    assert await fund_activity(client, fund) == []
+
+
+async def test_a_fund_with_an_operating_company_cannot_be_concluded(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company = await create_org(client, "ABC Services", "operating_company")
+    person = await create_person(client, {"stage": "prospect"})
+    await move(client, person["id"], stage="searcher", organization_id=fund, effective_on="2026-01-15")
+    await move(client, person["id"], stage="operator", organization_id=company, effective_on="2026-09-01")
+
+    response = await client.post(f"/api/search-funds/{fund}/conclude", json={})
+    assert response.status_code == 422
+    assert "already acquired" in response.json()["detail"]
+
+
+async def test_an_already_concluded_search_cannot_be_concluded_again(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    first = await client.post(f"/api/search-funds/{fund}/conclude", json={})
+    assert first.status_code == 200, first.text
+
+    second = await client.post(f"/api/search-funds/{fund}/conclude", json={})
+    assert second.status_code == 422
+    assert "already concluded" in second.json()["detail"]
+
+
 @pytest.mark.parametrize(
     ("body", "status_code", "message"),
     [
