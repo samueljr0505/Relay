@@ -255,7 +255,6 @@ async def create_search_fund(
         search_type=payload.search_type,
         phase=payload.phase,
         search_start_date=payload.search_start_date,
-        search_end_date=payload.search_end_date,
         gap_search_fund=payload.gap_search_fund,
     )
     # Set targets before adding the fund to the session; see create_person for why.
@@ -333,9 +332,8 @@ async def update_search_fund(
 
     # `mode="json"` stringifies date fields, which breaks a bare setattr onto a Date column
     # (asyncpg requires a real `date`, not "2025-05-07"). Read the original typed value instead.
-    for date_field in ("search_start_date", "search_end_date"):
-        if date_field in changes:
-            changes[date_field] = getattr(payload, date_field)
+    if "search_start_date" in changes:
+        changes["search_start_date"] = payload.search_start_date
 
     # Target fields live in child tables; read them from the payload so numbers stay Decimals.
     provided = payload.model_fields_set

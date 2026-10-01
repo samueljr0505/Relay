@@ -17,7 +17,6 @@ class SearchFundCreate(BaseModel):
     search_type: SearchType | None = None
     phase: SearchPhase = SearchPhase.PRE_SEARCH
     search_start_date: date | None = None
-    search_end_date: date | None = None
     target_geographies: list[str] | None = None
     target_industries: list[str] | None = None
     target_revenue_min: Decimal | None = None
@@ -38,7 +37,6 @@ class SearchFundUpdate(BaseModel):
     search_type: SearchType | None = None
     phase: SearchPhase | None = None
     search_start_date: date | None = None
-    search_end_date: date | None = None
     target_geographies: list[str] | None = None
     target_industries: list[str] | None = None
     target_revenue_min: Decimal | None = None
@@ -87,6 +85,8 @@ class SearchFundRead(BaseModel):
     search_type: SearchType | None
     phase: SearchPhase
     search_start_date: date | None
+    # Set only by the dedicated acquisition/conclude-search actions — never a generic field edit,
+    # so it can't drift from a company's own `acquired_on` (see PortfolioCompanyRead).
     search_end_date: date | None
     target_geographies: list[str] | None
     target_industries: list[str] | None
