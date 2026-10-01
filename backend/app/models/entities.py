@@ -332,6 +332,10 @@ class Organization(TimestampMixin, Base):
             "parent_organization_id IS NULL OR parent_organization_id <> id",
             name="ck_organizations_not_own_parent",
         ),
+        CheckConstraint(
+            "acquired_on IS NULL OR parent_organization_id IS NOT NULL",
+            name="ck_organizations_acquired_on_requires_parent",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -352,6 +356,10 @@ class Organization(TimestampMixin, Base):
     headquarters_state_region: Mapped[str | None] = mapped_column(String(100), nullable=True)
     headquarters_country: Mapped[str | None] = mapped_column(String(100), nullable=True)
     status: Mapped[str] = mapped_column(String(50), default="active", nullable=False)
+    # Set once, when this organization (an operating company) becomes a child of the search fund
+    # that acquired it — see `link_operating_company`/`unlink_operating_company`. Meaningless for
+    # any organization without a `parent_organization_id`.
+    acquired_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     @property
     def headquarters_display(self) -> str | None:

@@ -205,10 +205,15 @@ async def link_operating_company(
             status_code=409,
         )
     operating_company.parent_organization_id = search_fund_id
+    operating_company.acquired_on = effective_on
     search_fund = await _search_fund_for(session, search_fund_id)
     if search_fund is not None:
         search_fund.phase = SearchPhase.ACQUIRED
-        search_fund.search_end_date = effective_on
+        # Only the *first* acquisition ends the search — a fund with several companies (CCV/sponsor
+        # structures) keeps the date its search actually ended, not whichever company was linked
+        # most recently. Each company's own `acquired_on` (set above) still has its own true date.
+        if search_fund.search_end_date is None:
+            search_fund.search_end_date = effective_on
     await _promote_fellow_searchers(
         session, search_fund_id, operating_company.id, effective_on, exclude_person_id=exclude_person_id, actor_id=actor_id
     )
@@ -237,6 +242,7 @@ async def unlink_operating_company(
         operating_company = await session.get(Organization, operating_company_id)
         if operating_company is not None and operating_company.parent_organization_id == search_fund_id:
             operating_company.parent_organization_id = None
+            operating_company.acquired_on = None
             await session.flush()
     remaining = await session.scalar(
         select(Organization.id).where(

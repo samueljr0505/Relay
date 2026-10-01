@@ -64,6 +64,9 @@ class PortfolioCompanyRead(BaseModel):
     organization_id: UUID
     name: str
     industry: str | None
+    # When this company became a child of this fund — see `link_operating_company`. Distinct from
+    # `ownership_effective_from`, which is about a separately-recorded ownership *stake*.
+    acquired_on: date | None
     ownership_percentage: Decimal | None
     ownership_effective_from: date | None
 

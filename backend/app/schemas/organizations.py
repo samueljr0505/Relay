@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
@@ -46,5 +46,8 @@ class OrganizationRead(BaseModel):
     headquarters_country: str | None
     headquarters_display: str | None
     status: str
+    # Set only by the acquisition workflow (see `link_operating_company`), never directly editable
+    # here — not included in OrganizationCreate/Update.
+    acquired_on: date | None
     created_at: datetime
     updated_at: datetime

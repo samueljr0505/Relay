@@ -24,6 +24,9 @@ export type PortfolioCompany = {
   organization_id: string;
   name: string;
   industry: string | null;
+  /** When this company became a child of this fund (the acquisition date) — distinct from
+   * ownership_effective_from, which is about a separately-recorded ownership stake. */
+  acquired_on: string | null;
   ownership_percentage: string | null;
   ownership_effective_from: string | null;
 };

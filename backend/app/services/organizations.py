@@ -139,6 +139,7 @@ async def delete_organizations(session: AsyncSession, organization_ids: list[UUI
         for child in organization.children:
             if child not in organizations:
                 child.parent_organization_id = None
+                child.acquired_on = None
     await session.flush()
     for organization in organizations:
         if organization.search_fund is not None:

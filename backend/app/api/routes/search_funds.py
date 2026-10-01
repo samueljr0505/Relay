@@ -195,6 +195,7 @@ def serialize_search_fund(
             organization_id=company.id,
             name=company.name,
             industry=company.industry,
+            acquired_on=company.acquired_on,
             ownership_percentage=ownership[company.id].ownership_percentage if company.id in ownership else None,
             ownership_effective_from=ownership[company.id].effective_from if company.id in ownership else None,
         )
