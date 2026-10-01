@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import AddInvestorModal from "@/components/add-investor-modal";
+import AddOpportunityModal from "@/components/add-opportunity-modal";
 import AddPersonModal from "@/components/add-person-modal";
 import AddPortfolioCompanyModal from "@/components/add-portfolio-company-modal";
 import AddSearcherModal from "@/components/add-searcher-modal";
@@ -16,6 +17,8 @@ import OwnershipModal from "@/components/ownership-modal";
 import { showToast } from "@/components/toast";
 import { deleteInvestment, fetchInvestments } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
+import { deleteOpportunity, fetchOpportunities } from "@/features/opportunities/api";
+import { OPPORTUNITY_SOURCE_LABELS, OPPORTUNITY_STAGE_LABELS, OpportunityRecord } from "@/features/opportunities/types";
 import { fetchOrganization, OrganizationRecord } from "@/features/organizations/api";
 import { deleteOwnership, fetchOwnership } from "@/features/ownership/api";
 import { OwnershipRecord } from "@/features/ownership/types";
@@ -117,8 +120,9 @@ function StatusPill({ phase }: { phase: SearchPhase }) {
 }
 
 type PhaseStatus = "completed" | "active" | "planned";
-const TABS = ["Overview", "Search Capital & Investors", "Activity"] as const;
+const TABS = ["Overview", "Pipeline", "Search Capital & Investors", "Activity"] as const;
 type Tab = (typeof TABS)[number];
+const CLOSED_OPPORTUNITY_STAGES = new Set(["closed", "passed"]);
 
 export default function SearchFundDetail({
   fund,
@@ -160,6 +164,13 @@ export default function SearchFundDetail({
   const [pendingDeleteInvestment, setPendingDeleteInvestment] = useState<InvestmentRecord | null>(null);
   const [deleteInvestmentError, setDeleteInvestmentError] = useState("");
   const [openInvestmentMenuId, setOpenInvestmentMenuId] = useState<string | null>(null);
+  const [opportunities, setOpportunities] = useState<OpportunityRecord[]>([]);
+  const [opportunitiesLoaded, setOpportunitiesLoaded] = useState(false);
+  const [opportunityModal, setOpportunityModal] = useState(false);
+  const [editingOpportunity, setEditingOpportunity] = useState<OpportunityRecord | null>(null);
+  const [pendingDeleteOpportunity, setPendingDeleteOpportunity] = useState<OpportunityRecord | null>(null);
+  const [deleteOpportunityError, setDeleteOpportunityError] = useState("");
+  const [openOpportunityMenuId, setOpenOpportunityMenuId] = useState<string | null>(null);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [interactionsLoaded, setInteractionsLoaded] = useState(false);
   const [interactionModal, setInteractionModal] = useState(false);
@@ -203,6 +214,30 @@ export default function SearchFundDetail({
       .finally(() => { if (!cancelled) setInvestmentsLoaded(true); });
     return () => { cancelled = true; };
   }, [fund.organization_id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the "loaded" flag when the fund changes, before that fund's own fetch resolves
+    setOpportunitiesLoaded(false);
+    fetchOpportunities(fund.organization_id)
+      .then((items) => { if (!cancelled) setOpportunities(items); })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setOpportunitiesLoaded(true); });
+    return () => { cancelled = true; };
+  }, [fund.organization_id]);
+
+  async function confirmDeleteOpportunity() {
+    if (!pendingDeleteOpportunity) return;
+    setDeleteOpportunityError("");
+    try {
+      await deleteOpportunity(pendingDeleteOpportunity.id);
+      setOpportunities((current) => current.filter((item) => item.id !== pendingDeleteOpportunity.id));
+      setPendingDeleteOpportunity(null);
+      showToast("Opportunity deleted.");
+    } catch (error) {
+      setDeleteOpportunityError(error instanceof Error ? error.message : "Could not delete this opportunity.");
+    }
+  }
 
   function currentStakeFor(companyOrganizationId: string): OwnershipRecord | undefined {
     return ownership.find((record) => record.owned_organization_id === companyOrganizationId && !record.effective_to);
@@ -401,6 +436,7 @@ export default function SearchFundDetail({
               {tab}
               {tab === "Activity" && <span>{interactions.length}</span>}
               {tab === "Search Capital & Investors" && <span>{fund.investor_count}</span>}
+              {tab === "Pipeline" && <span>{opportunities.length}</span>}
             </button>
           ))}
         </div>
@@ -568,6 +604,70 @@ export default function SearchFundDetail({
             </div>
           )}
         </>
+      )}
+
+      {activeTab === "Pipeline" && (
+        <div className="detail-card">
+          {!opportunitiesLoaded ? null : opportunities.length ? (
+            <>
+              <div className="investor-stats">
+                <div className="investor-stat">
+                  <span className="investor-stat-label">Total Targets</span>
+                  <span className="investor-stat-value">{opportunities.length}</span>
+                </div>
+                <div className="investor-stat">
+                  <span className="investor-stat-label">Active</span>
+                  <span className="investor-stat-value">{opportunities.filter((item) => !CLOSED_OPPORTUNITY_STAGES.has(item.stage)).length}</span>
+                </div>
+                <div className="investor-stat">
+                  <span className="investor-stat-label">Closed</span>
+                  <span className="investor-stat-value">{opportunities.filter((item) => item.stage === "closed").length}</span>
+                </div>
+              </div>
+              <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+                <span className="dossier-label">Target Companies</span>
+                <button type="button" className="link-button" onClick={() => setOpportunityModal(true)}>+ Add Opportunity</button>
+              </div>
+              <table className="investor-table">
+                <thead>
+                  <tr>
+                    <th>Target Company</th>
+                    <th>Stage</th>
+                    <th>Source</th>
+                    <th>Owner</th>
+                    <th>Purchase Price</th>
+                    <th>Target Close</th>
+                    <th className="actions-col"><span className="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {opportunities.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.target_company_name}</strong></td>
+                      <td>{OPPORTUNITY_STAGE_LABELS[item.stage]}</td>
+                      <td>{OPPORTUNITY_SOURCE_LABELS[item.source]}</td>
+                      <td>{item.owner_person_name ?? "Unassigned"}</td>
+                      <td>{formatMoney(item.purchase_price) ?? "Not on file"}</td>
+                      <td>{formatMonthYear(item.target_close_date) ?? "Not on file"}</td>
+                      <td className="actions-col">
+                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openOpportunityMenuId === item.id} onToggle={() => setOpenOpportunityMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenOpportunityMenuId(null)} menuClassName="activity-row-menu">
+                          <button type="button" onClick={() => { setOpenOpportunityMenuId(null); setEditingOpportunity(item); }}><Sym name="edit" size={14} /> Edit</button>
+                          <button type="button" className="danger-item" onClick={() => { setOpenOpportunityMenuId(null); setPendingDeleteOpportunity(item); }}><Sym name="delete" size={14} /> Delete</button>
+                        </Dropdown>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : (
+            <div className="detail-empty-state">
+              <p className="detail-empty-title">No opportunities yet</p>
+              <p className="detail-empty-body">Track a target company this fund is pursuing, even before an LOI or purchase price is known.</p>
+              <button type="button" className="dark-action" onClick={() => setOpportunityModal(true)}><Sym name="apartment" size={15} /> Add Opportunity</button>
+            </div>
+          )}
+        </div>
       )}
 
       {activeTab === "Search Capital & Investors" && (
@@ -799,6 +899,42 @@ export default function SearchFundDetail({
             <div className="modal-buttons">
               <button type="button" className="light-action" onClick={() => setPendingDeleteInvestment(null)}>Cancel</button>
               <button type="button" className="danger-action confirm-delete" onClick={confirmDeleteInvestment}>Remove</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {opportunityModal && (
+        <AddOpportunityModal
+          fundOrganizationId={fund.organization_id}
+          fundName={fund.name}
+          searchers={fund.searchers}
+          onClose={() => setOpportunityModal(false)}
+          onSaved={(saved) => { setOpportunities((current) => [saved, ...current]); showToast("Opportunity added."); }}
+        />
+      )}
+      {editingOpportunity && (
+        <AddOpportunityModal
+          fundOrganizationId={fund.organization_id}
+          fundName={fund.name}
+          searchers={fund.searchers}
+          opportunity={editingOpportunity}
+          onClose={() => setEditingOpportunity(null)}
+          onSaved={(saved) => { setOpportunities((current) => current.map((item) => (item.id === saved.id ? saved : item))); showToast("Opportunity updated."); }}
+        />
+      )}
+      {pendingDeleteOpportunity && (
+        <div className="modal-backdrop" onMouseDown={() => setPendingDeleteOpportunity(null)}>
+          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="modal-title">
+              <div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div>
+              <button onClick={() => setPendingDeleteOpportunity(null)} aria-label="Close">×</button>
+            </div>
+            <p>Delete the opportunity with {pendingDeleteOpportunity.target_company_name}? This cannot be undone.</p>
+            {deleteOpportunityError && <p className="form-error">{deleteOpportunityError}</p>}
+            <div className="modal-buttons">
+              <button type="button" className="light-action" onClick={() => setPendingDeleteOpportunity(null)}>Cancel</button>
+              <button type="button" className="danger-action confirm-delete" onClick={confirmDeleteOpportunity}>Delete</button>
             </div>
           </section>
         </div>
