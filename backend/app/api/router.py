@@ -6,6 +6,7 @@ from app.api.routes.interactions import router as interactions_router
 from app.api.routes.investments import router as investments_router
 from app.api.routes.lifecycle import router as lifecycle_router
 from app.api.routes.organizations import router as organizations_router
+from app.api.routes.operating_companies import router as operating_companies_router
 from app.api.routes.opportunities import router as opportunities_router
 from app.api.routes.ownership import router as ownership_router
 from app.api.routes.people import router as people_router
@@ -24,5 +25,6 @@ api_router.include_router(education_router)
 api_router.include_router(ownership_router)
 api_router.include_router(investments_router)
 api_router.include_router(opportunities_router)
+api_router.include_router(operating_companies_router)
 
 __all__ = ["api_router"]

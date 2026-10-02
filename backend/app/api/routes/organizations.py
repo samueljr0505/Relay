@@ -3,11 +3,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app.api.errors import organization_http_error
 from app.db.session import get_db_session
-from app.models import Organization, OrganizationType, SearchFund
-from app.schemas.organizations import OrganizationCreate, OrganizationRead, OrganizationUpdate
+from app.models import Organization, OrganizationRole, OrganizationType, SearchFund
+from app.schemas.organizations import (
+    OrganizationCreate,
+    OrganizationRead,
+    OrganizationRoleRead,
+    OrganizationUpdate,
+)
 from app.services.details import set_organization_industry
 from app.services.organizations import (
     OrganizationRuleError,
@@ -107,6 +113,33 @@ async def update_organization(
     await session.commit()
     await session.refresh(organization)
     return organization
+
+
+@router.get("/{organization_id}/roles", response_model=list[OrganizationRoleRead])
+async def list_organization_roles(
+    organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> list[OrganizationRoleRead]:
+    """Who has a non-lifecycle affiliation here (e.g. board member, advisor) — see
+    `PersonRoleCreate`, which is the only way these are created, from the Person record."""
+    await get_organization_or_404(organization_id, session)
+    result = await session.scalars(
+        select(OrganizationRole)
+        .where(OrganizationRole.organization_id == organization_id)
+        .options(joinedload(OrganizationRole.person))
+        .order_by(OrganizationRole.starts_at.desc().nullslast())
+    )
+    return [
+        OrganizationRoleRead(
+            id=role.id,
+            person_id=role.person_id,
+            person_name=f"{role.person.first_name} {role.person.last_name}",
+            role_type=role.role_type,
+            title=role.title,
+            starts_at=role.starts_at,
+            ends_at=role.ends_at,
+        )
+        for role in result.all()
+    ]
 
 
 @router.delete("/{organization_id}", status_code=status.HTTP_204_NO_CONTENT)

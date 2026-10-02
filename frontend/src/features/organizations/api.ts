@@ -4,9 +4,26 @@ export type OrganizationRecord = {
   id: string;
   name: string;
   organization_type: OrganizationType;
+  parent_organization_id?: string | null;
   industry?: string | null;
   website?: string | null;
   headquarters?: string | null;
+  headquarters_display?: string | null;
+  status?: string;
+  /** Set only by the acquisition workflow — never directly editable. */
+  acquired_on?: string | null;
+};
+
+export type RoleType = "investor" | "advisor" | "board_member" | "broker" | "lender" | "other";
+
+export type OrganizationRoleRecord = {
+  id: string;
+  person_id: string;
+  person_name: string;
+  role_type: RoleType;
+  title: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -21,6 +38,27 @@ export async function fetchOrganization(organizationId: string): Promise<Organiz
   const response = await fetch(`${apiUrl}/api/organizations/${organizationId}`);
   if (!response.ok) throw new Error("Could not load this organization.");
   return response.json();
+}
+
+/** Who has a non-lifecycle affiliation here (e.g. board member) — read-only; created and edited
+ * from the Person record, not here. */
+export async function fetchOrganizationRoles(organizationId: string): Promise<OrganizationRoleRecord[]> {
+  const response = await fetch(`${apiUrl}/api/organizations/${organizationId}/roles`);
+  if (!response.ok) throw new Error("Could not load this organization's roles.");
+  return response.json();
+}
+
+export async function deleteOrganization(organizationId: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/organizations/${organizationId}`, { method: "DELETE" });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail ?? "Could not delete this organization.");
+  }
 }
 
 export async function createOrganization(name: string, type: OrganizationType): Promise<OrganizationRecord> {

@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
-from app.models.entities import OrganizationType
+from app.models.entities import OrganizationType, RoleType
 
 
 class OrganizationCreate(BaseModel):
@@ -51,3 +51,19 @@ class OrganizationRead(BaseModel):
     acquired_on: date | None
     created_at: datetime
     updated_at: datetime
+
+
+class OrganizationRoleRead(BaseModel):
+    """The mirror of `PersonRoleRead` (see app.schemas.people) from the organization's side: who
+    has a non-lifecycle affiliation here, such as a board seat. Always read-only from this side —
+    roles are created and edited from the Person record (`PersonRoleCreate`)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    person_id: UUID
+    person_name: str
+    role_type: RoleType
+    title: str | None
+    starts_at: date | None
+    ends_at: date | None
