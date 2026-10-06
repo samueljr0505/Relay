@@ -172,7 +172,13 @@ def lifecycle_http_error(error: LifecycleError) -> HTTPException:
 
 
 # Flat fields the API accepts that are stored in child tables rather than on `people`.
-DETAIL_FIELDS = {"mba_school", "undergrad_school", "graduation_year", "lead_source", "endurance_leads"}
+DETAIL_FIELDS = {
+    "mba_school",
+    "undergrad_school",
+    "graduation_year",
+    "lead_source",
+    "endurance_leads",
+}
 
 
 async def apply_details(

@@ -25,9 +25,7 @@ from app.services.organizations import (
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
 
-async def get_organization_or_404(
-    organization_id: UUID, session: AsyncSession
-) -> Organization:
+async def get_organization_or_404(organization_id: UUID, session: AsyncSession) -> Organization:
     organization = await session.get(Organization, organization_id)
     if organization is None:
         raise HTTPException(status_code=404, detail="Organization not found")

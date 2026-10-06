@@ -96,20 +96,26 @@ async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncC
     assert before["endurance_backed"] is False
 
     await client.post(
-        f"/api/organizations/{company['id']}/investments", json={"investor_organization_id": other["id"]}
+        f"/api/organizations/{company['id']}/investments",
+        json={"investor_organization_id": other["id"]},
     )
-    still_false = next(c for c in await list_companies(client) if c["organization_id"] == company["id"])
+    still_false = next(
+        c for c in await list_companies(client) if c["organization_id"] == company["id"]
+    )
     assert still_false["endurance_backed"] is False
 
     endurance = await create_org(client, "Endurance Capital Fund II", "investor")
     await client.post(
-        f"/api/organizations/{company['id']}/investments", json={"investor_organization_id": endurance["id"]}
+        f"/api/organizations/{company['id']}/investments",
+        json={"investor_organization_id": endurance["id"]},
     )
     after = next(c for c in await list_companies(client) if c["organization_id"] == company["id"])
     assert after["endurance_backed"] is True
 
 
-async def test_an_exited_operator_no_longer_counts_as_a_current_operator(client: AsyncClient) -> None:
+async def test_an_exited_operator_no_longer_counts_as_a_current_operator(
+    client: AsyncClient,
+) -> None:
     fund = await create_org(client, "Vanderbilt Partners", "search_fund")
     company = await create_org(client, "ABC Fire & Safety", "operating_company")
     person = await create_person(client, "Sarah", "Chen", lifecycle={"stage": "prospect"})
@@ -123,7 +129,11 @@ async def test_an_exited_operator_no_longer_counts_as_a_current_operator(client:
     )
     await client.post(
         f"/api/people/{person['id']}/lifecycle/transitions",
-        json={"stage": "exited_operator", "organization_id": company["id"], "effective_on": "2026-01-01"},
+        json={
+            "stage": "exited_operator",
+            "organization_id": company["id"],
+            "effective_on": "2026-01-01",
+        },
     )
 
     companies = await list_companies(client)
@@ -131,7 +141,9 @@ async def test_an_exited_operator_no_longer_counts_as_a_current_operator(client:
     assert row["operators"] == []
 
 
-async def test_a_board_member_can_be_added_from_the_company_and_removed(client: AsyncClient) -> None:
+async def test_a_board_member_can_be_added_from_the_company_and_removed(
+    client: AsyncClient,
+) -> None:
     company = await create_org(client, "ABC Fire & Safety", "operating_company")
     person = await create_person(client, "Dan", "Rivera")
 
@@ -167,7 +179,9 @@ async def test_role_creation_is_guarded(client: AsyncClient) -> None:
     )
     assert unknown_person.status_code == 422
 
-    unknown_org = await client.post(f"/api/organizations/{missing}/roles", json={"person_id": person["id"]})
+    unknown_org = await client.post(
+        f"/api/organizations/{missing}/roles", json={"person_id": person["id"]}
+    )
     assert unknown_org.status_code == 404
 
     backwards = await client.post(
@@ -176,9 +190,13 @@ async def test_role_creation_is_guarded(client: AsyncClient) -> None:
     )
     assert backwards.status_code == 422
 
-    first = await client.post(f"/api/organizations/{company['id']}/roles", json={"person_id": person["id"]})
+    first = await client.post(
+        f"/api/organizations/{company['id']}/roles", json={"person_id": person["id"]}
+    )
     assert first.status_code == 201
-    duplicate = await client.post(f"/api/organizations/{company['id']}/roles", json={"person_id": person["id"]})
+    duplicate = await client.post(
+        f"/api/organizations/{company['id']}/roles", json={"person_id": person["id"]}
+    )
     assert duplicate.status_code == 409
 
     # A seat that has ended doesn't block a new one.
@@ -191,13 +209,16 @@ async def test_role_creation_is_guarded(client: AsyncClient) -> None:
     assert (await client.delete(f"/api/organizations/roles/{missing}")).status_code == 404
 
 
-async def test_bulk_delete_removes_unused_companies_and_is_all_or_nothing(client: AsyncClient) -> None:
+async def test_bulk_delete_removes_unused_companies_and_is_all_or_nothing(
+    client: AsyncClient,
+) -> None:
     free_a = await create_org(client, "Free A", "operating_company")
     free_b = await create_org(client, "Free B", "operating_company")
     in_use = await create_org(client, "In Use", "operating_company")
     investor = await create_org(client, "Peterson Partners ETA I", "investor")
     await client.post(
-        f"/api/organizations/{in_use['id']}/investments", json={"investor_organization_id": investor["id"]}
+        f"/api/organizations/{in_use['id']}/investments",
+        json={"investor_organization_id": investor["id"]},
     )
 
     refused = await client.request(

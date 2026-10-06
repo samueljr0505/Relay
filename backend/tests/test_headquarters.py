@@ -9,7 +9,11 @@ from httpx import AsyncClient
 async def test_headquarters_display_falls_back_to_the_free_text_value(client: AsyncClient) -> None:
     created = await client.post(
         "/api/organizations",
-        json={"name": "ABC Fire & Safety", "organization_type": "operating_company", "headquarters": "Austin, TX"},
+        json={
+            "name": "ABC Fire & Safety",
+            "organization_type": "operating_company",
+            "headquarters": "Austin, TX",
+        },
     )
     assert created.status_code == 201, created.text
     body = created.json()
@@ -19,7 +23,9 @@ async def test_headquarters_display_falls_back_to_the_free_text_value(client: As
     assert body["headquarters_display"] == "Austin, TX"
 
 
-async def test_structured_fields_take_precedence_over_the_free_text_value(client: AsyncClient) -> None:
+async def test_structured_fields_take_precedence_over_the_free_text_value(
+    client: AsyncClient,
+) -> None:
     created = await client.post(
         "/api/organizations",
         json={
@@ -38,13 +44,21 @@ async def test_structured_fields_take_precedence_over_the_free_text_value(client
 async def test_structured_headquarters_can_be_added_later_via_patch(client: AsyncClient) -> None:
     created = await client.post(
         "/api/organizations",
-        json={"name": "ABC Fire & Safety", "organization_type": "operating_company", "headquarters": "Austin, TX"},
+        json={
+            "name": "ABC Fire & Safety",
+            "organization_type": "operating_company",
+            "headquarters": "Austin, TX",
+        },
     )
     organization_id = created.json()["id"]
 
     updated = await client.patch(
         f"/api/organizations/{organization_id}",
-        json={"headquarters_city": "Austin", "headquarters_state_region": "TX", "headquarters_country": "USA"},
+        json={
+            "headquarters_city": "Austin",
+            "headquarters_state_region": "TX",
+            "headquarters_country": "USA",
+        },
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["headquarters_display"] == "Austin, TX, USA"

@@ -105,7 +105,9 @@ async def load_searchers(
     for organization_id, person_id, first_name, last_name in rows.all():
         fund_searchers = searchers.setdefault(organization_id, [])
         if all(existing.person_id != person_id for existing in fund_searchers):
-            fund_searchers.append(SearcherRead(person_id=person_id, name=f"{first_name} {last_name}"))
+            fund_searchers.append(
+                SearcherRead(person_id=person_id, name=f"{first_name} {last_name}")
+            )
     return searchers
 
 
@@ -196,8 +198,12 @@ def serialize_search_fund(
             name=company.name,
             industry=company.industry,
             acquired_on=company.acquired_on,
-            ownership_percentage=ownership[company.id].ownership_percentage if company.id in ownership else None,
-            ownership_effective_from=ownership[company.id].effective_from if company.id in ownership else None,
+            ownership_percentage=ownership[company.id].ownership_percentage
+            if company.id in ownership
+            else None,
+            ownership_effective_from=ownership[company.id].effective_from
+            if company.id in ownership
+            else None,
         )
         for company in operating_companies_of(organization)
     ]
@@ -325,8 +331,13 @@ async def update_search_fund(
     changes = payload.model_dump(exclude_unset=True, mode="json")
 
     organization_fields = {
-        "name", "website", "headquarters", "headquarters_city", "headquarters_state_region",
-        "headquarters_country", "status",
+        "name",
+        "website",
+        "headquarters",
+        "headquarters_city",
+        "headquarters_state_region",
+        "headquarters_country",
+        "status",
     }
     organization_changes = {key: changes.pop(key) for key in organization_fields if key in changes}
 
@@ -390,7 +401,11 @@ async def update_search_fund(
     return await search_fund_read(session, organization_id)
 
 
-@router.post("/{organization_id}/portfolio-companies", response_model=SearchFundRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{organization_id}/portfolio-companies",
+    response_model=SearchFundRead,
+    status_code=status.HTTP_201_CREATED,
+)
 async def add_portfolio_company(
     organization_id: UUID,
     payload: AddPortfolioCompanyRequest,
@@ -438,10 +453,16 @@ async def conclude_search_fund(
         raise HTTPException(status_code=422, detail="This search has already concluded.")
 
     effective_on = payload.effective_on or datetime.now(UTC).date()
-    note_parts = [part for part in (f"Reason: {payload.reason}" if payload.reason else None, payload.notes) if part]
+    note_parts = [
+        part
+        for part in (f"Reason: {payload.reason}" if payload.reason else None, payload.notes)
+        if part
+    ]
     note = " — ".join(note_parts) or None
     try:
-        await conclude_search(session, organization_id, effective_on, note=note, actor_id=payload.actor_id)
+        await conclude_search(
+            session, organization_id, effective_on, note=note, actor_id=payload.actor_id
+        )
     except LifecycleError as error:
         await session.rollback()
         raise HTTPException(status_code=error.status_code, detail=error.message) from error

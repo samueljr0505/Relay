@@ -42,7 +42,10 @@ def serialize_ownership(record: OwnershipRelationship) -> OwnershipRelationshipR
 
 
 async def require_organization(organization_id: UUID, session: AsyncSession) -> None:
-    if await session.scalar(select(Organization.id).where(Organization.id == organization_id)) is None:
+    if (
+        await session.scalar(select(Organization.id).where(Organization.id == organization_id))
+        is None
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
 
 
@@ -125,7 +128,9 @@ async def update_ownership(
 ) -> OwnershipRelationshipRead:
     record = await session.get(OwnershipRelationship, ownership_id)
     if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ownership record not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Ownership record not found"
+        )
     changes = payload.model_dump(exclude_unset=True)
     for field, value in changes.items():
         setattr(record, field, value)
@@ -141,6 +146,8 @@ async def delete_ownership(
 ) -> None:
     record = await session.get(OwnershipRelationship, ownership_id)
     if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ownership record not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Ownership record not found"
+        )
     await session.delete(record)
     await session.commit()

@@ -365,7 +365,13 @@ class Organization(TimestampMixin, Base):
     def headquarters_display(self) -> str | None:
         """The structured fields, joined, when any is set; otherwise the free-text fallback."""
         structured = ", ".join(
-            part for part in (self.headquarters_city, self.headquarters_state_region, self.headquarters_country) if part
+            part
+            for part in (
+                self.headquarters_city,
+                self.headquarters_state_region,
+                self.headquarters_country,
+            )
+            if part
         )
         return structured or self.headquarters
 
@@ -571,7 +577,9 @@ class TeamMember(TimestampMixin, Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
-    is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        default=True, server_default=text("true"), nullable=False
+    )
 
 
 # Which team members lead a relationship with a person. Many-to-many, so it is a plain link table.
@@ -737,7 +745,10 @@ Person.__mapper__.add_property(
     "last_contact_at",
     column_property(
         select(func.max(Interaction.occurred_at))
-        .where(Interaction.person_id == Person.id, Interaction.interaction_type.in_(CONTACT_INTERACTION_TYPES))
+        .where(
+            Interaction.person_id == Person.id,
+            Interaction.interaction_type.in_(CONTACT_INTERACTION_TYPES),
+        )
         .correlate_except(Interaction)
         .scalar_subquery()
     ),

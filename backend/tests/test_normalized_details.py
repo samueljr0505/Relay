@@ -66,7 +66,9 @@ async def test_people_search_matches_a_full_first_and_last_name(client: AsyncCli
     await create_person(client, "Ryan", last_name="Paul")
     await create_person(client, "Ryan", last_name="Smith")
     response = await client.get("/api/people", params={"q": "Ryan Paul"})
-    assert [p["first_name"] + " " + p["last_name"] for p in response.json()["items"]] == ["Ryan Paul"]
+    assert [p["first_name"] + " " + p["last_name"] for p in response.json()["items"]] == [
+        "Ryan Paul"
+    ]
 
 
 async def test_people_search_finds_them_by_search_fund_or_employer(client: AsyncClient) -> None:
@@ -75,7 +77,9 @@ async def test_people_search_finds_them_by_search_fund_or_employer(client: Async
         client, "Ann", lifecycle={"stage": "searcher", "organization_id": fund["id"]}
     )
     bo = await create_person(client, "Bo")
-    await client.post(f"/api/people/{bo['id']}/employment", json={"employer_name": "McKinsey & Company"})
+    await client.post(
+        f"/api/people/{bo['id']}/employment", json={"employer_name": "McKinsey & Company"}
+    )
 
     by_fund = await client.get("/api/people", params={"q": "vanderbilt"})
     assert [p["first_name"] for p in by_fund.json()["items"]] == ["Ann"]
@@ -129,7 +133,10 @@ async def test_education_records_can_be_listed_added_edited_and_deleted(
     )
     assert added.status_code == 201, added.text
     assert added.json()["school_name"] == "INSEAD"
-    assert await count(session_factory, "SELECT count(*) FROM schools WHERE lower(name) = 'insead'") == 1
+    assert (
+        await count(session_factory, "SELECT count(*) FROM schools WHERE lower(name) = 'insead'")
+        == 1
+    )
 
     updated = await client.patch(
         f"/api/education/{added.json()['id']}", json={"graduation_year": 2016}
@@ -148,12 +155,18 @@ async def test_education_validation(client: AsyncClient) -> None:
     # A second MBA conflicts with the one already on file.
     duplicate = await client.post(base, json={"degree_type": "mba", "school": "Kellogg"})
     assert duplicate.status_code == 409
-    assert (await client.post(base, json={"degree_type": "carrier pigeon", "school": "X"})).status_code == 422
+    assert (
+        await client.post(base, json={"degree_type": "carrier pigeon", "school": "X"})
+    ).status_code == 422
     missing_id = "00000000-0000-0000-0000-000000000000"
     assert (
-        await client.post(f"/api/people/{missing_id}/education", json={"degree_type": "mba", "school": "X"})
+        await client.post(
+            f"/api/people/{missing_id}/education", json={"degree_type": "mba", "school": "X"}
+        )
     ).status_code == 404
-    assert (await client.patch(f"/api/education/{missing_id}", json={"graduation_year": 2020})).status_code == 404
+    assert (
+        await client.patch(f"/api/education/{missing_id}", json={"graduation_year": 2020})
+    ).status_code == 404
     assert (await client.delete(f"/api/education/{missing_id}")).status_code == 404
 
 
@@ -210,7 +223,9 @@ async def test_industry_is_shared_between_organizations(
 
     cleared = await client.patch(f"/api/organizations/{first['id']}", json={"industry": None})
     assert cleared.json()["industry"] is None
-    assert (await client.get(f"/api/organizations/{second['id']}")).json()["industry"] == "Healthcare"
+    assert (await client.get(f"/api/organizations/{second['id']}")).json()[
+        "industry"
+    ] == "Healthcare"
 
 
 async def test_search_fund_targets_round_trip(client: AsyncClient) -> None:
@@ -237,7 +252,9 @@ async def test_search_fund_no_longer_has_its_own_industry_field(client: AsyncCli
     """A still-searching fund has Target Industries, not one intrinsic Industry — the field was
     superseded and is no longer part of the search-fund API surface (Operating Companies still
     have their own `industry`/sector via the generic `/api/organizations` endpoint)."""
-    response = await client.post("/api/search-funds", json={"name": "Fund Z", "industry": "Finance"})
+    response = await client.post(
+        "/api/search-funds", json={"name": "Fund Z", "industry": "Finance"}
+    )
     assert response.status_code == 201, response.text
     assert "industry" not in response.json()
 
@@ -296,11 +313,14 @@ async def test_search_end_date_is_not_a_generic_editable_field(client: AsyncClie
     """search_end_date is set only by the acquisition/conclude-search actions (see lifecycle.py) —
     a generic edit sending it is silently ignored, exactly like commitment_status, so it can never
     drift from a company's own acquired_on."""
-    created = await client.post("/api/search-funds", json={"name": "Fund B", "search_end_date": "2025-09-01"})
+    created = await client.post(
+        "/api/search-funds", json={"name": "Fund B", "search_end_date": "2025-09-01"}
+    )
     assert created.json()["search_end_date"] is None
 
     patched = await client.patch(
-        f"/api/search-funds/{created.json()['organization_id']}", json={"search_end_date": "2025-09-01"}
+        f"/api/search-funds/{created.json()['organization_id']}",
+        json={"search_end_date": "2025-09-01"},
     )
     assert patched.status_code == 200, patched.text
     assert patched.json()["search_end_date"] is None
@@ -428,10 +448,16 @@ async def test_last_contact_is_derived_from_interactions(client: AsyncClient) ->
 async def test_last_contact_ignores_notes_and_other(client: AsyncClient) -> None:
     person = await create_person(client)
     base = f"/api/people/{person['id']}/interactions"
-    await client.post(base, json={"interaction_type": "call", "occurred_at": "2026-01-10T15:00:00Z"})
+    await client.post(
+        base, json={"interaction_type": "call", "occurred_at": "2026-01-10T15:00:00Z"}
+    )
     # A later Note (or "other") shouldn't move Last Contact forward - it isn't real outreach.
-    await client.post(base, json={"interaction_type": "note", "occurred_at": "2026-03-05T18:30:00Z"})
-    await client.post(base, json={"interaction_type": "other", "occurred_at": "2026-03-06T18:30:00Z"})
+    await client.post(
+        base, json={"interaction_type": "note", "occurred_at": "2026-03-05T18:30:00Z"}
+    )
+    await client.post(
+        base, json={"interaction_type": "other", "occurred_at": "2026-03-06T18:30:00Z"}
+    )
     person_now = (await client.get(f"/api/people/{person['id']}")).json()
     assert person_now["last_contact_at"].startswith("2026-01-10T15:00")
 
@@ -473,7 +499,11 @@ async def test_an_interaction_about_an_organization_appears_in_both_activity_vie
 
     created = await client.post(
         f"/api/people/{person['id']}/interactions",
-        json={"interaction_type": "call", "summary": "Call about the fund", "organization_id": fund["id"]},
+        json={
+            "interaction_type": "call",
+            "summary": "Call about the fund",
+            "organization_id": fund["id"],
+        },
     )
     assert created.status_code == 201
     interaction_id = created.json()["id"]
@@ -488,7 +518,9 @@ async def test_an_interaction_about_an_organization_appears_in_both_activity_vie
 
     # Editing from either "side" is the same underlying row.
     await client.patch(f"/api/interactions/{interaction_id}", json={"summary": "Updated"})
-    assert (await client.get(f"/api/organizations/{fund['id']}/interactions")).json()[0]["summary"] == "Updated"
+    assert (await client.get(f"/api/organizations/{fund['id']}/interactions")).json()[0][
+        "summary"
+    ] == "Updated"
 
     # Deleting removes it from both views, not just one.
     await client.delete(f"/api/interactions/{interaction_id}")
@@ -604,7 +636,8 @@ async def test_employment_can_be_edited(client: AsyncClient) -> None:
     employment_id = created.json()["id"]
 
     updated = await client.patch(
-        f"/api/employment/{employment_id}", json={"title": "Senior Analyst", "starts_on": "2020-06-01"}
+        f"/api/employment/{employment_id}",
+        json={"title": "Senior Analyst", "starts_on": "2020-06-01"},
     )
     assert updated.status_code == 200
     body = updated.json()
@@ -636,9 +669,7 @@ async def test_deleting_a_person_removes_their_child_rows(
         lead_source="Referral",
         endurance_leads=["Alex Vance"],
     )
-    await client.post(
-        f"/api/people/{person['id']}/interactions", json={"interaction_type": "call"}
-    )
+    await client.post(f"/api/people/{person['id']}/interactions", json={"interaction_type": "call"})
     await client.post(
         f"/api/people/{person['id']}/employment", json={"employer_name": "Local Bank"}
     )
@@ -655,9 +686,7 @@ async def test_bulk_deleting_people_removes_their_child_rows(
     client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
     person = await create_person(client, mba_school="Wharton", endurance_leads=["Alex Vance"])
-    await client.post(
-        f"/api/people/{person['id']}/interactions", json={"interaction_type": "call"}
-    )
+    await client.post(f"/api/people/{person['id']}/interactions", json={"interaction_type": "call"})
     response = await client.request(
         "DELETE", "/api/people/bulk", json={"person_ids": [person["id"]]}
     )

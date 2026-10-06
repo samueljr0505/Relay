@@ -126,11 +126,17 @@ def _check_stage_fields(
 
 
 async def _search_fund_for(session: AsyncSession, organization_id: UUID) -> SearchFund | None:
-    return await session.scalar(select(SearchFund).where(SearchFund.organization_id == organization_id))
+    return await session.scalar(
+        select(SearchFund).where(SearchFund.organization_id == organization_id)
+    )
 
 
 async def _log_fund_activity(
-    session: AsyncSession, person_id: UUID, organization_id: UUID, summary: str, actor_id: UUID | None
+    session: AsyncSession,
+    person_id: UUID,
+    organization_id: UUID,
+    summary: str,
+    actor_id: UUID | None,
 ) -> None:
     """A lightweight, real activity record for a lifecycle event — shows up on both the person's
     and the fund's Activity feeds (see `Interaction.organization_id`), never fabricated: only
@@ -174,7 +180,12 @@ async def _promote_fellow_searchers(
         await transition(
             session,
             fellow,
-            Transition(stage=Stage.OPERATOR, organization_id=operating_company_id, effective_on=effective_on, actor_id=actor_id),
+            Transition(
+                stage=Stage.OPERATOR,
+                organization_id=operating_company_id,
+                effective_on=effective_on,
+                actor_id=actor_id,
+            ),
         )
 
 
@@ -215,12 +226,21 @@ async def link_operating_company(
         if search_fund.search_end_date is None:
             search_fund.search_end_date = effective_on
     await _promote_fellow_searchers(
-        session, search_fund_id, operating_company.id, effective_on, exclude_person_id=exclude_person_id, actor_id=actor_id
+        session,
+        search_fund_id,
+        operating_company.id,
+        effective_on,
+        exclude_person_id=exclude_person_id,
+        actor_id=actor_id,
     )
 
 
 async def unlink_operating_company(
-    session: AsyncSession, search_fund_id: UUID, operating_company_id: UUID, *, excluding_person_id: UUID | None = None
+    session: AsyncSession,
+    search_fund_id: UUID,
+    operating_company_id: UUID,
+    *,
+    excluding_person_id: UUID | None = None,
 ) -> None:
     """Removes the link created by `link_operating_company`, if it is still in place, and — only
     once the fund has no operating companies left — returns it to Searching, the mirror image of
@@ -235,12 +255,17 @@ async def unlink_operating_company(
             LifecyclePeriod.is_current.is_(True),
             LifecyclePeriod.stage == Stage.OPERATOR,
             LifecyclePeriod.organization_id == operating_company_id,
-            LifecyclePeriod.person_id != excluding_person_id if excluding_person_id is not None else True,
+            LifecyclePeriod.person_id != excluding_person_id
+            if excluding_person_id is not None
+            else True,
         )
     )
     if still_has_other_operator is None:
         operating_company = await session.get(Organization, operating_company_id)
-        if operating_company is not None and operating_company.parent_organization_id == search_fund_id:
+        if (
+            operating_company is not None
+            and operating_company.parent_organization_id == search_fund_id
+        ):
             operating_company.parent_organization_id = None
             operating_company.acquired_on = None
             await session.flush()
@@ -286,7 +311,11 @@ async def conclude_search(
         if person is None:
             continue
         await transition(
-            session, person, Transition(stage=Stage.PROSPECT, effective_on=effective_on, note=note, actor_id=actor_id)
+            session,
+            person,
+            Transition(
+                stage=Stage.PROSPECT, effective_on=effective_on, note=note, actor_id=actor_id
+            ),
         )
     search_fund.phase = SearchPhase.CLOSED
     search_fund.search_end_date = effective_on
@@ -321,7 +350,10 @@ async def build_initial_periods(
         # Only the current period's date is known from the form; that's the closest fact we have
         # to when the acquisition happened, so it stands in for the effective date here too.
         await link_operating_company(
-            session, initial.search_fund_id, organization, initial.started_on or datetime.now(UTC).date()
+            session,
+            initial.search_fund_id,
+            organization,
+            initial.started_on or datetime.now(UTC).date(),
         )
 
     chain: list[tuple[Stage, UUID | None]] = []
@@ -403,7 +435,12 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         and organization is not None
     ):
         await link_operating_company(
-            session, current.organization_id, organization, effective_on, exclude_person_id=person.id, actor_id=move.actor_id
+            session,
+            current.organization_id,
+            organization,
+            effective_on,
+            exclude_person_id=person.id,
+            actor_id=move.actor_id,
         )
         await _log_fund_activity(
             session,
@@ -413,11 +450,17 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
             f"{person.first_name} {person.last_name} transitioned from Searcher to Operator.",
             move.actor_id,
         )
-    elif current.stage == Stage.SEARCHER and move.stage == Stage.PROSPECT and current.organization_id is not None:
+    elif (
+        current.stage == Stage.SEARCHER
+        and move.stage == Stage.PROSPECT
+        and current.organization_id is not None
+    ):
         summary = f"{person.first_name} {person.last_name} returned to the prospect pool; the search ended without an acquisition."
         if move.note:
             summary = f"{summary} {move.note}"
-        await _log_fund_activity(session, person.id, current.organization_id, summary, move.actor_id)
+        await _log_fund_activity(
+            session, person.id, current.organization_id, summary, move.actor_id
+        )
 
     current.is_current = False
     current.ended_on = effective_on
@@ -466,7 +509,10 @@ async def undo_last_transition(
         and current.organization_id is not None
     ):
         await unlink_operating_company(
-            session, previous.organization_id, current.organization_id, excluding_person_id=person.id
+            session,
+            previous.organization_id,
+            current.organization_id,
+            excluding_person_id=person.id,
         )
 
     organization_name = current.organization.name if current.organization else None

@@ -34,7 +34,11 @@ async def test_recording_an_investment_shows_up_on_the_fund(client: AsyncClient)
 
     created = await client.post(
         f"/api/organizations/{fund['id']}/investments",
-        json={"investor_organization_id": investor["id"], "amount": "50000", "invested_at": "2026-01-15"},
+        json={
+            "investor_organization_id": investor["id"],
+            "amount": "50000",
+            "invested_at": "2026-01-15",
+        },
     )
     assert created.status_code == 201, created.text
     body = created.json()
@@ -73,11 +77,19 @@ async def test_multiple_investors_with_unknown_amounts_do_not_break_the_total(
     b = await create_org(client, "Investor B", "investor")
     c = await create_org(client, "Investor C", "investor")
 
-    await client.post(f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": a["id"], "amount": "25000"})
-    await client.post(f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": b["id"], "amount": "25000"})
+    await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": a["id"], "amount": "25000"},
+    )
+    await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": b["id"], "amount": "25000"},
+    )
     # Investor C is known to have backed the fund, but the amount isn't — that fact alone is
     # still valuable and must not be dropped or treated as $0.
-    await client.post(f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": c["id"]})
+    await client.post(
+        f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": c["id"]}
+    )
 
     read = await search_fund(client, fund["id"])
     assert read["investor_count"] == 3
@@ -93,14 +105,22 @@ async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncC
     read_before = await search_fund(client, fund["id"])
     assert read_before["endurance_backed"] is False
 
-    await client.post(f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": other["id"]})
-    await client.post(f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": endurance["id"], "status": "invested"})
+    await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": other["id"]},
+    )
+    await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": endurance["id"], "status": "invested"},
+    )
 
     read_after = await search_fund(client, fund["id"])
     assert read_after["endurance_backed"] is True
 
 
-async def test_commitment_status_is_derived_from_endurances_own_investment(client: AsyncClient) -> None:
+async def test_commitment_status_is_derived_from_endurances_own_investment(
+    client: AsyncClient,
+) -> None:
     fund = await create_org(client, "Vanderbilt Partners", "search_fund")
     other = await create_org(client, "Peterson Partners ETA I", "investor")
     endurance = await create_org(client, "Endurance Capital Fund II", "investor")
@@ -136,7 +156,9 @@ async def test_editing_an_investment_does_not_duplicate_it(client: AsyncClient) 
     )
     investment_id = created.json()["id"]
 
-    updated = await client.patch(f"/api/investments/{investment_id}", json={"amount": "20000", "notes": "Upsized"})
+    updated = await client.patch(
+        f"/api/investments/{investment_id}", json={"amount": "20000", "notes": "Upsized"}
+    )
     assert updated.status_code == 200, updated.text
     assert float(updated.json()["amount"]) == 20000
     assert updated.json()["notes"] == "Upsized"
@@ -150,8 +172,12 @@ async def test_deleting_an_investment_removes_only_that_one(client: AsyncClient)
     fund = await create_org(client, "Vanderbilt Partners", "search_fund")
     a = await create_org(client, "Investor A", "investor")
     b = await create_org(client, "Investor B", "investor")
-    first = await client.post(f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": a["id"]})
-    await client.post(f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": b["id"]})
+    first = await client.post(
+        f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": a["id"]}
+    )
+    await client.post(
+        f"/api/organizations/{fund['id']}/investments", json={"investor_organization_id": b["id"]}
+    )
 
     deleted = await client.delete(f"/api/investments/{first.json()['id']}")
     assert deleted.status_code == 204
