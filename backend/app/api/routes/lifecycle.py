@@ -79,13 +79,14 @@ async def create_transition(
 @router.post("/undo", response_model=PersonRead)
 async def undo_transition(
     person_id: UUID,
-    payload: LifecycleUndoRequest = LifecycleUndoRequest(),
+    payload: LifecycleUndoRequest | None = None,
     session: AsyncSession = Depends(get_db_session),
 ) -> PersonRead:
-    """Reverts the most recent transition, for correcting a mistake."""
+    """Reverts the most recent transition, for correcting a mistake. The body is optional."""
     person = await lock_person_or_404(person_id, session)
+    actor_id = payload.actor_id if payload is not None else None
     try:
-        await undo_last_transition(session, person, actor_id=payload.actor_id)
+        await undo_last_transition(session, person, actor_id=actor_id)
     except LifecycleError as error:
         await session.rollback()
         raise lifecycle_http_error(error) from error

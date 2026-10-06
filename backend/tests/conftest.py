@@ -42,6 +42,9 @@ def alembic_config() -> Config:
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     if TEST_DATABASE_URL:
         return
+    if os.environ.get("CI"):
+        # Skipping locally is a convenience; in CI it would report green without testing anything.
+        raise pytest.UsageError("TEST_DATABASE_URL must be set when running in CI")
     skip = pytest.mark.skip(reason="TEST_DATABASE_URL is not set")
     for item in items:
         item.add_marker(skip)

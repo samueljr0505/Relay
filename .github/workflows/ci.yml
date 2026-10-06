@@ -1,0 +1,190 @@
+# Continuous integration: lint, type-check, build and test every pull request and every push to main.
+#
+# Each job runs on a fresh GitHub-hosted machine, so anything that only works because of state on a
+# developer's laptop (an uncommitted file, a running database, a generated folder) fails here first.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: # adds a "Run workflow" button on the Actions tab
+
+# Least privilege: jobs can read the repository and nothing else unless they ask for more.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels that pull request's in-flight run. Runs on main are never
+# cancelled, so every commit that lands on main gets a complete result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Works out which parts of the repo a pull request touches, so unrelated jobs can be skipped.
+  # Pushes to main and manual runs always run everything.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists a pull request's files through the API
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+      worker: ${{ steps.filter.outputs.worker }}
+    steps:
+      - uses: actions/checkout@v7
+      # Third-party action: pinned to a commit SHA so a moved tag cannot change what runs here.
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+            worker:
+              - 'worker/**'
+              - '.github/workflows/ci.yml'
+
+  frontend:
+    name: Frontend (lint, typecheck, build)
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies (exactly as locked)
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npm run typecheck
+      - name: Production build
+        run: npm run build
+
+  backend-lint:
+    name: Backend lint
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install lint tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install --group dev
+      - name: Lint
+        run: ruff check --output-format=github .
+      - name: Check formatting
+        run: ruff format --check .
+
+  backend-tests:
+    name: Backend tests
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    # A throwaway Postgres that exists only for this job. Same image as infrastructure/compose.yml.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: crm_test
+          POSTGRES_USER: crm
+          POSTGRES_PASSWORD: crm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crm -d crm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://crm:crm@localhost:5432/crm_test
+      TEST_DATABASE_URL: postgresql+asyncpg://crm:crm@localhost:5432/crm_test
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install backend and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . --group dev
+      - name: Apply every migration to an empty database
+        run: alembic upgrade head
+      - name: Check the models match the migrations
+        run: alembic check
+      - name: Run tests
+        run: pytest
+
+  worker-lint:
+    name: Worker lint
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.worker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: worker/pyproject.toml
+      - name: Install lint tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install --group dev
+      - name: Lint
+        run: ruff check --output-format=github .
+      - name: Check formatting
+        run: ruff format --check .
+
+  # One summary check for the whole workflow. Skipped jobs count as passing; failed or cancelled
+  # ones do not. When branch protection is available, require only this check.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [changes, frontend, backend-lint, backend-tests, worker-lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "All CI jobs passed or were not needed."

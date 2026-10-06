@@ -31,7 +31,9 @@ def serialize_opportunity(opportunity: Opportunity) -> OpportunityRead:
         target_company_name=opportunity.target_company.name,
         owner_person_id=opportunity.owner_person_id,
         owner_person_name=(
-            f"{opportunity.owner.first_name} {opportunity.owner.last_name}" if opportunity.owner else None
+            f"{opportunity.owner.first_name} {opportunity.owner.last_name}"
+            if opportunity.owner
+            else None
         ),
         stage=opportunity.stage,
         source=opportunity.source,
@@ -106,7 +108,9 @@ async def list_opportunities(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_opportunity(
-    organization_id: UUID, payload: OpportunityCreate, session: AsyncSession = Depends(get_db_session)
+    organization_id: UUID,
+    payload: OpportunityCreate,
+    session: AsyncSession = Depends(get_db_session),
 ) -> OpportunityRead:
     search_fund = await require_search_fund(organization_id, session)
     await require_target_company(payload.target_company_id, session)
@@ -135,7 +139,9 @@ async def create_opportunity(
 
 @router.patch("/opportunities/{opportunity_id}", response_model=OpportunityRead)
 async def update_opportunity(
-    opportunity_id: UUID, payload: OpportunityUpdate, session: AsyncSession = Depends(get_db_session)
+    opportunity_id: UUID,
+    payload: OpportunityUpdate,
+    session: AsyncSession = Depends(get_db_session),
 ) -> OpportunityRead:
     opportunity = await session.get(Opportunity, opportunity_id)
     if opportunity is None:

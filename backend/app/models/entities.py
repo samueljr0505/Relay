@@ -365,7 +365,13 @@ class Organization(TimestampMixin, Base):
     def headquarters_display(self) -> str | None:
         """The structured fields, joined, when any is set; otherwise the free-text fallback."""
         structured = ", ".join(
-            part for part in (self.headquarters_city, self.headquarters_state_region, self.headquarters_country) if part
+            part
+            for part in (
+                self.headquarters_city,
+                self.headquarters_state_region,
+                self.headquarters_country,
+            )
+            if part
         )
         return structured or self.headquarters
 
@@ -571,7 +577,9 @@ class TeamMember(TimestampMixin, Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
-    is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        default=True, server_default=text("true"), nullable=False
+    )
 
 
 # Which team members lead a relationship with a person. Many-to-many, so it is a plain link table.
@@ -580,6 +588,8 @@ person_leads = Table(
     Base.metadata,
     Column("person_id", ForeignKey("people.id", ondelete="CASCADE"), primary_key=True),
     Column("team_member_id", ForeignKey("team_members.id", ondelete="RESTRICT"), primary_key=True),
+    # The primary key indexes (person_id, team_member_id); this covers lookups by team member.
+    Index("ix_person_leads_team_member_id", "team_member_id"),
 )
 
 
@@ -646,6 +656,8 @@ search_fund_target_industries = Table(
     Base.metadata,
     Column("search_fund_id", ForeignKey("search_funds.id", ondelete="CASCADE"), primary_key=True),
     Column("industry_id", ForeignKey("industries.id", ondelete="RESTRICT"), primary_key=True),
+    # The primary key indexes (search_fund_id, industry_id); this covers lookups by industry.
+    Index("ix_search_fund_target_industries_industry_id", "industry_id"),
 )
 
 
@@ -737,7 +749,10 @@ Person.__mapper__.add_property(
     "last_contact_at",
     column_property(
         select(func.max(Interaction.occurred_at))
-        .where(Interaction.person_id == Person.id, Interaction.interaction_type.in_(CONTACT_INTERACTION_TYPES))
+        .where(
+            Interaction.person_id == Person.id,
+            Interaction.interaction_type.in_(CONTACT_INTERACTION_TYPES),
+        )
         .correlate_except(Interaction)
         .scalar_subquery()
     ),

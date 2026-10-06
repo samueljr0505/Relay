@@ -105,7 +105,9 @@ async def test_editing_an_opportunity_does_not_duplicate_it(client: AsyncClient)
     assert listed[0]["stage"] == "under_loi"
 
 
-async def test_closing_an_opportunity_does_not_touch_the_fund_lifecycle(client: AsyncClient) -> None:
+async def test_closing_an_opportunity_does_not_touch_the_fund_lifecycle(
+    client: AsyncClient,
+) -> None:
     """Closing a deal in the pipeline is a fact about that one opportunity, not an acquisition —
     recording the actual acquisition still only happens through Record Acquisition."""
     fund = await create_org(client, "Vanderbilt Partners", "search_fund")
@@ -132,7 +134,9 @@ async def test_deleting_an_opportunity_removes_only_that_one(client: AsyncClient
     first = await client.post(
         f"/api/search-funds/{fund['id']}/opportunities", json={"target_company_id": a["id"]}
     )
-    await client.post(f"/api/search-funds/{fund['id']}/opportunities", json={"target_company_id": b["id"]})
+    await client.post(
+        f"/api/search-funds/{fund['id']}/opportunities", json={"target_company_id": b["id"]}
+    )
 
     deleted = await client.delete(f"/api/opportunities/{first.json()['id']}")
     assert deleted.status_code == 204

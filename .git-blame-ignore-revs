@@ -1,0 +1,5 @@
+# Formatting-only commits. GitHub's blame view skips these automatically; locally, run
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format backend with ruff
+cf578fad25a82dd18bb2db20e121ca0337ac3743

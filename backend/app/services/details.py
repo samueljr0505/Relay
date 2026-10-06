@@ -89,7 +89,9 @@ async def set_education(
 
 async def set_lead_source(session: AsyncSession, person: Person, name: str | None) -> None:
     cleaned = _clean(name)
-    person.lead_source_ref = await get_or_create_by_name(session, LeadSource, cleaned) if cleaned else None
+    person.lead_source_ref = (
+        await get_or_create_by_name(session, LeadSource, cleaned) if cleaned else None
+    )
 
 
 async def set_leads(session: AsyncSession, person: Person, names: list[str] | None) -> None:
@@ -111,7 +113,9 @@ async def set_organization_industry(
     session: AsyncSession, organization: Organization, name: str | None
 ) -> None:
     cleaned = _clean(name)
-    organization.industry_ref = await get_or_create_by_name(session, Industry, cleaned) if cleaned else None
+    organization.industry_ref = (
+        await get_or_create_by_name(session, Industry, cleaned) if cleaned else None
+    )
 
 
 async def set_search_fund_targets(
@@ -136,7 +140,9 @@ async def set_search_fund_targets(
         kept = [row for row in search_fund.geographies if row.name.lower() in wanted]
         present = {row.name.lower() for row in kept}
         search_fund.geographies = kept + [
-            SearchFundTargetGeography(name=name) for key, name in wanted.items() if key not in present
+            SearchFundTargetGeography(name=name)
+            for key, name in wanted.items()
+            if key not in present
         ]
 
     ranges = {
@@ -156,9 +162,17 @@ async def set_search_fund_targets(
         setattr(criteria, column, value)
     # Checked against the resulting state, not just what was provided, so patching only one side
     # of an existing range still catches an inversion.
-    if criteria.revenue_min is not None and criteria.revenue_max is not None and criteria.revenue_min > criteria.revenue_max:
+    if (
+        criteria.revenue_min is not None
+        and criteria.revenue_max is not None
+        and criteria.revenue_min > criteria.revenue_max
+    ):
         raise InvalidRangeError("Target Revenue Min cannot be greater than Target Revenue Max.")
-    if criteria.ebitda_min is not None and criteria.ebitda_max is not None and criteria.ebitda_min > criteria.ebitda_max:
+    if (
+        criteria.ebitda_min is not None
+        and criteria.ebitda_max is not None
+        and criteria.ebitda_min > criteria.ebitda_max
+    ):
         raise InvalidRangeError("Target EBITDA Min cannot be greater than Target EBITDA Max.")
     if all(getattr(criteria, column) is None for column in ranges):
         search_fund.criteria = None

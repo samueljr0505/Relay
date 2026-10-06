@@ -50,10 +50,14 @@ async def list_operating_companies(
         return []
     company_ids = [company.id for company in companies]
 
-    parent_ids = {company.parent_organization_id for company in companies if company.parent_organization_id}
+    parent_ids = {
+        company.parent_organization_id for company in companies if company.parent_organization_id
+    }
     parent_names: dict[UUID, str] = {}
     if parent_ids:
-        rows = await session.execute(select(Organization.id, Organization.name).where(Organization.id.in_(parent_ids)))
+        rows = await session.execute(
+            select(Organization.id, Organization.name).where(Organization.id.in_(parent_ids))
+        )
         parent_names = dict(rows.all())
 
     operator_rows = await session.execute(
@@ -68,10 +72,16 @@ async def list_operating_companies(
     )
     operators_by_company: dict[UUID, list[OperatorRead]] = defaultdict(list)
     for organization_id, person_id, first_name, last_name in operator_rows.all():
-        operators_by_company[organization_id].append(OperatorRead(person_id=person_id, name=f"{first_name} {last_name}"))
+        operators_by_company[organization_id].append(
+            OperatorRead(person_id=person_id, name=f"{first_name} {last_name}")
+        )
 
     investor_rows = await session.execute(
-        select(Investment.recipient_organization_id, Investment.investor_organization_id, Organization.name)
+        select(
+            Investment.recipient_organization_id,
+            Investment.investor_organization_id,
+            Organization.name,
+        )
         .join(Organization, Organization.id == Investment.investor_organization_id)
         .where(Investment.recipient_organization_id.in_(company_ids))
     )
@@ -101,7 +111,9 @@ async def list_operating_companies(
             headquarters_display=company.headquarters_display,
             status=company.status,
             parent_organization_id=company.parent_organization_id,
-            parent_organization_name=parent_names.get(company.parent_organization_id) if company.parent_organization_id else None,
+            parent_organization_name=parent_names.get(company.parent_organization_id)
+            if company.parent_organization_id
+            else None,
             acquired_on=company.acquired_on,
             operators=operators_by_company.get(company.id, []),
             investor_count=len(investors_by_company.get(company.id, set())),

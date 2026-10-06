@@ -88,7 +88,8 @@ async def test_editing_a_stake_does_not_duplicate_it(client: AsyncClient) -> Non
     ownership_id = created.json()["id"]
 
     updated = await client.patch(
-        f"/api/ownership/{ownership_id}", json={"ownership_percentage": "65", "ownership_type": "Preferred Equity"}
+        f"/api/ownership/{ownership_id}",
+        json={"ownership_percentage": "65", "ownership_type": "Preferred Equity"},
     )
     assert updated.status_code == 200, updated.text
     assert float(updated.json()["ownership_percentage"]) == 65

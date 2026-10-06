@@ -51,7 +51,9 @@ async def list_education(
         select(PersonEducation)
         .where(PersonEducation.person_id == person_id)
         .options(joinedload(PersonEducation.school))
-        .order_by(PersonEducation.graduation_year.desc().nulls_last(), PersonEducation.created_at.desc())
+        .order_by(
+            PersonEducation.graduation_year.desc().nulls_last(), PersonEducation.created_at.desc()
+        )
     )
     return [serialize_education(row) for row in result.all()]
 
@@ -92,11 +94,15 @@ async def update_education(
 ) -> EducationRead:
     row = await load_education(education_id, session)
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Education record not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Education record not found"
+        )
     changes = payload.model_dump(exclude_unset=True)
     if "school" in changes:
         school_name = changes.pop("school")
-        row.school = await get_or_create_by_name(session, School, school_name) if school_name else None
+        row.school = (
+            await get_or_create_by_name(session, School, school_name) if school_name else None
+        )
     for field, value in changes.items():
         setattr(row, field, value)
     await session.commit()
@@ -111,6 +117,8 @@ async def delete_education(
 ) -> None:
     row = await session.get(PersonEducation, education_id)
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Education record not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Education record not found"
+        )
     await session.delete(row)
     await session.commit()

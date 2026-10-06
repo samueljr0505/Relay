@@ -40,7 +40,10 @@ def serialize_investment(investment: Investment) -> InvestmentRead:
 
 
 async def require_organization(organization_id: UUID, session: AsyncSession) -> None:
-    if await session.scalar(select(Organization.id).where(Organization.id == organization_id)) is None:
+    if (
+        await session.scalar(select(Organization.id).where(Organization.id == organization_id))
+        is None
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
 
 
@@ -84,7 +87,9 @@ async def list_investments(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_investment(
-    organization_id: UUID, payload: InvestmentCreate, session: AsyncSession = Depends(get_db_session)
+    organization_id: UUID,
+    payload: InvestmentCreate,
+    session: AsyncSession = Depends(get_db_session),
 ) -> InvestmentRead:
     await require_organization(organization_id, session)
     await require_investor_organization(payload.investor_organization_id, session)
@@ -118,7 +123,9 @@ async def update_investment(
     changes = payload.model_dump(exclude_unset=True)
     if "investor_organization_id" in changes:
         if changes["investor_organization_id"] is None:
-            raise HTTPException(status_code=422, detail="investor_organization_id cannot be cleared.")
+            raise HTTPException(
+                status_code=422, detail="investor_organization_id cannot be cleared."
+            )
         await require_investor_organization(changes["investor_organization_id"], session)
     for field, value in changes.items():
         setattr(investment, field, value)

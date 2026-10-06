@@ -37,7 +37,10 @@ async def require_person(person_id: UUID, session: AsyncSession) -> None:
 
 
 async def require_organization(organization_id: UUID, session: AsyncSession) -> None:
-    if await session.scalar(select(Organization.id).where(Organization.id == organization_id)) is None:
+    if (
+        await session.scalar(select(Organization.id).where(Organization.id == organization_id))
+        is None
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
 
 
@@ -121,7 +124,9 @@ async def create_interaction(
 
 @router.patch("/interactions/{interaction_id}", response_model=InteractionRead)
 async def update_interaction(
-    interaction_id: UUID, payload: InteractionUpdate, session: AsyncSession = Depends(get_db_session)
+    interaction_id: UUID,
+    payload: InteractionUpdate,
+    session: AsyncSession = Depends(get_db_session),
 ) -> InteractionRead:
     interaction = await session.get(Interaction, interaction_id)
     if interaction is None:
@@ -130,7 +135,8 @@ async def update_interaction(
     if "organization_id" in changes and changes["organization_id"] is not None:
         if await session.get(Organization, changes["organization_id"]) is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="organization_id not found."
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="organization_id not found.",
             )
     if "logged_by_id" in changes and changes["logged_by_id"] is not None:
         if await session.get(TeamMember, changes["logged_by_id"]) is None:

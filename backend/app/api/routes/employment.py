@@ -38,7 +38,9 @@ async def list_employment(
     result = await session.scalars(
         select(PersonEmployment)
         .where(PersonEmployment.person_id == person_id)
-        .order_by(PersonEmployment.starts_on.desc().nulls_last(), PersonEmployment.created_at.desc())
+        .order_by(
+            PersonEmployment.starts_on.desc().nulls_last(), PersonEmployment.created_at.desc()
+        )
     )
     return [serialize_employment(job) for job in result.all()]
 
@@ -86,13 +88,15 @@ async def update_employment(
     if "organization_id" in changes and changes["organization_id"] is not None:
         if await session.get(Organization, changes["organization_id"]) is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="organization_id not found."
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="organization_id not found.",
             )
     starts_on = changes.get("starts_on", job.starts_on)
     ends_on = changes.get("ends_on", job.ends_on)
     if starts_on and ends_on and ends_on < starts_on:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="ends_on cannot be before starts_on."
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="ends_on cannot be before starts_on.",
         )
     for field, value in changes.items():
         setattr(job, field, value)
