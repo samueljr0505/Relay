@@ -361,8 +361,8 @@ async def update_search_fund(
         for argument, field in target_fields.items()
         if field in provided
     }
-    for field in target_fields.values():
-        changes.pop(field, None)
+    for column in target_fields.values():
+        changes.pop(column, None)
 
     # These columns are NOT NULL, so an explicit null means "no change".
     for required_field in ("phase", "gap_search_fund"):
@@ -386,10 +386,10 @@ async def update_search_fund(
             detail="A search fund becomes Concluded through Conclude Search, not by editing its status directly.",
         )
 
-    for field, value in organization_changes.items():
-        setattr(search_fund.organization, field, value)
-    for field, value in changes.items():
-        setattr(search_fund, field, value)
+    for column, value in organization_changes.items():
+        setattr(search_fund.organization, column, value)
+    for column, value in changes.items():
+        setattr(search_fund, column, value)
     if targets:
         try:
             await set_search_fund_targets(session, search_fund, **targets)
@@ -411,7 +411,7 @@ async def add_portfolio_company(
     payload: AddPortfolioCompanyRequest,
     session: AsyncSession = Depends(get_db_session),
 ) -> SearchFundRead:
-    search_fund = await get_search_fund_or_404(organization_id, session)
+    await get_search_fund_or_404(organization_id, session)  # 404s if the fund does not exist
     operating_company = await session.get(Organization, payload.operating_company_id)
     if operating_company is None:
         raise HTTPException(status_code=422, detail="operating_company_id not found.")
