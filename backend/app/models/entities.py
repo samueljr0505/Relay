@@ -588,6 +588,8 @@ person_leads = Table(
     Base.metadata,
     Column("person_id", ForeignKey("people.id", ondelete="CASCADE"), primary_key=True),
     Column("team_member_id", ForeignKey("team_members.id", ondelete="RESTRICT"), primary_key=True),
+    # The primary key indexes (person_id, team_member_id); this covers lookups by team member.
+    Index("ix_person_leads_team_member_id", "team_member_id"),
 )
 
 
@@ -654,6 +656,8 @@ search_fund_target_industries = Table(
     Base.metadata,
     Column("search_fund_id", ForeignKey("search_funds.id", ondelete="CASCADE"), primary_key=True),
     Column("industry_id", ForeignKey("industries.id", ondelete="RESTRICT"), primary_key=True),
+    # The primary key indexes (search_fund_id, industry_id); this covers lookups by industry.
+    Index("ix_search_fund_target_industries_industry_id", "industry_id"),
 )
 
 
