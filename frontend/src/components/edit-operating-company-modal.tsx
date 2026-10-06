@@ -17,6 +17,7 @@ export default function EditOperatingCompanyModal({
   const [website, setWebsite] = useState(company.website ?? "");
   const [industry, setIndustry] = useState(company.industry ?? "");
   const [headquarters, setHeadquarters] = useState(company.headquarters ?? "");
+  const [status, setStatus] = useState(company.status ?? "active");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -30,6 +31,7 @@ export default function EditOperatingCompanyModal({
         website: website.trim() || null,
         industry: industry.trim() || null,
         headquarters: headquarters.trim() || null,
+        status,
       });
       onSaved(updated);
       onClose();
@@ -62,9 +64,17 @@ export default function EditOperatingCompanyModal({
                 <label htmlFor="eoc-hq">Headquarters</label>
                 <input id="eoc-hq" type="text" value={headquarters} onChange={(event) => setHeadquarters(event.target.value)} placeholder="e.g. Austin, TX" />
               </div>
-              <div className="form-field span-2">
+              <div className="form-field">
                 <label htmlFor="eoc-website">Website</label>
                 <input id="eoc-website" type="url" value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://…" />
+              </div>
+              <div className="form-field">
+                <label htmlFor="eoc-status">Status</label>
+                <select id="eoc-status" value={status} onChange={(event) => setStatus(event.target.value)}>
+                  <option value="active">Active</option>
+                  <option value="exited">Exited</option>
+                  {status !== "active" && status !== "exited" && <option value={status}>{status}</option>}
+                </select>
               </div>
             </div>
             {error && <p className="form-error">{error}</p>}

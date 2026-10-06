@@ -130,6 +130,7 @@ export default function SearchFundDetail({
   onEdit,
   onDelete,
   onOpenPerson,
+  onOpenCompany,
   onFundChanged,
   teamMembers,
 }: {
@@ -138,6 +139,7 @@ export default function SearchFundDetail({
   onEdit: () => void;
   onDelete: () => void;
   onOpenPerson: (personId: string) => void;
+  onOpenCompany: (organizationId: string) => void;
   /** Refreshes the fund list after a searcher is added, so `fund.searchers` picks it up. */
   onFundChanged: () => void;
   teamMembers: TeamMember[];
@@ -478,7 +480,7 @@ export default function SearchFundDetail({
                       {fund.portfolio_companies.map((company, companyIndex) => (
                         <span key={company.organization_id}>
                           {companyIndex > 0 && " · "}
-                          <button type="button" className="relationship-card-title" style={{ fontSize: "inherit", fontWeight: "inherit" }} onClick={() => openEditCompany(company.organization_id)}>
+                          <button type="button" className="relationship-card-title" style={{ fontSize: "inherit", fontWeight: "inherit" }} onClick={() => onOpenCompany(company.organization_id)}>
                             {company.name}
                           </button>
                         </span>
@@ -572,7 +574,7 @@ export default function SearchFundDetail({
                       return (
                         <div className="relationship-card" key={company.organization_id}>
                           <div className="relationship-card-head">
-                            <button type="button" className="relationship-card-title" onClick={() => openEditCompany(company.organization_id)}>
+                            <button type="button" className="relationship-card-title" onClick={() => onOpenCompany(company.organization_id)}>
                               {company.name}
                             </button>
                             <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>

@@ -3,11 +3,18 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app.api.errors import organization_http_error
 from app.db.session import get_db_session
-from app.models import Organization, OrganizationType, SearchFund
-from app.schemas.organizations import OrganizationCreate, OrganizationRead, OrganizationUpdate
+from app.models import Organization, OrganizationRole, OrganizationType, Person, SearchFund
+from app.schemas.organizations import (
+    OrganizationCreate,
+    OrganizationRead,
+    OrganizationRoleCreate,
+    OrganizationRoleRead,
+    OrganizationUpdate,
+)
 from app.services.details import set_organization_industry
 from app.services.organizations import (
     OrganizationRuleError,
@@ -107,6 +114,91 @@ async def update_organization(
     await session.commit()
     await session.refresh(organization)
     return organization
+
+
+def serialize_role(role: OrganizationRole) -> OrganizationRoleRead:
+    return OrganizationRoleRead(
+        id=role.id,
+        person_id=role.person_id,
+        person_name=f"{role.person.first_name} {role.person.last_name}",
+        role_type=role.role_type,
+        title=role.title,
+        starts_at=role.starts_at,
+        ends_at=role.ends_at,
+    )
+
+
+@router.get("/{organization_id}/roles", response_model=list[OrganizationRoleRead])
+async def list_organization_roles(
+    organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> list[OrganizationRoleRead]:
+    """Who has a non-lifecycle affiliation here (e.g. board member, advisor)."""
+    await get_organization_or_404(organization_id, session)
+    result = await session.scalars(
+        select(OrganizationRole)
+        .where(OrganizationRole.organization_id == organization_id)
+        .options(joinedload(OrganizationRole.person))
+        .order_by(OrganizationRole.starts_at.desc().nullslast())
+    )
+    return [serialize_role(role) for role in result.all()]
+
+
+@router.post(
+    "/{organization_id}/roles",
+    response_model=OrganizationRoleRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_organization_role(
+    organization_id: UUID,
+    payload: OrganizationRoleCreate,
+    session: AsyncSession = Depends(get_db_session),
+) -> OrganizationRoleRead:
+    await get_organization_or_404(organization_id, session)
+    if await session.get(Person, payload.person_id) is None:
+        raise HTTPException(status_code=422, detail="person_id not found.")
+    if payload.starts_at and payload.ends_at and payload.ends_at < payload.starts_at:
+        raise HTTPException(status_code=422, detail="A role cannot end before it starts.")
+    duplicate = await session.scalar(
+        select(OrganizationRole.id).where(
+            OrganizationRole.organization_id == organization_id,
+            OrganizationRole.person_id == payload.person_id,
+            OrganizationRole.role_type == payload.role_type,
+            OrganizationRole.ends_at.is_(None),
+        )
+    )
+    if duplicate is not None and payload.ends_at is None:
+        raise HTTPException(
+            status_code=409, detail="This person already holds that role here with no end date."
+        )
+    role = OrganizationRole(
+        organization_id=organization_id,
+        person_id=payload.person_id,
+        role_type=payload.role_type,
+        title=payload.title,
+        starts_at=payload.starts_at,
+        ends_at=payload.ends_at,
+    )
+    session.add(role)
+    await session.commit()
+    loaded = await session.scalar(
+        select(OrganizationRole)
+        .where(OrganizationRole.id == role.id)
+        .options(joinedload(OrganizationRole.person))
+        .execution_options(populate_existing=True)
+    )
+    assert loaded is not None
+    return serialize_role(loaded)
+
+
+@router.delete("/roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_organization_role(
+    role_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> None:
+    role = await session.get(OrganizationRole, role_id)
+    if role is None:
+        raise HTTPException(status_code=404, detail="Role not found")
+    await session.delete(role)
+    await session.commit()
 
 
 @router.delete("/{organization_id}", status_code=status.HTTP_204_NO_CONTENT)
