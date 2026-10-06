@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class OperatorRead(BaseModel):
@@ -33,3 +33,11 @@ class OperatingCompanyListItem(BaseModel):
     board_member_count: int
     created_at: datetime
     updated_at: datetime
+
+
+class OperatingCompanyBulkDeleteRequest(BaseModel):
+    organization_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+class OperatingCompanyBulkDeleteResponse(BaseModel):
+    deleted_count: int

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import organization_http_error
 from app.db.session import get_db_session
 from app.models import (
     Investment,
@@ -21,7 +22,13 @@ from app.models import (
     PersonLifecycleStage,
     RoleType,
 )
-from app.schemas.operating_companies import OperatingCompanyListItem, OperatorRead
+from app.schemas.operating_companies import (
+    OperatingCompanyBulkDeleteRequest,
+    OperatingCompanyBulkDeleteResponse,
+    OperatingCompanyListItem,
+    OperatorRead,
+)
+from app.services.organizations import OrganizationRuleError, delete_organizations
 
 router = APIRouter(tags=["operating-companies"])
 
@@ -105,3 +112,28 @@ async def list_operating_companies(
         )
         for company in companies
     ]
+
+
+@router.delete("/operating-companies/bulk", response_model=OperatingCompanyBulkDeleteResponse)
+async def bulk_delete_operating_companies(
+    payload: OperatingCompanyBulkDeleteRequest, session: AsyncSession = Depends(get_db_session)
+) -> OperatingCompanyBulkDeleteResponse:
+    """All-or-nothing, like the Search Funds bulk delete: if any of them is still referenced by
+    people, investments, roles or ownership, nothing is deleted. Ids that are not operating
+    companies are ignored."""
+    company_ids = list(
+        (
+            await session.scalars(
+                select(Organization.id).where(
+                    Organization.id.in_(payload.organization_ids),
+                    Organization.organization_type == OrganizationType.OPERATING_COMPANY,
+                )
+            )
+        ).all()
+    )
+    try:
+        deleted_count = await delete_organizations(session, company_ids)
+    except OrganizationRuleError as error:
+        raise organization_http_error(error) from error
+    await session.commit()
+    return OperatingCompanyBulkDeleteResponse(deleted_count=deleted_count)

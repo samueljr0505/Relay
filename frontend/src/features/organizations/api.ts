@@ -40,12 +40,50 @@ export async function fetchOrganization(organizationId: string): Promise<Organiz
   return response.json();
 }
 
-/** Who has a non-lifecycle affiliation here (e.g. board member) — read-only; created and edited
- * from the Person record, not here. */
+/** Who has a non-lifecycle affiliation here (e.g. board member, advisor). */
 export async function fetchOrganizationRoles(organizationId: string): Promise<OrganizationRoleRecord[]> {
   const response = await fetch(`${apiUrl}/api/organizations/${organizationId}/roles`);
   if (!response.ok) throw new Error("Could not load this organization's roles.");
   return response.json();
+}
+
+export type OrganizationRoleFormValues = {
+  person_id: string;
+  role_type: RoleType;
+  title: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+};
+
+export async function createOrganizationRole(organizationId: string, values: OrganizationRoleFormValues): Promise<OrganizationRoleRecord> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/organizations/${organizationId}/roles`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(values),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Could not add this role.");
+  }
+  return response.json();
+}
+
+export async function deleteOrganizationRole(roleId: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/organizations/roles/${roleId}`, { method: "DELETE" });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Could not remove this role.");
+  }
 }
 
 export async function deleteOrganization(organizationId: string): Promise<void> {
@@ -81,7 +119,7 @@ export async function createOrganization(name: string, type: OrganizationType): 
 
 export async function updateOrganization(
   organizationId: string,
-  payload: { name?: string; website?: string | null; industry?: string | null; headquarters?: string | null },
+  payload: { name?: string; website?: string | null; industry?: string | null; headquarters?: string | null; status?: string },
 ): Promise<OrganizationRecord> {
   let response: Response;
   try {

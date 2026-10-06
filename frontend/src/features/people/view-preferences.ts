@@ -116,6 +116,10 @@ export function useSearchFundColumnPreference(available: string[]): [string[], (
   return useColumnPreference("crm.funds.visible-columns.v3", available);
 }
 
+export function useOperatingCompanyColumnPreference(available: string[]): [string[], (columns: string[]) => void] {
+  return useColumnPreference("crm.companies.visible-columns.v1", available);
+}
+
 function parseIdSet(raw: string | null): Set<string> {
   if (!raw) return new Set();
   try {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import AddBoardMemberModal from "@/components/add-board-member-modal";
 import AddInvestorModal from "@/components/add-investor-modal";
 import Dropdown from "@/components/dropdown";
 import LogInteractionModal from "@/components/log-interaction-modal";
@@ -10,7 +11,7 @@ import { showToast } from "@/components/toast";
 import { deleteInvestment, fetchInvestments } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
 import { OperatingCompanyRecord } from "@/features/operating-companies/types";
-import { fetchOrganizationRoles, OrganizationRoleRecord } from "@/features/organizations/api";
+import { deleteOrganizationRole, fetchOrganizationRoles, OrganizationRoleRecord } from "@/features/organizations/api";
 import { deleteOwnership, fetchOwnership } from "@/features/ownership/api";
 import { OwnershipRecord } from "@/features/ownership/types";
 import { deleteInteraction, fetchOrganizationInteractions } from "@/features/people/api";
@@ -102,6 +103,11 @@ export default function OperatingCompanyDetail({
 
   const [roles, setRoles] = useState<OrganizationRoleRecord[]>([]);
   const [rolesLoaded, setRolesLoaded] = useState(false);
+  const [boardMemberModal, setBoardMemberModal] = useState(false);
+  const [pendingRemoveRole, setPendingRemoveRole] = useState<OrganizationRoleRecord | null>(null);
+  const [removeRoleError, setRemoveRoleError] = useState("");
+  const [openRoleMenuId, setOpenRoleMenuId] = useState<string | null>(null);
+  const boardRoles = roles.filter((role) => role.role_type === "board_member");
 
   const [investments, setInvestments] = useState<InvestmentRecord[]>([]);
   const [investmentsLoaded, setInvestmentsLoaded] = useState(false);
@@ -178,6 +184,20 @@ export default function OperatingCompanyDetail({
     }
   }
 
+  async function confirmRemoveRole() {
+    if (!pendingRemoveRole) return;
+    setRemoveRoleError("");
+    try {
+      await deleteOrganizationRole(pendingRemoveRole.id);
+      setRoles((current) => current.filter((item) => item.id !== pendingRemoveRole.id));
+      setPendingRemoveRole(null);
+      onCompanyChanged();
+      showToast("Board member removed.");
+    } catch (error) {
+      setRemoveRoleError(error instanceof Error ? error.message : "Could not remove this board member.");
+    }
+  }
+
   async function confirmDeleteInvestment() {
     if (!pendingDeleteInvestment) return;
     setDeleteInvestmentError("");
@@ -222,6 +242,7 @@ export default function OperatingCompanyDetail({
         <div className="detail-title-row">
           <h1>{company.name}</h1>
           <span className="detail-pill">Operating Company</span>
+          {company.status !== "active" && <span className="detail-pill">{titleCase(company.status)}</span>}
         </div>
         <div className="detail-meta-row detail-meta-row-primary">
           {[
@@ -329,22 +350,28 @@ export default function OperatingCompanyDetail({
               <div className="detail-card-head" style={{ marginTop: 18 }}>
                 <Sym name="workspace_premium" size={18} className="lifecycle-icon" />
                 <h3>Board Members</h3>
+                <button type="button" className="link-button" style={{ marginLeft: "auto" }} onClick={() => setBoardMemberModal(true)}>+ Add Board Member</button>
               </div>
-              {!rolesLoaded ? null : roles.length > 0 ? (
+              {!rolesLoaded ? null : boardRoles.length > 0 ? (
                 <div className="summary-card-grid" style={{ gridTemplateColumns: "1fr" }}>
-                  {roles.map((role) => (
+                  {boardRoles.map((role) => (
                     <div className="relationship-card" key={role.id}>
                       <div className="relationship-card-head">
                         <button type="button" className="relationship-card-title" onClick={() => onOpenPerson(role.person_id)}>
                           {role.person_name} <Sym name="arrow_forward" size={13} />
                         </button>
-                        <span className="relationship-card-type">{role.title ?? titleCase(role.role_type.replace("_", " "))}</span>
+                        <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
+                          <span className="relationship-card-type">{role.title ?? "Board Member"}</span>
+                          <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName="activity-row-menu">
+                            <button type="button" className="danger-item" onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Remove from Board</button>
+                          </Dropdown>
+                        </span>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="field-hint">No board members on file — add a board seat from the Person record&apos;s roles.</p>
+                <p className="field-hint">No board members on file yet.</p>
               )}
             </div>
           </div>
@@ -469,6 +496,31 @@ export default function OperatingCompanyDetail({
         </div>
       )}
 
+      {boardMemberModal && (
+        <AddBoardMemberModal
+          organizationId={company.organization_id}
+          companyName={company.name}
+          currentBoardMemberIds={boardRoles.filter((role) => !role.ends_at).map((role) => role.person_id)}
+          onClose={() => setBoardMemberModal(false)}
+          onAdded={(role) => { setRoles((current) => [role, ...current]); onCompanyChanged(); showToast("Board member added."); }}
+        />
+      )}
+      {pendingRemoveRole && (
+        <div className="modal-backdrop" onMouseDown={() => setPendingRemoveRole(null)}>
+          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="modal-title">
+              <div><span>REMOVE BOARD MEMBER</span><h2>Remove from the board?</h2></div>
+              <button onClick={() => setPendingRemoveRole(null)} aria-label="Close">×</button>
+            </div>
+            <p>This removes {pendingRemoveRole.person_name}&apos;s board seat at {company.name} only — the person&apos;s own record is unaffected.</p>
+            {removeRoleError && <p className="form-error">{removeRoleError}</p>}
+            <div className="modal-buttons">
+              <button type="button" className="light-action" onClick={() => setPendingRemoveRole(null)}>Cancel</button>
+              <button type="button" className="danger-action confirm-delete" onClick={confirmRemoveRole}>Remove</button>
+            </div>
+          </section>
+        </div>
+      )}
       {investorModal && (
         <AddInvestorModal
           recipientOrganizationId={company.organization_id}

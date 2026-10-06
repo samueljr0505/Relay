@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { deleteOrganization } from "@/features/organizations/api";
-import { fetchOperatingCompanies } from "./api";
+import { bulkDeleteOperatingCompanies, fetchOperatingCompanies } from "./api";
 import { OperatingCompanyRecord } from "./types";
 
 export function useOperatingCompanies() {
@@ -28,8 +27,9 @@ export function useOperatingCompanies() {
 
   const refresh = useCallback(() => setRefreshToken((token) => token + 1), []);
 
+  /** Throws with the server's reason when any company is still linked to people or other records. */
   async function remove(organizationIds: string[]) {
-    await Promise.all(organizationIds.map((id) => deleteOrganization(id)));
+    await bulkDeleteOperatingCompanies(organizationIds);
     setItems((current) => current.filter((company) => !organizationIds.includes(company.organization_id)));
     refresh();
   }

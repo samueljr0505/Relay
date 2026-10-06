@@ -53,10 +53,21 @@ class OrganizationRead(BaseModel):
     updated_at: datetime
 
 
+class OrganizationRoleCreate(BaseModel):
+    """Adds a non-lifecycle affiliation (board seat, advisor, ...) for an existing person — the
+    same shape as `PersonRoleCreate`, but keyed from the organization's side. Searcher and operator
+    are lifecycle stages, not roles, and RoleType deliberately has no value for them."""
+
+    person_id: UUID
+    role_type: RoleType = RoleType.BOARD_MEMBER
+    title: str | None = Field(default=None, max_length=150)
+    starts_at: date | None = None
+    ends_at: date | None = None
+
+
 class OrganizationRoleRead(BaseModel):
     """The mirror of `PersonRoleRead` (see app.schemas.people) from the organization's side: who
-    has a non-lifecycle affiliation here, such as a board seat. Always read-only from this side —
-    roles are created and edited from the Person record (`PersonRoleCreate`)."""
+    has a non-lifecycle affiliation here, such as a board seat."""
 
     model_config = ConfigDict(from_attributes=True)
 
