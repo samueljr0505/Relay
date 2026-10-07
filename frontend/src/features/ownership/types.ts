@@ -1,6 +1,7 @@
 export type OwnershipRecord = {
   id: string;
   owner_organization_id: string;
+  owner_organization_name: string;
   owned_organization_id: string;
   owned_organization_name: string;
   ownership_type: string;

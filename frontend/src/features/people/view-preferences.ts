@@ -117,7 +117,9 @@ export function useSearchFundColumnPreference(available: string[]): [string[], (
 }
 
 export function useOperatingCompanyColumnPreference(available: string[]): [string[], (columns: string[]) => void] {
-  return useColumnPreference("crm.companies.visible-columns.v1", available);
+  // v2: bumped when Acquired on, Headquarters and Website were added, so a stored preference from
+  // before they existed doesn't hide them.
+  return useColumnPreference("crm.companies.visible-columns.v2", available);
 }
 
 function parseIdSet(raw: string | null): Set<string> {

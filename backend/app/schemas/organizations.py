@@ -65,6 +65,15 @@ class OrganizationRoleCreate(BaseModel):
     ends_at: date | None = None
 
 
+class OrganizationRoleUpdate(BaseModel):
+    """Every field is optional and only applied when present. Setting `ends_at` ends the seat —
+    the record is kept as history rather than deleted."""
+
+    title: str | None = Field(default=None, max_length=150)
+    starts_at: date | None = None
+    ends_at: date | None = None
+
+
 class OrganizationRoleRead(BaseModel):
     """The mirror of `PersonRoleRead` (see app.schemas.people) from the organization's side: who
     has a non-lifecycle affiliation here, such as a board seat."""
@@ -78,3 +87,5 @@ class OrganizationRoleRead(BaseModel):
     title: str | None
     starts_at: date | None
     ends_at: date | None
+    # A seat is current until its end date passes — computed on the server so every client agrees.
+    is_current: bool

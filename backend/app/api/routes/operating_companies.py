@@ -4,28 +4,34 @@ counters, same principle as the Search Funds list.
 """
 
 from collections import defaultdict
+from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app.api.errors import organization_http_error
 from app.db.session import get_db_session
 from app.models import (
     Investment,
     LifecyclePeriod,
+    Opportunity,
     Organization,
     OrganizationRole,
     OrganizationType,
     Person,
     PersonLifecycleStage,
     RoleType,
+    SearchFund,
 )
 from app.schemas.operating_companies import (
+    CompanyOpportunityRead,
     OperatingCompanyBulkDeleteRequest,
     OperatingCompanyBulkDeleteResponse,
     OperatingCompanyListItem,
+    OperatorPeriodRead,
     OperatorRead,
 )
 from app.services.organizations import OrganizationRuleError, delete_organizations
@@ -92,10 +98,15 @@ async def list_operating_companies(
         if investor_name.strip().lower().startswith("endurance"):
             endurance_backed_companies.add(recipient_id)
 
+    # Only seats that haven't ended: a former board member is history, not part of the board.
     role_rows = await session.execute(
         select(OrganizationRole.organization_id, OrganizationRole.person_id).where(
             OrganizationRole.organization_id.in_(company_ids),
             OrganizationRole.role_type == RoleType.BOARD_MEMBER,
+            or_(
+                OrganizationRole.ends_at.is_(None),
+                OrganizationRole.ends_at >= datetime.now(UTC).date(),
+            ),
         )
     )
     board_members_by_company: dict[UUID, set[UUID]] = defaultdict(set)
@@ -123,6 +134,97 @@ async def list_operating_companies(
             updated_at=company.updated_at,
         )
         for company in companies
+    ]
+
+
+async def require_operating_company(organization_id: UUID, session: AsyncSession) -> Organization:
+    company = await session.get(Organization, organization_id)
+    if company is None or company.organization_type != OrganizationType.OPERATING_COMPANY:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Operating company not found"
+        )
+    return company
+
+
+@router.get(
+    "/operating-companies/{organization_id}/operators", response_model=list[OperatorPeriodRead]
+)
+async def list_operator_history(
+    organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> list[OperatorPeriodRead]:
+    """Everyone who has operated this company, current first — one row per stretch as an operator,
+    so someone who left and came back appears twice. Dates are null when never recorded."""
+    await require_operating_company(organization_id, session)
+    rows = await session.execute(
+        select(
+            Person.id,
+            Person.first_name,
+            Person.last_name,
+            LifecyclePeriod.started_on,
+            LifecyclePeriod.ended_on,
+            LifecyclePeriod.is_current,
+        )
+        .join(Person, Person.id == LifecyclePeriod.person_id)
+        .where(
+            LifecyclePeriod.stage == PersonLifecycleStage.OPERATOR,
+            LifecyclePeriod.organization_id == organization_id,
+        )
+        .order_by(
+            LifecyclePeriod.is_current.desc(),
+            LifecyclePeriod.started_on.desc().nullslast(),
+            Person.last_name,
+            Person.first_name,
+        )
+    )
+    return [
+        OperatorPeriodRead(
+            person_id=person_id,
+            name=f"{first_name} {last_name}",
+            started_on=started_on,
+            ended_on=ended_on,
+            is_current=is_current,
+        )
+        for person_id, first_name, last_name, started_on, ended_on, is_current in rows.all()
+    ]
+
+
+@router.get(
+    "/operating-companies/{organization_id}/opportunities",
+    response_model=list[CompanyOpportunityRead],
+)
+async def list_company_opportunities(
+    organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> list[CompanyOpportunityRead]:
+    """Which search funds are tracking this company as an acquisition target, newest first."""
+    await require_operating_company(organization_id, session)
+    result = await session.scalars(
+        select(Opportunity)
+        .where(Opportunity.target_company_id == organization_id)
+        .options(
+            joinedload(Opportunity.search_fund).joinedload(SearchFund.organization),
+            joinedload(Opportunity.owner),
+        )
+        .order_by(Opportunity.created_at.desc())
+    )
+    return [
+        CompanyOpportunityRead(
+            id=opportunity.id,
+            search_fund_organization_id=opportunity.search_fund.organization_id,
+            search_fund_name=opportunity.search_fund.organization.name,
+            stage=opportunity.stage,
+            source=opportunity.source,
+            proprietary=opportunity.proprietary,
+            owner_person_id=opportunity.owner_person_id,
+            owner_person_name=(
+                f"{opportunity.owner.first_name} {opportunity.owner.last_name}"
+                if opportunity.owner
+                else None
+            ),
+            purchase_price=opportunity.purchase_price,
+            target_close_date=opportunity.target_close_date,
+            created_at=opportunity.created_at,
+        )
+        for opportunity in result.all()
     ]
 
 

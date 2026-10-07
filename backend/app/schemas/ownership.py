@@ -23,6 +23,7 @@ class OwnershipRelationshipUpdate(BaseModel):
 class OwnershipRelationshipRead(BaseModel):
     id: UUID
     owner_organization_id: UUID
+    owner_organization_name: str
     owned_organization_id: UUID
     owned_organization_name: str
     ownership_type: str

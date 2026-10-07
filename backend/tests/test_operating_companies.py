@@ -249,3 +249,249 @@ async def test_a_company_can_be_marked_exited(client: AsyncClient) -> None:
     assert updated.status_code == 200, updated.text
     row = next(c for c in await list_companies(client) if c["organization_id"] == company["id"])
     assert row["status"] == "exited"
+
+
+async def move(client: AsyncClient, person_id: str, **body) -> None:
+    response = await client.post(f"/api/people/{person_id}/lifecycle/transitions", json=body)
+    assert response.status_code == 201, response.text
+
+
+async def test_a_board_seat_can_be_edited_and_ended_without_losing_it(client: AsyncClient) -> None:
+    company = await create_org(client, "ABC Fire & Safety", "operating_company")
+    person = await create_person(client, "Dan", "Rivera")
+    created = await client.post(
+        f"/api/organizations/{company['id']}/roles",
+        json={"person_id": person["id"], "title": "Director", "starts_at": "2024-01-01"},
+    )
+    seat = created.json()
+    assert seat["is_current"] is True
+
+    retitled = await client.patch(f"/api/organizations/roles/{seat['id']}", json={"title": "Chair"})
+    assert retitled.status_code == 200, retitled.text
+    assert retitled.json()["title"] == "Chair"
+    assert retitled.json()["starts_at"] == "2024-01-01"
+
+    # A future end date is still a current seat; a past one retires it but keeps the record.
+    future = await client.patch(
+        f"/api/organizations/roles/{seat['id']}", json={"ends_at": "2999-01-01"}
+    )
+    assert future.json()["is_current"] is True
+    ended = await client.patch(
+        f"/api/organizations/roles/{seat['id']}", json={"ends_at": "2025-06-30"}
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["is_current"] is False
+
+    row = next(c for c in await list_companies(client) if c["organization_id"] == company["id"])
+    assert row["board_member_count"] == 0
+    kept = (await client.get(f"/api/organizations/{company['id']}/roles")).json()
+    assert [r["person_name"] for r in kept] == ["Dan Rivera"]
+
+
+async def test_editing_a_board_seat_is_guarded(client: AsyncClient) -> None:
+    company = await create_org(client, "ABC Fire & Safety", "operating_company")
+    person = await create_person(client, "Dan", "Rivera")
+    missing = "00000000-0000-0000-0000-000000000000"
+    first = (
+        await client.post(
+            f"/api/organizations/{company['id']}/roles",
+            json={"person_id": person["id"], "starts_at": "2024-01-01", "ends_at": "2024-12-31"},
+        )
+    ).json()
+
+    backwards = await client.patch(
+        f"/api/organizations/roles/{first['id']}", json={"ends_at": "2023-01-01"}
+    )
+    assert backwards.status_code == 422
+
+    # With a newer open seat, the old one can't be re-opened into a second open seat.
+    await client.post(f"/api/organizations/{company['id']}/roles", json={"person_id": person["id"]})
+    reopened = await client.patch(f"/api/organizations/roles/{first['id']}", json={"ends_at": None})
+    assert reopened.status_code == 409
+
+    assert (
+        await client.patch(f"/api/organizations/roles/{missing}", json={"title": "x"})
+    ).status_code == 404
+
+
+async def test_operator_history_shows_current_and_former_operators(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company = await create_org(client, "ABC Fire & Safety", "operating_company")
+    sarah = await create_person(client, "Sarah", "Chen", lifecycle={"stage": "prospect"})
+    marcus = await create_person(client, "Marcus", "Reed", lifecycle={"stage": "prospect"})
+    await move(
+        client, sarah["id"], stage="searcher", organization_id=fund["id"], effective_on="2024-01-15"
+    )
+    await move(
+        client,
+        sarah["id"],
+        stage="operator",
+        organization_id=company["id"],
+        effective_on="2024-09-01",
+    )
+    await move(
+        client,
+        sarah["id"],
+        stage="exited_operator",
+        organization_id=company["id"],
+        effective_on="2025-09-01",
+    )
+    # Marcus joins as a searcher of the same fund, then operates the (already acquired) company.
+    await move(
+        client,
+        marcus["id"],
+        stage="searcher",
+        organization_id=fund["id"],
+        effective_on="2025-02-01",
+    )
+    await move(
+        client,
+        marcus["id"],
+        stage="operator",
+        organization_id=company["id"],
+        effective_on="2025-10-01",
+    )
+
+    history = await client.get(f"/api/operating-companies/{company['id']}/operators")
+    assert history.status_code == 200, history.text
+    rows = history.json()
+    assert [(r["name"], r["is_current"]) for r in rows] == [
+        ("Marcus Reed", True),
+        ("Sarah Chen", False),
+    ]
+    sarah_row = rows[1]
+    assert sarah_row["started_on"] == "2024-09-01"
+    assert sarah_row["ended_on"] == "2025-09-01"
+    assert rows[0]["ended_on"] is None
+
+    # Only the current operator counts on the list; the former one is history.
+    listed = next(c for c in await list_companies(client) if c["organization_id"] == company["id"])
+    assert [o["name"] for o in listed["operators"]] == ["Marcus Reed"]
+
+
+async def test_someone_who_returns_as_operator_appears_once_per_stretch(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company = await create_org(client, "ABC Fire & Safety", "operating_company")
+    person = await create_person(client, "Sarah", "Chen", lifecycle={"stage": "prospect"})
+    await move(
+        client,
+        person["id"],
+        stage="searcher",
+        organization_id=fund["id"],
+        effective_on="2024-01-15",
+    )
+    await move(
+        client,
+        person["id"],
+        stage="operator",
+        organization_id=company["id"],
+        effective_on="2024-09-01",
+    )
+    await move(
+        client,
+        person["id"],
+        stage="exited_operator",
+        organization_id=company["id"],
+        effective_on="2025-03-01",
+    )
+    await move(
+        client,
+        person["id"],
+        stage="operator",
+        organization_id=company["id"],
+        effective_on="2025-09-01",
+    )
+
+    rows = (await client.get(f"/api/operating-companies/{company['id']}/operators")).json()
+    assert [(r["is_current"], r["started_on"]) for r in rows] == [
+        (True, "2025-09-01"),
+        (False, "2024-09-01"),
+    ]
+
+
+async def test_company_history_endpoints_reject_anything_that_is_not_an_operating_company(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    missing = "00000000-0000-0000-0000-000000000000"
+    for path in ("operators", "opportunities"):
+        assert (
+            await client.get(f"/api/operating-companies/{fund['id']}/{path}")
+        ).status_code == 404
+        assert (await client.get(f"/api/operating-companies/{missing}/{path}")).status_code == 404
+
+
+async def test_a_company_shows_which_funds_are_pursuing_it(client: AsyncClient) -> None:
+    fund_a = await create_org(client, "Vanderbilt Partners", "search_fund")
+    fund_b = await create_org(client, "Peterson Search", "search_fund")
+    target = await create_org(client, "ABC Fire & Safety", "operating_company")
+    other = await create_org(client, "Unrelated Co", "operating_company")
+    await client.post(
+        f"/api/search-funds/{fund_a['id']}/opportunities",
+        json={"target_company_id": target["id"], "stage": "under_loi", "purchase_price": "4500000"},
+    )
+    await client.post(
+        f"/api/search-funds/{fund_b['id']}/opportunities",
+        json={"target_company_id": target["id"], "source": "broker"},
+    )
+    await client.post(
+        f"/api/search-funds/{fund_b['id']}/opportunities", json={"target_company_id": other["id"]}
+    )
+
+    response = await client.get(f"/api/operating-companies/{target['id']}/opportunities")
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    assert {r["search_fund_name"] for r in rows} == {"Vanderbilt Partners", "Peterson Search"}
+    loi = next(r for r in rows if r["search_fund_name"] == "Vanderbilt Partners")
+    assert loi["stage"] == "under_loi"
+    assert loi["search_fund_organization_id"] == fund_a["id"]
+    assert float(loi["purchase_price"]) == 4500000
+    assert (
+        len((await client.get(f"/api/operating-companies/{other['id']}/opportunities")).json()) == 1
+    )
+
+
+async def test_ownership_history_is_visible_from_the_owned_company(client: AsyncClient) -> None:
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company = await create_org(client, "ABC Fire & Safety", "operating_company")
+    acquired = await client.post(
+        f"/api/search-funds/{fund['id']}/portfolio-companies",
+        json={"operating_company_id": company["id"], "effective_on": "2025-01-01"},
+    )
+    assert acquired.status_code == 201, acquired.text
+    await client.post(
+        f"/api/organizations/{fund['id']}/ownership",
+        json={
+            "owned_organization_id": company["id"],
+            "ownership_percentage": "60",
+            "effective_from": "2025-01-01",
+            "effective_to": "2025-12-31",
+        },
+    )
+    await client.post(
+        f"/api/organizations/{fund['id']}/ownership",
+        json={
+            "owned_organization_id": company["id"],
+            "ownership_percentage": "80",
+            "effective_from": "2026-01-01",
+        },
+    )
+
+    history = await client.get(f"/api/organizations/{company['id']}/ownership-history")
+    assert history.status_code == 200, history.text
+    rows = history.json()
+    assert [(float(r["ownership_percentage"]), r["effective_to"]) for r in rows] == [
+        (80.0, None),
+        (60.0, "2025-12-31"),
+    ]
+    assert {r["owner_organization_name"] for r in rows} == {"Vanderbilt Partners"}
+
+    # The owner's side of the same rows now names the owner too.
+    from_fund = (await client.get(f"/api/organizations/{fund['id']}/ownership")).json()
+    assert len(from_fund) == 2
+    assert from_fund[0]["owner_organization_name"] == "Vanderbilt Partners"
+
+    missing = "00000000-0000-0000-0000-000000000000"
+    assert (await client.get(f"/api/organizations/{missing}/ownership-history")).status_code == 404

@@ -30,6 +30,7 @@ def serialize_ownership(record: OwnershipRelationship) -> OwnershipRelationshipR
     return OwnershipRelationshipRead(
         id=record.id,
         owner_organization_id=record.owner_organization_id,
+        owner_organization_name=record.owner_organization.name,
         owned_organization_id=record.owned_organization_id,
         owned_organization_name=record.owned_organization.name,
         ownership_type=record.ownership_type,
@@ -71,7 +72,10 @@ async def load_ownership(ownership_id: UUID, session: AsyncSession) -> Ownership
     return await session.scalar(
         select(OwnershipRelationship)
         .where(OwnershipRelationship.id == ownership_id)
-        .options(joinedload(OwnershipRelationship.owned_organization))
+        .options(
+            joinedload(OwnershipRelationship.owned_organization),
+            joinedload(OwnershipRelationship.owner_organization),
+        )
         .execution_options(populate_existing=True)
     )
 
@@ -87,7 +91,33 @@ async def list_ownership(
     result = await session.scalars(
         select(OwnershipRelationship)
         .where(OwnershipRelationship.owner_organization_id == owner_organization_id)
-        .options(joinedload(OwnershipRelationship.owned_organization))
+        .options(
+            joinedload(OwnershipRelationship.owned_organization),
+            joinedload(OwnershipRelationship.owner_organization),
+        )
+        .order_by(OwnershipRelationship.effective_from.desc().nullslast())
+    )
+    return [serialize_ownership(record) for record in result.all()]
+
+
+@router.get(
+    "/organizations/{owned_organization_id}/ownership-history",
+    response_model=list[OwnershipRelationshipRead],
+)
+async def list_ownership_history(
+    owned_organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> list[OwnershipRelationshipRead]:
+    """Every stake anyone has held in this organization, newest first — the owned company's view
+    of the same rows `list_ownership` returns from the owner's side, so a stake that changed hands
+    or size over time reads as history even after the company's parent has changed."""
+    await require_organization(owned_organization_id, session)
+    result = await session.scalars(
+        select(OwnershipRelationship)
+        .where(OwnershipRelationship.owned_organization_id == owned_organization_id)
+        .options(
+            joinedload(OwnershipRelationship.owned_organization),
+            joinedload(OwnershipRelationship.owner_organization),
+        )
         .order_by(OwnershipRelationship.effective_from.desc().nullslast())
     )
     return [serialize_ownership(record) for record in result.all()]
