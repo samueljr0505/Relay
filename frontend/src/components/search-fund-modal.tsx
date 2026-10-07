@@ -35,10 +35,13 @@ function Field({ label, htmlFor, required, children }: { label: string; htmlFor:
   );
 }
 
+/** Longer-than-two-letter abbreviations that must stay uppercase ("Austin, TX, USA", not "Usa"). */
+const COUNTRY_CODES = new Set(["USA", "UAE", "UK"]);
+
 /** "AUSTIN, TX" / "austin, tx" -> "Austin, TX", regardless of how it was typed. Short (<=2 letter)
  * words are treated as state/country abbreviations and kept uppercase rather than title-cased. */
 function titleCaseLocation(value: string): string {
-  return value.replace(/[A-Za-z]+/g, (word) => (word.length <= 2 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()));
+  return value.replace(/[A-Za-z]+/g, (word) => (word.length <= 2 || COUNTRY_CODES.has(word.toUpperCase()) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()));
 }
 
 /** Strips comma thousands-separators before parsing, e.g. "10,000,000" -> 10000000. */

@@ -8,6 +8,9 @@ export type OrganizationRecord = {
   industry?: string | null;
   website?: string | null;
   headquarters?: string | null;
+  headquarters_city?: string | null;
+  headquarters_state_region?: string | null;
+  headquarters_country?: string | null;
   headquarters_display?: string | null;
   status?: string;
   /** Set only by the acquisition workflow — never directly editable. */
@@ -24,9 +27,19 @@ export type OrganizationRoleRecord = {
   title: string | null;
   starts_at: string | null;
   ends_at: string | null;
+  /** False once the seat's end date has passed; the record is kept as history. */
+  is_current: boolean;
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+/** FastAPI returns a string `detail` for domain errors and an array of field errors for validation failures. */
+async function errorMessage(response: Response, fallback: string): Promise<string> {
+  const detail = (await response.json().catch(() => null))?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && typeof detail[0]?.msg === "string") return detail[0].msg;
+  return fallback;
+}
 
 export async function fetchOrganizations(type: OrganizationType): Promise<OrganizationRecord[]> {
   const response = await fetch(`${apiUrl}/api/organizations?organization_type=${type}`);
@@ -66,10 +79,25 @@ export async function createOrganizationRole(organizationId: string, values: Org
   } catch {
     throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
   }
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(typeof body?.detail === "string" ? body.detail : "Could not add this role.");
+  if (!response.ok) throw new Error(await errorMessage(response, "Could not add this role."));
+  return response.json();
+}
+
+export async function updateOrganizationRole(
+  roleId: string,
+  values: { title?: string | null; starts_at?: string | null; ends_at?: string | null },
+): Promise<OrganizationRoleRecord> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/organizations/roles/${roleId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(values),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
   }
+  if (!response.ok) throw new Error(await errorMessage(response, "Could not update this board seat."));
   return response.json();
 }
 
@@ -80,10 +108,7 @@ export async function deleteOrganizationRole(roleId: string): Promise<void> {
   } catch {
     throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
   }
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(typeof body?.detail === "string" ? body.detail : "Could not remove this role.");
-  }
+  if (!response.ok) throw new Error(await errorMessage(response, "Could not remove this role."));
 }
 
 export async function deleteOrganization(organizationId: string): Promise<void> {
@@ -99,27 +124,46 @@ export async function deleteOrganization(organizationId: string): Promise<void> 
   }
 }
 
-export async function createOrganization(name: string, type: OrganizationType): Promise<OrganizationRecord> {
+/** What can be set when an organization is created, beyond its name and type. */
+export type OrganizationCreateExtras = {
+  industry?: string;
+  website?: string;
+  headquarters_city?: string;
+  headquarters_state_region?: string;
+  headquarters_country?: string;
+};
+
+export async function createOrganization(
+  name: string,
+  type: OrganizationType,
+  extras: OrganizationCreateExtras = {},
+): Promise<OrganizationRecord> {
   let response: Response;
   try {
     response = await fetch(`${apiUrl}/api/organizations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, organization_type: type }),
+      body: JSON.stringify({ name, organization_type: type, ...extras }),
     });
   } catch {
     throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
   }
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.detail ?? "Could not create organization.");
-  }
+  if (!response.ok) throw new Error(await errorMessage(response, "Could not create organization."));
   return response.json();
 }
 
 export async function updateOrganization(
   organizationId: string,
-  payload: { name?: string; website?: string | null; industry?: string | null; headquarters?: string | null; status?: string },
+  payload: {
+    name?: string;
+    website?: string | null;
+    industry?: string | null;
+    headquarters?: string | null;
+    headquarters_city?: string | null;
+    headquarters_state_region?: string | null;
+    headquarters_country?: string | null;
+    status?: string;
+  },
 ): Promise<OrganizationRecord> {
   let response: Response;
   try {
@@ -131,9 +175,6 @@ export async function updateOrganization(
   } catch {
     throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
   }
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.detail ?? "Could not update organization.");
-  }
+  if (!response.ok) throw new Error(await errorMessage(response, "Could not update organization."));
   return response.json();
 }

@@ -17,6 +17,9 @@ export default function EditOperatingCompanyModal({
   const [website, setWebsite] = useState(company.website ?? "");
   const [industry, setIndustry] = useState(company.industry ?? "");
   const [headquarters, setHeadquarters] = useState(company.headquarters ?? "");
+  const [headquartersCity, setHeadquartersCity] = useState(company.headquarters_city ?? "");
+  const [headquartersStateRegion, setHeadquartersStateRegion] = useState(company.headquarters_state_region ?? "");
+  const [headquartersCountry, setHeadquartersCountry] = useState(company.headquarters_country ?? "");
   const [status, setStatus] = useState(company.status ?? "active");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -31,6 +34,9 @@ export default function EditOperatingCompanyModal({
         website: website.trim() || null,
         industry: industry.trim() || null,
         headquarters: headquarters.trim() || null,
+        headquarters_city: headquartersCity.trim() || null,
+        headquarters_state_region: headquartersStateRegion.trim() || null,
+        headquarters_country: headquartersCountry.trim() || null,
         status,
       });
       onSaved(updated);
@@ -62,7 +68,7 @@ export default function EditOperatingCompanyModal({
               </div>
               <div className="form-field">
                 <label htmlFor="eoc-hq">Headquarters</label>
-                <input id="eoc-hq" type="text" value={headquarters} onChange={(event) => setHeadquarters(event.target.value)} placeholder="e.g. Austin, TX" />
+                <input id="eoc-hq" type="text" value={headquarters} onChange={(event) => setHeadquarters(event.target.value)} placeholder="e.g. Austin, TX, or Remote" />
               </div>
               <div className="form-field">
                 <label htmlFor="eoc-website">Website</label>
@@ -77,6 +83,21 @@ export default function EditOperatingCompanyModal({
                 </select>
               </div>
             </div>
+            <div className="form-grid three">
+              <div className="form-field">
+                <label htmlFor="eoc-hq-city">City</label>
+                <input id="eoc-hq-city" type="text" value={headquartersCity} onChange={(event) => setHeadquartersCity(event.target.value)} placeholder="e.g. Austin" />
+              </div>
+              <div className="form-field">
+                <label htmlFor="eoc-hq-state">State / Region</label>
+                <input id="eoc-hq-state" type="text" value={headquartersStateRegion} onChange={(event) => setHeadquartersStateRegion(event.target.value)} placeholder="e.g. TX" />
+              </div>
+              <div className="form-field">
+                <label htmlFor="eoc-hq-country">Country</label>
+                <input id="eoc-hq-country" type="text" value={headquartersCountry} onChange={(event) => setHeadquartersCountry(event.target.value)} placeholder="e.g. USA" />
+              </div>
+            </div>
+            <p className="field-hint">Fill in City / State / Country once you have them structured — they take over from the plain Headquarters text above once any is set.</p>
             {error && <p className="form-error">{error}</p>}
           </div>
           <div className="add-person-footer">

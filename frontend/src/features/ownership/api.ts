@@ -59,3 +59,14 @@ export async function updateOwnership(ownershipId: string, values: Partial<Owner
 export async function deleteOwnership(ownershipId: string): Promise<void> {
   await request(`${apiUrl}/api/ownership/${ownershipId}`, { method: "DELETE" }, "Could not delete this ownership stake.");
 }
+
+/** Every stake anyone has held in this organization, newest first — the owned company's own view,
+ * so history survives a change of parent. */
+export async function fetchOwnershipHistory(ownedOrganizationId: string, signal?: AbortSignal): Promise<OwnershipRecord[]> {
+  const response = await request(
+    `${apiUrl}/api/organizations/${ownedOrganizationId}/ownership-history`,
+    { signal },
+    "Could not load ownership history.",
+  );
+  return response.json();
+}

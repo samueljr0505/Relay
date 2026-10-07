@@ -1,7 +1,10 @@
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from app.models.entities import OpportunitySource, OpportunityStage
 
 
 class OperatorRead(BaseModel):
@@ -41,3 +44,31 @@ class OperatingCompanyBulkDeleteRequest(BaseModel):
 
 class OperatingCompanyBulkDeleteResponse(BaseModel):
     deleted_count: int
+
+
+class OperatorPeriodRead(BaseModel):
+    """One stretch someone spent as an operator of this company — the current one or a past one.
+    A person who left and later came back appears once per stretch."""
+
+    person_id: UUID
+    name: str
+    started_on: date | None
+    ended_on: date | None
+    is_current: bool
+
+
+class CompanyOpportunityRead(BaseModel):
+    """A search fund's pipeline entry that targets this company — read-only here; deals are
+    managed from the fund's own Pipeline tab."""
+
+    id: UUID
+    search_fund_organization_id: UUID
+    search_fund_name: str
+    stage: OpportunityStage
+    source: OpportunitySource
+    proprietary: bool
+    owner_person_id: UUID | None
+    owner_person_name: str | None
+    purchase_price: Decimal | None
+    target_close_date: date | None
+    created_at: datetime

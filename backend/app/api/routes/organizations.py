@@ -1,3 +1,4 @@
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -13,6 +14,7 @@ from app.schemas.organizations import (
     OrganizationRead,
     OrganizationRoleCreate,
     OrganizationRoleRead,
+    OrganizationRoleUpdate,
     OrganizationUpdate,
 )
 from app.services.details import set_organization_industry
@@ -114,6 +116,10 @@ async def update_organization(
     return organization
 
 
+def role_is_current(ends_at: date | None) -> bool:
+    return ends_at is None or ends_at >= datetime.now(UTC).date()
+
+
 def serialize_role(role: OrganizationRole) -> OrganizationRoleRead:
     return OrganizationRoleRead(
         id=role.id,
@@ -123,6 +129,7 @@ def serialize_role(role: OrganizationRole) -> OrganizationRoleRead:
         title=role.title,
         starts_at=role.starts_at,
         ends_at=role.ends_at,
+        is_current=role_is_current(role.ends_at),
     )
 
 
@@ -177,6 +184,48 @@ async def create_organization_role(
         ends_at=payload.ends_at,
     )
     session.add(role)
+    await session.commit()
+    loaded = await session.scalar(
+        select(OrganizationRole)
+        .where(OrganizationRole.id == role.id)
+        .options(joinedload(OrganizationRole.person))
+        .execution_options(populate_existing=True)
+    )
+    assert loaded is not None
+    return serialize_role(loaded)
+
+
+@router.patch("/roles/{role_id}", response_model=OrganizationRoleRead)
+async def update_organization_role(
+    role_id: UUID,
+    payload: OrganizationRoleUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> OrganizationRoleRead:
+    role = await session.get(OrganizationRole, role_id)
+    if role is None:
+        raise HTTPException(status_code=404, detail="Role not found")
+    changes = payload.model_dump(exclude_unset=True)
+    starts_at = changes.get("starts_at", role.starts_at)
+    ends_at = changes.get("ends_at", role.ends_at)
+    if starts_at and ends_at and ends_at < starts_at:
+        raise HTTPException(status_code=422, detail="A role cannot end before it starts.")
+    if ends_at is None:
+        # Re-opening a seat must not leave the same person with two open ones.
+        other_open = await session.scalar(
+            select(OrganizationRole.id).where(
+                OrganizationRole.id != role.id,
+                OrganizationRole.organization_id == role.organization_id,
+                OrganizationRole.person_id == role.person_id,
+                OrganizationRole.role_type == role.role_type,
+                OrganizationRole.ends_at.is_(None),
+            )
+        )
+        if other_open is not None:
+            raise HTTPException(
+                status_code=409, detail="This person already holds that role here with no end date."
+            )
+    for field, value in changes.items():
+        setattr(role, field, value)
     await session.commit()
     loaded = await session.scalar(
         select(OrganizationRole)

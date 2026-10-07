@@ -5,14 +5,17 @@ import { useEffect, useState } from "react";
 import AddBoardMemberModal from "@/components/add-board-member-modal";
 import AddInvestorModal from "@/components/add-investor-modal";
 import Dropdown from "@/components/dropdown";
+import EditBoardSeatModal from "@/components/edit-board-seat-modal";
 import LogInteractionModal from "@/components/log-interaction-modal";
 import OwnershipModal from "@/components/ownership-modal";
 import { showToast } from "@/components/toast";
 import { deleteInvestment, fetchInvestments } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
-import { OperatingCompanyRecord } from "@/features/operating-companies/types";
+import { fetchCompanyOpportunities, fetchOperatorHistory } from "@/features/operating-companies/api";
+import { CompanyOpportunity, OperatingCompanyRecord, OperatorPeriod } from "@/features/operating-companies/types";
+import { OPPORTUNITY_SOURCE_LABELS, OPPORTUNITY_STAGE_LABELS } from "@/features/opportunities/types";
 import { deleteOrganizationRole, fetchOrganizationRoles, OrganizationRoleRecord } from "@/features/organizations/api";
-import { deleteOwnership, fetchOwnership } from "@/features/ownership/api";
+import { deleteOwnership, fetchOwnershipHistory } from "@/features/ownership/api";
 import { OwnershipRecord } from "@/features/ownership/types";
 import { deleteInteraction, fetchOrganizationInteractions } from "@/features/people/api";
 import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
@@ -47,13 +50,16 @@ function Sym({ name, size = 16, className }: { name: string; size?: number; clas
   );
 }
 
+/** Longer-than-two-letter abbreviations that must stay uppercase ("Austin, TX, USA", not "Usa"). */
+const COUNTRY_CODES = new Set(["USA", "UAE", "UK"]);
+
 /** Short, non-sequential display code — a label only, not a claim of a real external record id. */
 function recordCode(id: string) {
   return `OC-${id.replace(/-/g, "").slice(-4).toUpperCase()}`;
 }
 
 function titleCaseLocation(value: string): string {
-  return value.replace(/[A-Za-z]+/g, (word) => (word.length <= 2 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()));
+  return value.replace(/[A-Za-z]+/g, (word) => (word.length <= 2 || COUNTRY_CODES.has(word.toUpperCase()) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()));
 }
 
 function formatMonthYear(iso: string | null): string | null {
@@ -70,7 +76,12 @@ function formatMoney(value: string | null): string | null {
   return Number.isFinite(parsed) ? `$${parsed.toLocaleString()}` : null;
 }
 
-const TABS = ["Overview", "Investors", "Activity"] as const;
+/** Newest stake first; a stake with no start date sorts last. */
+function sortStakes(stakes: OwnershipRecord[]): OwnershipRecord[] {
+  return [...stakes].sort((a, b) => (b.effective_from ?? "").localeCompare(a.effective_from ?? ""));
+}
+
+const TABS = ["Overview", "History", "Pipeline", "Investors", "Activity"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function OperatingCompanyDetail({
@@ -96,7 +107,9 @@ export default function OperatingCompanyDetail({
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
-  const [ownership, setOwnership] = useState<OwnershipRecord | undefined>(undefined);
+  const [ownershipHistory, setOwnershipHistory] = useState<OwnershipRecord[]>([]);
+  // The stake that is in force now; closed ones (with an end date) are history.
+  const ownership = ownershipHistory.find((stake) => !stake.effective_to);
   const [ownershipModalOpen, setOwnershipModalOpen] = useState(false);
   const [pendingDeleteOwnership, setPendingDeleteOwnership] = useState<OwnershipRecord | null>(null);
   const [deleteOwnershipError, setDeleteOwnershipError] = useState("");
@@ -107,7 +120,15 @@ export default function OperatingCompanyDetail({
   const [pendingRemoveRole, setPendingRemoveRole] = useState<OrganizationRoleRecord | null>(null);
   const [removeRoleError, setRemoveRoleError] = useState("");
   const [openRoleMenuId, setOpenRoleMenuId] = useState<string | null>(null);
-  const boardRoles = roles.filter((role) => role.role_type === "board_member");
+  const [editingRole, setEditingRole] = useState<OrganizationRoleRecord | null>(null);
+  const boardRoles = roles.filter((role) => role.role_type === "board_member" && role.is_current);
+  const formerBoardRoles = roles.filter((role) => role.role_type === "board_member" && !role.is_current);
+  const [operatorHistory, setOperatorHistory] = useState<OperatorPeriod[]>([]);
+  const [operatorHistoryLoaded, setOperatorHistoryLoaded] = useState(false);
+  const [opportunities, setOpportunities] = useState<CompanyOpportunity[]>([]);
+  const [opportunitiesLoaded, setOpportunitiesLoaded] = useState(false);
+  // Reload the history when the current operators change (an acquisition or exit recorded elsewhere).
+  const operatorsKey = company.operators.map((operator) => operator.person_id).join(",");
 
   const [investments, setInvestments] = useState<InvestmentRecord[]>([]);
   const [investmentsLoaded, setInvestmentsLoaded] = useState(false);
@@ -138,16 +159,29 @@ export default function OperatingCompanyDetail({
 
   useEffect(() => {
     let cancelled = false;
-    if (!company.parent_organization_id) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears a stale stake from the previous company when this one has no parent fund
-      setOwnership(undefined);
-      return;
-    }
-    fetchOwnership(company.parent_organization_id)
-      .then((items) => { if (!cancelled) setOwnership(items.find((item) => item.owned_organization_id === company.organization_id)); })
+    fetchOwnershipHistory(company.organization_id)
+      .then((items) => { if (!cancelled) setOwnershipHistory(items); })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [company.parent_organization_id, company.organization_id]);
+  }, [company.organization_id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchOperatorHistory(company.organization_id)
+      .then((items) => { if (!cancelled) setOperatorHistory(items); })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setOperatorHistoryLoaded(true); });
+    return () => { cancelled = true; };
+  }, [company.organization_id, operatorsKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCompanyOpportunities(company.organization_id)
+      .then((items) => { if (!cancelled) setOpportunities(items); })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setOpportunitiesLoaded(true); });
+    return () => { cancelled = true; };
+  }, [company.organization_id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -176,7 +210,7 @@ export default function OperatingCompanyDetail({
     setDeleteOwnershipError("");
     try {
       await deleteOwnership(pendingDeleteOwnership.id);
-      setOwnership(undefined);
+      setOwnershipHistory((current) => current.filter((stake) => stake.id !== pendingDeleteOwnership.id));
       setPendingDeleteOwnership(null);
       showToast("Ownership stake deleted.");
     } catch (error) {
@@ -278,6 +312,7 @@ export default function OperatingCompanyDetail({
               {tab}
               {tab === "Activity" && <span>{interactions.length}</span>}
               {tab === "Investors" && <span>{investments.length}</span>}
+              {tab === "Pipeline" && <span>{opportunities.length}</span>}
             </button>
           ))}
         </div>
@@ -363,6 +398,7 @@ export default function OperatingCompanyDetail({
                         <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
                           <span className="relationship-card-type">{role.title ?? "Board Member"}</span>
                           <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName="activity-row-menu">
+                            <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Sym name="edit" size={14} /> Edit Seat</button>
                             <button type="button" className="danger-item" onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Remove from Board</button>
                           </Dropdown>
                         </span>
@@ -376,6 +412,135 @@ export default function OperatingCompanyDetail({
             </div>
           </div>
         </>
+      )}
+
+      {activeTab === "History" && (
+        <>
+          <div className="detail-card">
+            <div className="detail-card-head">
+              <Sym name="groups" size={18} className="lifecycle-icon" />
+              <h3>Operating History</h3>
+            </div>
+            {!operatorHistoryLoaded ? null : operatorHistory.length > 0 ? (
+              <table className="investor-table">
+                <thead>
+                  <tr><th>Operator</th><th>Status</th><th>From</th><th>To</th></tr>
+                </thead>
+                <tbody>
+                  {operatorHistory.map((period, index) => (
+                    <tr key={`${period.person_id}-${index}`}>
+                      <td>
+                        <button type="button" className="relationship-card-title" style={{ fontSize: "inherit" }} onClick={() => onOpenPerson(period.person_id)}>{period.name}</button>
+                      </td>
+                      <td>{period.is_current ? "Current" : "Former"}</td>
+                      <td>{formatMonthYear(period.started_on) ?? "Not on file"}</td>
+                      <td>{period.is_current ? "Present" : formatMonthYear(period.ended_on) ?? "Not on file"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="field-hint">No one has been recorded as an operator of this company yet.</p>
+            )}
+          </div>
+
+          <div className="detail-card">
+            <div className="detail-card-head">
+              <Sym name="workspace_premium" size={18} className="lifecycle-icon" />
+              <h3>Board History</h3>
+            </div>
+            {!rolesLoaded ? null : formerBoardRoles.length > 0 ? (
+              <table className="investor-table">
+                <thead>
+                  <tr><th>Former Board Member</th><th>Title</th><th>From</th><th>To</th><th className="actions-col"><span className="visually-hidden">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                  {formerBoardRoles.map((role) => (
+                    <tr key={role.id}>
+                      <td>
+                        <button type="button" className="relationship-card-title" style={{ fontSize: "inherit" }} onClick={() => onOpenPerson(role.person_id)}>{role.person_name}</button>
+                      </td>
+                      <td>{role.title ?? "Board Member"}</td>
+                      <td>{formatMonthYear(role.starts_at) ?? "Not on file"}</td>
+                      <td>{formatMonthYear(role.ends_at) ?? "Not on file"}</td>
+                      <td className="actions-col">
+                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName="activity-row-menu">
+                          <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Sym name="edit" size={14} /> Edit Seat</button>
+                          <button type="button" className="danger-item" onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Remove Record</button>
+                        </Dropdown>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="field-hint">No former board members. Ending a seat from the Overview moves it here.</p>
+            )}
+          </div>
+
+          <div className="detail-card">
+            <div className="detail-card-head">
+              <Sym name="pie_chart" size={18} className="lifecycle-icon" />
+              <h3>Ownership History</h3>
+            </div>
+            {ownershipHistory.length > 0 ? (
+              <table className="investor-table">
+                <thead>
+                  <tr><th>Owner</th><th>Type</th><th>Stake</th><th>From</th><th>To</th></tr>
+                </thead>
+                <tbody>
+                  {ownershipHistory.map((stake) => (
+                    <tr key={stake.id}>
+                      <td>
+                        <button type="button" className="relationship-card-title" style={{ fontSize: "inherit" }} onClick={() => onOpenSearchFund(stake.owner_organization_id)}>{stake.owner_organization_name}</button>
+                      </td>
+                      <td>{stake.ownership_type}</td>
+                      <td>{stake.ownership_percentage ? `${Number(stake.ownership_percentage)}%` : "Not on file"}</td>
+                      <td>{formatMonthYear(stake.effective_from) ?? "Not on file"}</td>
+                      <td>{stake.effective_to ? formatMonthYear(stake.effective_to) ?? "Not on file" : "Current"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="field-hint">No ownership stake has been recorded. When one changes, close the old stake with an end date and record the new one so both stay on the record.</p>
+            )}
+          </div>
+        </>
+      )}
+
+      {activeTab === "Pipeline" && (
+        <div className="detail-card">
+          {!opportunitiesLoaded ? null : opportunities.length > 0 ? (
+            <>
+              <p className="field-hint" style={{ marginBottom: 10 }}>Search funds tracking {company.name} as an acquisition target. Deals are managed from each fund&apos;s own Pipeline tab.</p>
+              <table className="investor-table">
+                <thead>
+                  <tr><th>Search Fund</th><th>Stage</th><th>Source</th><th>Owner</th><th>Purchase Price</th><th>Target Close</th></tr>
+                </thead>
+                <tbody>
+                  {opportunities.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <button type="button" className="relationship-card-title" style={{ fontSize: "inherit" }} onClick={() => onOpenSearchFund(item.search_fund_organization_id)}>{item.search_fund_name}</button>
+                      </td>
+                      <td>{OPPORTUNITY_STAGE_LABELS[item.stage]}</td>
+                      <td>{OPPORTUNITY_SOURCE_LABELS[item.source]}</td>
+                      <td>{item.owner_person_name ?? "Unassigned"}</td>
+                      <td>{formatMoney(item.purchase_price) ?? "Not on file"}</td>
+                      <td>{formatMonthYear(item.target_close_date) ?? "Not on file"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : (
+            <div className="detail-empty-state">
+              <p className="detail-empty-title">No search fund is pursuing this company</p>
+              <p className="detail-empty-body">When a search fund adds {company.name} to its Pipeline as a target, it appears here.</p>
+            </div>
+          )}
+        </div>
       )}
 
       {activeTab === "Investors" && (
@@ -476,7 +641,7 @@ export default function OperatingCompanyDetail({
           companyOrganizationId={company.organization_id}
           ownership={ownership}
           onClose={() => setOwnershipModalOpen(false)}
-          onSaved={(saved) => { setOwnership(saved); onCompanyChanged(); showToast("Ownership saved."); }}
+          onSaved={(saved) => { setOwnershipHistory((current) => sortStakes([saved, ...current.filter((stake) => stake.id !== saved.id)])); onCompanyChanged(); showToast("Ownership saved."); }}
         />
       )}
       {pendingDeleteOwnership && (
@@ -496,6 +661,14 @@ export default function OperatingCompanyDetail({
         </div>
       )}
 
+      {editingRole && (
+        <EditBoardSeatModal
+          role={editingRole}
+          companyName={company.name}
+          onClose={() => setEditingRole(null)}
+          onSaved={(saved) => { setRoles((current) => current.map((item) => (item.id === saved.id ? saved : item))); onCompanyChanged(); showToast("Board seat updated."); }}
+        />
+      )}
       {boardMemberModal && (
         <AddBoardMemberModal
           organizationId={company.organization_id}

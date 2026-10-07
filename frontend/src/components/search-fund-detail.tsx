@@ -68,10 +68,13 @@ function recordCode(id: string) {
   return `SF-${id.replace(/-/g, "").slice(-4).toUpperCase()}`;
 }
 
+/** Longer-than-two-letter abbreviations that must stay uppercase ("Austin, TX, USA", not "Usa"). */
+const COUNTRY_CODES = new Set(["USA", "UAE", "UK"]);
+
 /** "AUSTIN, TX" -> "Austin, TX" — defensive formatting for data saved before this was normalized
  * on write. Short (<=2 letter) words are treated as abbreviations and kept uppercase. */
 function titleCaseLocation(value: string): string {
-  return value.replace(/[A-Za-z]+/g, (word) => (word.length <= 2 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()));
+  return value.replace(/[A-Za-z]+/g, (word) => (word.length <= 2 || COUNTRY_CODES.has(word.toUpperCase()) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()));
 }
 
 function formatMonthYear(iso: string | null): string | null {

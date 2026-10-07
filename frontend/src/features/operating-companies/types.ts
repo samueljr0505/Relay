@@ -1,4 +1,31 @@
+import { OpportunitySource, OpportunityStage } from "@/features/opportunities/types";
+
 export type Operator = { person_id: string; name: string };
+
+/** One stretch someone spent as an operator of the company — current or past. */
+export type OperatorPeriod = {
+  person_id: string;
+  name: string;
+  started_on: string | null;
+  ended_on: string | null;
+  is_current: boolean;
+};
+
+/** A search fund's pipeline entry that targets the company. Managed from the fund's Pipeline tab. */
+export type CompanyOpportunity = {
+  id: string;
+  search_fund_organization_id: string;
+  search_fund_name: string;
+  stage: OpportunityStage;
+  source: OpportunitySource;
+  proprietary: boolean;
+  owner_person_id: string | null;
+  owner_person_name: string | null;
+  /** Decimal on the backend, serialized as a string. */
+  purchase_price: string | null;
+  target_close_date: string | null;
+  created_at: string;
+};
 
 export type OperatingCompanyRecord = {
   organization_id: string;
