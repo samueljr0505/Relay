@@ -19,4 +19,6 @@ export type OwnershipFormValues = {
   ownership_percentage: number | null;
   effective_from: string | null;
   effective_to: string | null;
+  /** Closes the company's current stake the day before this one starts, in the same request. */
+  replaces_current?: boolean;
 };

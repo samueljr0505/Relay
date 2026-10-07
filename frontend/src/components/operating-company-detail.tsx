@@ -111,6 +111,8 @@ export default function OperatingCompanyDetail({
   // The stake that is in force now; closed ones (with an end date) are history.
   const ownership = ownershipHistory.find((stake) => !stake.effective_to);
   const [ownershipModalOpen, setOwnershipModalOpen] = useState(false);
+  // Editing corrects the current stake; replacing records that it changed and keeps the old one.
+  const [replacingStake, setReplacingStake] = useState(false);
   const [pendingDeleteOwnership, setPendingDeleteOwnership] = useState<OwnershipRecord | null>(null);
   const [deleteOwnershipError, setDeleteOwnershipError] = useState("");
 
@@ -259,6 +261,28 @@ export default function OperatingCompanyDetail({
     }
   }
 
+  // Anyone with a connection to the company can be logged against — current people first — with a
+  // label for how they're connected, since the same name can be an operator and a director.
+  const interactionPeople = (() => {
+    const people = new Map<string, { name: string; labels: Set<string>; rank: number }>();
+    const add = (id: string, name: string, label: string, rank: number) => {
+      const entry = people.get(id);
+      if (entry) {
+        entry.labels.add(label);
+        entry.rank = Math.min(entry.rank, rank);
+      } else {
+        people.set(id, { name, labels: new Set([label]), rank });
+      }
+    };
+    company.operators.forEach((operator) => add(operator.person_id, operator.name, "Operator", 0));
+    boardRoles.forEach((role) => add(role.person_id, role.person_name, "Board member", 1));
+    operatorHistory.filter((period) => !period.is_current).forEach((period) => add(period.person_id, period.name, "Former operator", 2));
+    formerBoardRoles.forEach((role) => add(role.person_id, role.person_name, "Former board member", 3));
+    return Array.from(people.entries())
+      .sort(([, a], [, b]) => a.rank - b.rank || a.name.localeCompare(b.name))
+      .map(([id, entry]) => ({ id, name: `${entry.name} — ${Array.from(entry.labels).join(", ")}` }));
+  })();
+
   return (
     <div className="fund-detail">
       <div className="pd-topbar">
@@ -347,8 +371,13 @@ export default function OperatingCompanyDetail({
                   <span className="dossier-row-value">
                     {ownership?.ownership_percentage ? `${Number(ownership.ownership_percentage)}%` : "Not on file"}
                     {company.parent_organization_id && (
-                      <button type="button" className="link-button" style={{ marginLeft: 8 }} onClick={() => setOwnershipModalOpen(true)}>
+                      <button type="button" className="link-button" style={{ marginLeft: 8 }} onClick={() => { setReplacingStake(false); setOwnershipModalOpen(true); }}>
                         {ownership ? "Edit" : "Record"}
+                      </button>
+                    )}
+                    {company.parent_organization_id && ownership && (
+                      <button type="button" className="link-button" style={{ marginLeft: 8 }} onClick={() => { setReplacingStake(true); setOwnershipModalOpen(true); }}>
+                        New stake
                       </button>
                     )}
                     {ownership && (
@@ -640,8 +669,18 @@ export default function OperatingCompanyDetail({
           companyName={company.name}
           companyOrganizationId={company.organization_id}
           ownership={ownership}
+          replacing={replacingStake}
           onClose={() => setOwnershipModalOpen(false)}
-          onSaved={(saved) => { setOwnershipHistory((current) => sortStakes([saved, ...current.filter((stake) => stake.id !== saved.id)])); onCompanyChanged(); showToast("Ownership saved."); }}
+          onSaved={(saved) => {
+            if (replacingStake) {
+              // The old stake was closed server-side too, so reload rather than patch one row.
+              fetchOwnershipHistory(company.organization_id).then(setOwnershipHistory).catch(() => setOwnershipHistory((current) => sortStakes([saved, ...current])));
+            } else {
+              setOwnershipHistory((current) => sortStakes([saved, ...current.filter((stake) => stake.id !== saved.id)]));
+            }
+            onCompanyChanged();
+            showToast(replacingStake ? "New stake recorded." : "Ownership saved.");
+          }}
         />
       )}
       {pendingDeleteOwnership && (
@@ -730,7 +769,7 @@ export default function OperatingCompanyDetail({
 
       {interactionModal && (
         <LogInteractionModal
-          people={company.operators.map((operator) => ({ id: operator.person_id, name: operator.name }))}
+          people={interactionPeople}
           relatedOrganizations={[{ id: company.organization_id, name: company.name }]}
           defaultOrganizationId={company.organization_id}
           teamMembers={teamMembers}

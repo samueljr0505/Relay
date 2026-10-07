@@ -159,3 +159,141 @@ async def test_unknown_ownership_or_organization_is_a_404(client: AsyncClient) -
         await client.patch(f"/api/ownership/{MISSING_ID}", json={"ownership_type": "Equity"})
     ).status_code == 404
     assert (await client.delete(f"/api/ownership/{MISSING_ID}")).status_code == 404
+
+
+async def acquired_fund_and_company(client: AsyncClient) -> tuple[str, str]:
+    fund_id = await create_org(client, "Vanderbilt Partners", "search_fund")
+    company_id = await create_org(
+        client, "ABC Services", "operating_company", parent_organization_id=fund_id
+    )
+    return fund_id, company_id
+
+
+async def stakes_for(client: AsyncClient, company_id: str) -> list[dict]:
+    response = await client.get(f"/api/organizations/{company_id}/ownership-history")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_a_new_stake_can_replace_the_current_one_in_one_step(client: AsyncClient) -> None:
+    fund_id, company_id = await acquired_fund_and_company(client)
+    await client.post(
+        f"/api/organizations/{fund_id}/ownership",
+        json={
+            "owned_organization_id": company_id,
+            "ownership_percentage": "60",
+            "effective_from": "2025-01-01",
+        },
+    )
+
+    replaced = await client.post(
+        f"/api/organizations/{fund_id}/ownership",
+        json={
+            "owned_organization_id": company_id,
+            "ownership_percentage": "80",
+            "effective_from": "2026-03-01",
+            "replaces_current": True,
+        },
+    )
+    assert replaced.status_code == 201, replaced.text
+
+    history = await stakes_for(client, company_id)
+    # No gap and no overlap: the old stake ends the day before the new one starts, even across a
+    # month boundary, and only the new one is open.
+    assert [
+        (float(r["ownership_percentage"]), r["effective_from"], r["effective_to"]) for r in history
+    ] == [
+        (80.0, "2026-03-01", None),
+        (60.0, "2025-01-01", "2026-02-28"),
+    ]
+    fund = await search_fund(client, fund_id)
+    assert float(fund["portfolio_companies"][0]["ownership_percentage"]) == 80
+
+
+async def test_replacing_a_stake_is_refused_without_a_start_date_or_before_the_current_began(
+    client: AsyncClient,
+) -> None:
+    fund_id, company_id = await acquired_fund_and_company(client)
+    await client.post(
+        f"/api/organizations/{fund_id}/ownership",
+        json={
+            "owned_organization_id": company_id,
+            "ownership_percentage": "60",
+            "effective_from": "2025-06-01",
+        },
+    )
+
+    no_start = await client.post(
+        f"/api/organizations/{fund_id}/ownership",
+        json={"owned_organization_id": company_id, "replaces_current": True},
+    )
+    assert no_start.status_code == 422
+
+    too_early = await client.post(
+        f"/api/organizations/{fund_id}/ownership",
+        json={
+            "owned_organization_id": company_id,
+            "effective_from": "2025-06-01",
+            "replaces_current": True,
+        },
+    )
+    assert too_early.status_code == 422
+    assert "must start after" in too_early.json()["detail"]
+
+    # Nothing was closed or added by the refused attempts.
+    history = await stakes_for(client, company_id)
+    assert [(r["effective_to"]) for r in history] == [None]
+
+
+async def test_replacing_with_no_current_stake_just_records_one(client: AsyncClient) -> None:
+    fund_id, company_id = await acquired_fund_and_company(client)
+    created = await client.post(
+        f"/api/organizations/{fund_id}/ownership",
+        json={
+            "owned_organization_id": company_id,
+            "ownership_percentage": "70",
+            "effective_from": "2026-01-01",
+            "replaces_current": True,
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert len(await stakes_for(client, company_id)) == 1
+
+
+async def test_a_company_cannot_have_two_current_stakes(client: AsyncClient) -> None:
+    fund_id, company_id = await acquired_fund_and_company(client)
+    first = await client.post(
+        f"/api/organizations/{fund_id}/ownership",
+        json={
+            "owned_organization_id": company_id,
+            "ownership_percentage": "60",
+            "effective_from": "2025-01-01",
+        },
+    )
+    assert first.status_code == 201
+
+    second = await client.post(
+        f"/api/organizations/{fund_id}/ownership",
+        json={"owned_organization_id": company_id, "ownership_percentage": "80"},
+    )
+    assert second.status_code == 409
+    assert "replaces it" in second.json()["detail"]
+
+    # A stake that is already closed out is history, so recording one is always fine.
+    closed = await client.post(
+        f"/api/organizations/{fund_id}/ownership",
+        json={
+            "owned_organization_id": company_id,
+            "ownership_percentage": "40",
+            "effective_from": "2020-01-01",
+            "effective_to": "2020-12-31",
+        },
+    )
+    assert closed.status_code == 201
+
+    # And re-opening that old stake would recreate the conflict, so it's refused too.
+    reopened = await client.patch(
+        f"/api/ownership/{closed.json()['id']}", json={"effective_to": None}
+    )
+    assert reopened.status_code == 409
+    assert len(await stakes_for(client, company_id)) == 2

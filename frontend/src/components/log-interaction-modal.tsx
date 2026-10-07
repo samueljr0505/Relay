@@ -123,6 +123,9 @@ export default function LogInteractionModal({ personId, people, interaction, ini
                   </select>
                 </Field>
               )}
+              {people && !interaction && people.length === 0 && (
+                <p className="field-hint">No one is linked here yet, and every interaction is recorded against a person. Link someone first, then log it.</p>
+              )}
               <div className="form-grid two">
                 <Field label="Type" htmlFor="li-type" required>
                   <select id="li-type" value={interactionType} onChange={(event) => setInteractionType(event.target.value as InteractionType)} required>
