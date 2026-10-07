@@ -88,6 +88,9 @@ class Transition:
     note: str | None = None
     # Whichever Team Member the CRM was "acting as" when this was recorded.
     actor_id: UUID | None = None
+    # The date genuinely isn't known (an acquisition recorded without one): leave the period
+    # dates empty rather than defaulting them to today.
+    date_unknown: bool = False
 
 
 async def _load_organizations(
@@ -134,17 +137,18 @@ async def _search_fund_for(session: AsyncSession, organization_id: UUID) -> Sear
 async def _log_fund_activity(
     session: AsyncSession,
     person_id: UUID,
-    organization_id: UUID,
+    organizations: list[Organization],
     summary: str,
     actor_id: UUID | None,
 ) -> None:
-    """A lightweight, real activity record for a lifecycle event — shows up on both the person's
-    and the fund's Activity feeds (see `Interaction.organization_id`), never fabricated: only
-    written when there's an actual person and fund involved. Does not commit."""
+    """A lightweight, real activity record for a lifecycle event. One record, linked to every
+    organization it concerns (an acquisition: the fund and the company), so it shows up in the
+    person's and each organization's Activity feed without being copied. Never fabricated: only
+    written when there's an actual person involved. Does not commit."""
     session.add(
         Interaction(
             person_id=person_id,
-            organization_id=organization_id,
+            organizations=organizations,
             interaction_type=InteractionType.NOTE,
             summary=summary,
             logged_by_id=actor_id,
@@ -156,7 +160,7 @@ async def _promote_fellow_searchers(
     session: AsyncSession,
     search_fund_id: UUID,
     operating_company_id: UUID,
-    effective_on: date,
+    effective_on: date | None,
     *,
     exclude_person_id: UUID | None,
     actor_id: UUID | None,
@@ -185,6 +189,7 @@ async def _promote_fellow_searchers(
                 organization_id=operating_company_id,
                 effective_on=effective_on,
                 actor_id=actor_id,
+                date_unknown=effective_on is None,
             ),
         )
 
@@ -193,7 +198,7 @@ async def link_operating_company(
     session: AsyncSession,
     search_fund_id: UUID,
     operating_company: Organization,
-    effective_on: date,
+    effective_on: date | None,
     *,
     exclude_person_id: UUID | None = None,
     actor_id: UUID | None = None,
@@ -207,6 +212,10 @@ async def link_operating_company(
     acquired by that fund, and silently re-parenting would rewrite history. A fund may acquire
     several operating companies over time (CCV/sponsor structures) — see `OwnershipRelationship`
     for each one's ownership stake.
+
+    `effective_on` is the deal close date when it is known. When it isn't, it stays unknown (None)
+    everywhere it would have been recorded — the company's `acquired_on`, the fund's
+    `search_end_date`, and the promoted searchers' period dates — instead of being faked as today.
     """
     if operating_company.parent_organization_id == search_fund_id:
         return
@@ -223,7 +232,7 @@ async def link_operating_company(
         # Only the *first* acquisition ends the search — a fund with several companies (CCV/sponsor
         # structures) keeps the date its search actually ended, not whichever company was linked
         # most recently. Each company's own `acquired_on` (set above) still has its own true date.
-        if search_fund.search_end_date is None:
+        if search_fund.search_end_date is None and effective_on is not None:
             search_fund.search_end_date = effective_on
     await _promote_fellow_searchers(
         session,
@@ -233,6 +242,58 @@ async def link_operating_company(
         exclude_person_id=exclude_person_id,
         actor_id=actor_id,
     )
+
+
+async def record_acquisition(
+    session: AsyncSession,
+    search_fund_id: UUID,
+    operating_company: Organization,
+    effective_on: date | None,
+    *,
+    actor_id: UUID | None = None,
+) -> None:
+    """The one entry point for "this search fund acquired this operating company".
+
+    Every way of recording an acquisition ends up here or in `link_operating_company`, which this
+    validates for and then calls: the fund-side "add portfolio company", creating a company that was
+    already acquired, and (via `transition`) a searcher becoming an operator. Linking the pair,
+    marking the fund Acquired, promoting its searchers, keeping their lifecycle history and logging
+    the activity all happen inside the caller's transaction, so a failure anywhere leaves nothing
+    behind. Does not commit.
+    """
+    fund = await session.get(Organization, search_fund_id)
+    if fund is None or fund.organization_type != OrganizationType.SEARCH_FUND:
+        raise LifecycleError("Search fund not found.", status_code=404)
+    if operating_company.organization_type != OrganizationType.OPERATING_COMPANY:
+        raise LifecycleError(f"{operating_company.name} is not an operating company.")
+    await link_operating_company(
+        session, search_fund_id, operating_company, effective_on, actor_id=actor_id
+    )
+
+
+async def detach_operating_company(
+    session: AsyncSession, search_fund_id: UUID, operating_company: Organization
+) -> None:
+    """Explicitly undoes an acquisition link: the company stops pointing at the fund and loses its
+    acquisition date, and the fund returns to Searching once it has no companies left. Unlike
+    `unlink_operating_company` (the undo of one person's transition, which keeps the company linked
+    while another operator remains) this is unconditional. No lifecycle history is touched — people
+    who operated the company keep their periods. Does not commit."""
+    if operating_company.parent_organization_id != search_fund_id:
+        return
+    operating_company.parent_organization_id = None
+    operating_company.acquired_on = None
+    await session.flush()
+    remaining = await session.scalar(
+        select(Organization.id).where(
+            Organization.parent_organization_id == search_fund_id,
+            Organization.organization_type == OrganizationType.OPERATING_COMPANY,
+        )
+    )
+    search_fund = await _search_fund_for(session, search_fund_id)
+    if search_fund is not None and search_fund.phase == SearchPhase.ACQUIRED and remaining is None:
+        search_fund.phase = SearchPhase.SEARCHING
+        search_fund.search_end_date = None
 
 
 async def unlink_operating_company(
@@ -419,14 +480,18 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
     _check_stage_fields(move.stage, organization, move.prospect_score)
 
     # Clients should send the user's local date; the UTC date is only a fallback.
-    effective_on = move.effective_on or datetime.now(UTC).date()
-    if current.started_on is not None and effective_on < current.started_on:
-        raise LifecycleError(
-            f"The transition date {effective_on} is before the current stage began "
-            f"({current.started_on})."
-        )
-    if effective_on > datetime.now(UTC).date():
-        raise LifecycleError(f"The transition date {effective_on} is in the future.")
+    effective_on: date | None
+    if move.date_unknown:
+        effective_on = None
+    else:
+        effective_on = move.effective_on or datetime.now(UTC).date()
+        if current.started_on is not None and effective_on < current.started_on:
+            raise LifecycleError(
+                f"The transition date {effective_on} is before the current stage began "
+                f"({current.started_on})."
+            )
+        if effective_on > datetime.now(UTC).date():
+            raise LifecycleError(f"The transition date {effective_on} is in the future.")
 
     if (
         current.stage == Stage.SEARCHER
@@ -442,10 +507,11 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
             exclude_person_id=person.id,
             actor_id=move.actor_id,
         )
+        fund = await session.get(Organization, current.organization_id)
         await _log_fund_activity(
             session,
             person.id,
-            current.organization_id,
+            [fund, organization] if fund is not None else [organization],
             f"Acquisition recorded: acquired {organization.name}. "
             f"{person.first_name} {person.last_name} transitioned from Searcher to Operator.",
             move.actor_id,
@@ -458,8 +524,9 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         summary = f"{person.first_name} {person.last_name} returned to the prospect pool; the search ended without an acquisition."
         if move.note:
             summary = f"{summary} {move.note}"
+        fund = await session.get(Organization, current.organization_id)
         await _log_fund_activity(
-            session, person.id, current.organization_id, summary, move.actor_id
+            session, person.id, [fund] if fund is not None else [], summary, move.actor_id
         )
 
     current.is_current = False
@@ -552,7 +619,9 @@ __all__ = [
     "Transition",
     "build_initial_periods",
     "conclude_search",
+    "detach_operating_company",
     "link_operating_company",
+    "record_acquisition",
     "lock_person_for_lifecycle",
     "transition",
     "undo_last_transition",

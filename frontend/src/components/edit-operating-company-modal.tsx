@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
+import { fetchSectors } from "@/features/operating-companies/api";
 import { OrganizationRecord, updateOrganization } from "@/features/organizations/api";
 
 export default function EditOperatingCompanyModal({
@@ -16,13 +17,18 @@ export default function EditOperatingCompanyModal({
   const [name, setName] = useState(company.name);
   const [website, setWebsite] = useState(company.website ?? "");
   const [industry, setIndustry] = useState(company.industry ?? "");
-  const [headquarters, setHeadquarters] = useState(company.headquarters ?? "");
+  const [industryDetail, setIndustryDetail] = useState(company.industry_detail ?? "");
+  const [sectors, setSectors] = useState<string[]>([]);
   const [headquartersCity, setHeadquartersCity] = useState(company.headquarters_city ?? "");
   const [headquartersStateRegion, setHeadquartersStateRegion] = useState(company.headquarters_state_region ?? "");
   const [headquartersCountry, setHeadquartersCountry] = useState(company.headquarters_country ?? "");
   const [status, setStatus] = useState(company.status ?? "active");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetchSectors().then(setSectors).catch(() => setSectors([]));
+  }, []);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -32,8 +38,8 @@ export default function EditOperatingCompanyModal({
       const updated = await updateOrganization(company.id, {
         name: name.trim(),
         website: website.trim() || null,
-        industry: industry.trim() || null,
-        headquarters: headquarters.trim() || null,
+        industry: industry || null,
+        industry_detail: industryDetail.trim() || null,
         headquarters_city: headquartersCity.trim() || null,
         headquarters_state_region: headquartersStateRegion.trim() || null,
         headquarters_country: headquartersCountry.trim() || null,
@@ -64,11 +70,15 @@ export default function EditOperatingCompanyModal({
               </div>
               <div className="form-field">
                 <label htmlFor="eoc-industry">Sector</label>
-                <input id="eoc-industry" type="text" value={industry} onChange={(event) => setIndustry(event.target.value)} placeholder="e.g. Healthcare Services" />
+                <select id="eoc-industry" value={industry} onChange={(event) => setIndustry(event.target.value)}>
+                  <option value="">Not set</option>
+                  {sectors.map((option) => <option key={option} value={option}>{option}</option>)}
+                  {industry && !sectors.includes(industry) && <option value={industry}>{industry} (legacy)</option>}
+                </select>
               </div>
               <div className="form-field">
-                <label htmlFor="eoc-hq">Headquarters</label>
-                <input id="eoc-hq" type="text" value={headquarters} onChange={(event) => setHeadquarters(event.target.value)} placeholder="e.g. Austin, TX, or Remote" />
+                <label htmlFor="eoc-detail">Industry Detail</label>
+                <input id="eoc-detail" type="text" value={industryDetail} onChange={(event) => setIndustryDetail(event.target.value)} placeholder="e.g. Commercial fire alarm inspection" maxLength={500} />
               </div>
               <div className="form-field">
                 <label htmlFor="eoc-website">Website</label>
@@ -97,7 +107,6 @@ export default function EditOperatingCompanyModal({
                 <input id="eoc-hq-country" type="text" value={headquartersCountry} onChange={(event) => setHeadquartersCountry(event.target.value)} placeholder="e.g. USA" />
               </div>
             </div>
-            <p className="field-hint">Fill in City / State / Country once you have them structured — they take over from the plain Headquarters text above once any is set.</p>
             {error && <p className="form-error">{error}</p>}
           </div>
           <div className="add-person-footer">

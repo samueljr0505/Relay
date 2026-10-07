@@ -6,15 +6,17 @@ import AddBoardMemberModal from "@/components/add-board-member-modal";
 import AddInvestorModal from "@/components/add-investor-modal";
 import Dropdown from "@/components/dropdown";
 import EditBoardSeatModal from "@/components/edit-board-seat-modal";
+import EndOperatorRoleModal from "@/components/end-operator-role-modal";
 import LogInteractionModal from "@/components/log-interaction-modal";
 import OwnershipModal from "@/components/ownership-modal";
+import RecordAcquisitionModal from "@/components/record-acquisition-modal";
 import { showToast } from "@/components/toast";
 import { deleteInvestment, fetchInvestments } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
 import { fetchCompanyOpportunities, fetchOperatorHistory } from "@/features/operating-companies/api";
 import { CompanyOpportunity, OperatingCompanyRecord, OperatorPeriod } from "@/features/operating-companies/types";
 import { OPPORTUNITY_SOURCE_LABELS, OPPORTUNITY_STAGE_LABELS } from "@/features/opportunities/types";
-import { deleteOrganizationRole, fetchOrganizationRoles, OrganizationRoleRecord } from "@/features/organizations/api";
+import { deleteOrganizationRole, fetchOrganizationRoles, OrganizationRoleRecord, updateOrganizationRole } from "@/features/organizations/api";
 import { deleteOwnership, fetchOwnershipHistory } from "@/features/ownership/api";
 import { OwnershipRecord } from "@/features/ownership/types";
 import { deleteInteraction, fetchOrganizationInteractions } from "@/features/people/api";
@@ -135,6 +137,8 @@ export default function OperatingCompanyDetail({
   const [investments, setInvestments] = useState<InvestmentRecord[]>([]);
   const [investmentsLoaded, setInvestmentsLoaded] = useState(false);
   const [investorModal, setInvestorModal] = useState(false);
+  const [endingOperator, setEndingOperator] = useState<{ personId: string; name: string } | null>(null);
+  const [acquisitionModal, setAcquisitionModal] = useState(false);
   const [editingInvestment, setEditingInvestment] = useState<InvestmentRecord | null>(null);
   const [pendingDeleteInvestment, setPendingDeleteInvestment] = useState<InvestmentRecord | null>(null);
   const [deleteInvestmentError, setDeleteInvestmentError] = useState("");
@@ -217,6 +221,18 @@ export default function OperatingCompanyDetail({
       showToast("Ownership stake deleted.");
     } catch (error) {
       setDeleteOwnershipError(error instanceof Error ? error.message : "Could not delete this stake.");
+    }
+  }
+
+  /** Retires a board seat as of today. The record stays, under Board History. */
+  async function endSeat(role: OrganizationRoleRecord) {
+    try {
+      const saved = await updateOrganizationRole(role.id, { ends_at: new Date().toLocaleDateString("en-CA") });
+      setRoles((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+      onCompanyChanged();
+      showToast("Board seat ended.");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not end this board seat.");
     }
   }
 
@@ -354,6 +370,7 @@ export default function OperatingCompanyDetail({
               <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
                 <div className="dossier-row"><span className="dossier-row-label">Website</span><span className="dossier-row-value">{company.website ? <a className="linkedin-link" href={company.website} target="_blank" rel="noreferrer">{company.website.replace(/^https?:\/\//, "")}</a> : "Not on file"}</span></div>
                 <div className="dossier-row"><span className="dossier-row-label">Sector</span><span className="dossier-row-value">{company.industry ?? "Not on file"}</span></div>
+                <div className="dossier-row"><span className="dossier-row-label">Industry Detail</span><span className="dossier-row-value">{company.industry_detail ?? "Not on file"}</span></div>
                 <div className="dossier-row"><span className="dossier-row-label">Headquarters</span><span className="dossier-row-value">{company.headquarters_display ? titleCaseLocation(company.headquarters_display) : "Not on file"}</span></div>
                 <div className="dossier-row">
                   <span className="dossier-row-label">Search Fund</span>
@@ -362,12 +379,17 @@ export default function OperatingCompanyDetail({
                       <button type="button" className="relationship-card-title" style={{ fontSize: "inherit", fontWeight: "inherit" }} onClick={() => onOpenSearchFund(company.parent_organization_id!)}>
                         {company.parent_organization_name}
                       </button>
-                    ) : "Not yet acquired"}
+                    ) : (
+                      <>
+                        Not yet acquired
+                        <button type="button" className="link-button" style={{ marginLeft: 8 }} onClick={() => setAcquisitionModal(true)}>Record Acquisition</button>
+                      </>
+                    )}
                   </span>
                 </div>
                 <div className="dossier-row"><span className="dossier-row-label">Acquired On</span><span className="dossier-row-value">{formatMonthYear(company.acquired_on) ?? "Not on file"}</span></div>
                 <div className="dossier-row">
-                  <span className="dossier-row-label">Ownership</span>
+                  <span className="dossier-row-label" title="The share of this company held by its search fund — separate from each investor's own Ownership %">Fund Ownership</span>
                   <span className="dossier-row-value">
                     {ownership?.ownership_percentage ? `${Number(ownership.ownership_percentage)}%` : "Not on file"}
                     {company.parent_organization_id && (
@@ -403,13 +425,16 @@ export default function OperatingCompanyDetail({
                         <button type="button" className="relationship-card-title" onClick={() => onOpenPerson(operator.person_id)}>
                           {operator.name} <Sym name="arrow_forward" size={13} />
                         </button>
-                        <span className="relationship-card-type">Operator</span>
+                        <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
+                          <span className="relationship-card-type">Operator</span>
+                          <button type="button" className="link-button" onClick={() => setEndingOperator({ personId: operator.person_id, name: operator.name })}>End Role</button>
+                        </span>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="field-hint">No current operator on file — recorded from the Person side when someone&apos;s acquisition makes them one.</p>
+                <p className="field-hint">No current operator on file — an operator is added when an acquisition is recorded for a search fund&apos;s searchers.</p>
               )}
               <div className="detail-card-head" style={{ marginTop: 18 }}>
                 <Sym name="workspace_premium" size={18} className="lifecycle-icon" />
@@ -428,7 +453,8 @@ export default function OperatingCompanyDetail({
                           <span className="relationship-card-type">{role.title ?? "Board Member"}</span>
                           <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName="activity-row-menu">
                             <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Sym name="edit" size={14} /> Edit Seat</button>
-                            <button type="button" className="danger-item" onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Remove from Board</button>
+                            <button type="button" onClick={() => { setOpenRoleMenuId(null); endSeat(role); }}><Sym name="event_busy" size={14} /> End Seat</button>
+                            <button type="button" className="danger-item" onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Delete (entered in error)</button>
                           </Dropdown>
                         </span>
                       </div>
@@ -613,7 +639,7 @@ export default function OperatingCompanyDetail({
           ) : (
             <div className="detail-empty-state">
               <p className="detail-empty-title">No investors yet</p>
-              <p className="detail-empty-body">Record an investor backing this company — e.g. follow-on capital after the acquisition.</p>
+              <p className="detail-empty-body">Record investors that have invested in this operating company.</p>
               <button type="button" className="dark-action" onClick={() => setInvestorModal(true)}><Sym name="person_add" size={15} /> Add Investor</button>
             </div>
           )}
@@ -721,17 +747,35 @@ export default function OperatingCompanyDetail({
         <div className="modal-backdrop" onMouseDown={() => setPendingRemoveRole(null)}>
           <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
             <div className="modal-title">
-              <div><span>REMOVE BOARD MEMBER</span><h2>Remove from the board?</h2></div>
+              <div><span>DELETE BOARD SEAT</span><h2>Delete this seat record?</h2></div>
               <button onClick={() => setPendingRemoveRole(null)} aria-label="Close">×</button>
             </div>
-            <p>This removes {pendingRemoveRole.person_name}&apos;s board seat at {company.name} only — the person&apos;s own record is unaffected.</p>
+            <p>This permanently deletes {pendingRemoveRole.person_name}&apos;s board seat record at {company.name}, including its history. Use End Seat instead when they simply left the board. The person&apos;s own record is unaffected.</p>
             {removeRoleError && <p className="form-error">{removeRoleError}</p>}
             <div className="modal-buttons">
               <button type="button" className="light-action" onClick={() => setPendingRemoveRole(null)}>Cancel</button>
-              <button type="button" className="danger-action confirm-delete" onClick={confirmRemoveRole}>Remove</button>
+              <button type="button" className="danger-action confirm-delete" onClick={confirmRemoveRole}>Delete</button>
             </div>
           </section>
         </div>
+      )}
+      {endingOperator && (
+        <EndOperatorRoleModal
+          personId={endingOperator.personId}
+          personName={endingOperator.name}
+          companyId={company.organization_id}
+          companyName={company.name}
+          onClose={() => setEndingOperator(null)}
+          onEnded={() => { onCompanyChanged(); showToast("Operator role ended."); }}
+        />
+      )}
+      {acquisitionModal && (
+        <RecordAcquisitionModal
+          companyId={company.organization_id}
+          companyName={company.name}
+          onClose={() => setAcquisitionModal(false)}
+          onRecorded={() => { onCompanyChanged(); showToast("Acquisition recorded."); }}
+        />
       )}
       {investorModal && (
         <AddInvestorModal

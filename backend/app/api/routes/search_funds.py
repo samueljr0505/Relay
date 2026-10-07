@@ -43,7 +43,7 @@ from app.schemas.search_funds import (
     SearchFundUpdate,
 )
 from app.services.details import InvalidRangeError, set_search_fund_targets
-from app.services.lifecycle import LifecycleError, conclude_search, link_operating_company
+from app.services.lifecycle import LifecycleError, conclude_search, record_acquisition
 from app.services.organizations import OrganizationRuleError, delete_organizations
 
 router = APIRouter(prefix="/search-funds", tags=["search-funds"])
@@ -369,7 +369,7 @@ async def update_search_fund(
         if changes.get(required_field, "") is None:
             changes.pop(required_field)
 
-    # Acquired is a consequence of recording an acquisition (see lifecycle.link_operating_company),
+    # Acquired is a consequence of recording an acquisition (see lifecycle.record_acquisition),
     # not a status a generic edit should be able to declare on its own — and a generic edit can
     # never attach the operating company that would justify it, so the fund must already have one.
     if changes.get("phase") == SearchPhase.ACQUIRED.value:
@@ -420,10 +420,14 @@ async def add_portfolio_company(
             status_code=422, detail=f"{operating_company.name} is not an operating company."
         )
 
-    effective_on = payload.effective_on or datetime.now(UTC).date()
+    # No date given means the close date is unknown: it stays empty rather than becoming today.
     try:
-        await link_operating_company(
-            session, organization_id, operating_company, effective_on, actor_id=payload.actor_id
+        await record_acquisition(
+            session,
+            organization_id,
+            operating_company,
+            payload.effective_on,
+            actor_id=payload.actor_id,
         )
     except LifecycleError as error:
         await session.rollback()

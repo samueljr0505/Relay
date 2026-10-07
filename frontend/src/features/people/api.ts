@@ -347,8 +347,9 @@ export type InteractionPayload = {
   summary?: string | null;
   /** ISO datetime. Defaults to now if omitted. */
   occurred_at?: string | null;
-  organization_id?: string | null;
-  logged_by_id?: string | null;
+  organization_ids?: string[];
+  /** Required: a manually logged activity always records who logged it. */
+  logged_by_id: string;
 };
 
 export async function createInteraction(personId: string, payload: InteractionPayload): Promise<Interaction> {
@@ -374,8 +375,9 @@ export type InteractionEditPayload = {
   interaction_type?: InteractionType;
   summary?: string | null;
   occurred_at?: string | null;
-  organization_id?: string | null;
-  logged_by_id?: string | null;
+  /** Replaces the full set of linked organizations when present. */
+  organization_ids?: string[];
+  logged_by_id?: string;
 };
 
 export async function updateInteraction(interactionId: string, payload: InteractionEditPayload): Promise<Interaction> {

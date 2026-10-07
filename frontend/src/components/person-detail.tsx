@@ -195,14 +195,14 @@ function InteractionRow({ interaction, variant = "activity", onEdit, onDelete }:
           {variant === "note" ? (
             <b>{interaction.logged_by_name ?? "Unknown"}</b>
           ) : (
-            <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}><Sym name={INTERACTION_ICON[interaction.interaction_type]} size={13} />{titleCase(interaction.interaction_type)}{interaction.organization_name ? ` · ${interaction.organization_name}` : ""}</b>
+            <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}><Sym name={INTERACTION_ICON[interaction.interaction_type]} size={13} />{titleCase(interaction.interaction_type)}{interaction.organizations.length ? ` · ${interaction.organizations.map((org) => org.name).join(", ")}` : ""}</b>
           )}
           <span className="activity-stream-actions">
             <span>{relativeTime(interaction.occurred_at)}</span>
             <RowActionMenu onEdit={onEdit} onDelete={onDelete} />
           </span>
         </div>
-        {variant === "note" && <p className="activity-note-tag">Internal Note{interaction.organization_name ? ` · ${interaction.organization_name}` : ""}</p>}
+        {variant === "note" && <p className="activity-note-tag">Internal Note{interaction.organizations.length ? ` · ${interaction.organizations.map((org) => org.name).join(", ")}` : ""}</p>}
         {interaction.summary && <p>{interaction.summary}</p>}
         {variant === "activity" && interaction.logged_by_name && <p>Logged by {interaction.logged_by_name}</p>}
       </div>

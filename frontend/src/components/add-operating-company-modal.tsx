@@ -2,9 +2,8 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 
-import { createOrganization, OrganizationCreateExtras } from "@/features/organizations/api";
+import { createOperatingCompany, fetchSectors } from "@/features/operating-companies/api";
 import { useActingTeamMember } from "@/features/people/view-preferences";
-import { addPortfolioCompany } from "@/features/search-funds/api";
 import { SearchFundRecord } from "@/features/search-funds/types";
 
 export default function AddOperatingCompanyModal({
@@ -14,14 +13,16 @@ export default function AddOperatingCompanyModal({
 }: {
   funds: SearchFundRecord[];
   onClose: () => void;
-  /** Called as soon as the company exists, and again after the acquisition is recorded, so the
-   * lists behind this modal never show a stale snapshot. */
+  /** Called once the company (and its acquisition, if any) is saved. */
   onCreated: () => void;
 }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const [actingTeamMemberId] = useActingTeamMember();
   const [name, setName] = useState("");
   const [sector, setSector] = useState("");
+  const [sectors, setSectors] = useState<string[]>([]);
+  const [industryDetail, setIndustryDetail] = useState("");
+  const [status, setStatus] = useState("active");
   const [website, setWebsite] = useState("");
   const [headquartersCity, setHeadquartersCity] = useState("");
   const [headquartersStateRegion, setHeadquartersStateRegion] = useState("");
@@ -30,14 +31,13 @@ export default function AddOperatingCompanyModal({
   const [acquiredOn, setAcquiredOn] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  // Progress survives a failed step, so retrying never creates a second copy of the company.
-  const [createdId, setCreatedId] = useState<string | null>(null);
 
   // A search that already concluded without an acquisition can't acquire a company afterwards.
   const availableFunds = funds.filter((fund) => fund.phase !== "closed").sort((a, b) => a.name.localeCompare(b.name));
 
   useEffect(() => {
     nameRef.current?.focus();
+    fetchSectors().then(setSectors).catch(() => setSectors([]));
   }, []);
 
   useEffect(() => {
@@ -56,27 +56,25 @@ export default function AddOperatingCompanyModal({
     }
     setSubmitting(true);
     setError("");
-    let id = createdId;
     try {
-      if (!id) {
-        const extras: OrganizationCreateExtras = {};
-        if (sector.trim()) extras.industry = sector.trim();
-        if (website.trim()) extras.website = website.trim();
-        if (headquartersCity.trim()) extras.headquarters_city = headquartersCity.trim();
-        if (headquartersStateRegion.trim()) extras.headquarters_state_region = headquartersStateRegion.trim();
-        if (headquartersCountry.trim()) extras.headquarters_country = headquartersCountry.trim();
-        id = (await createOrganization(name.trim(), "operating_company", extras)).id;
-        setCreatedId(id);
-        onCreated();
-      }
-      if (fundId) {
-        await addPortfolioCompany(fundId, { operating_company_id: id, effective_on: acquiredOn || null, actor_id: actingTeamMemberId });
-        onCreated();
-      }
+      // One request: the company and, if a fund is chosen, its acquisition succeed or fail together.
+      await createOperatingCompany({
+        name: name.trim(),
+        sector: sector || null,
+        industry_detail: industryDetail.trim() || null,
+        website: website.trim() || null,
+        headquarters_city: headquartersCity.trim() || null,
+        headquarters_state_region: headquartersStateRegion.trim() || null,
+        headquarters_country: headquartersCountry.trim() || null,
+        status,
+        search_fund_id: fundId || null,
+        acquired_on: fundId ? acquiredOn || null : null,
+        actor_id: actingTeamMemberId,
+      });
+      onCreated();
       onClose();
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : "Something went wrong.";
-      setError(id ? `${name.trim()} was created, but not everything saved: ${message} Fix it and try again, or close this and finish from the company's page.` : message);
+      setError(reason instanceof Error ? reason.message : "Could not add this company.");
       setSubmitting(false);
     }
   }
@@ -93,26 +91,40 @@ export default function AddOperatingCompanyModal({
             <div className="form-grid two">
               <div className="form-field span-2">
                 <label htmlFor="aoc-name">Company Name<span className="required-mark">*</span></label>
-                <input id="aoc-name" ref={nameRef} type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. ABC Fire & Safety Inc." disabled={Boolean(createdId)} />
+                <input id="aoc-name" ref={nameRef} type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. ABC Fire & Safety Inc." />
               </div>
               <div className="form-field">
                 <label htmlFor="aoc-sector">Sector</label>
-                <input id="aoc-sector" type="text" value={sector} onChange={(event) => setSector(event.target.value)} placeholder="e.g. Building Services" disabled={Boolean(createdId)} />
+                <select id="aoc-sector" value={sector} onChange={(event) => setSector(event.target.value)}>
+                  <option value="">Not set</option>
+                  {sectors.map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              </div>
+              <div className="form-field">
+                <label htmlFor="aoc-detail">Industry Detail</label>
+                <input id="aoc-detail" type="text" value={industryDetail} onChange={(event) => setIndustryDetail(event.target.value)} placeholder="e.g. Commercial fire alarm inspection" maxLength={500} />
               </div>
               <div className="form-field">
                 <label htmlFor="aoc-website">Website</label>
-                <input id="aoc-website" type="url" value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://…" disabled={Boolean(createdId)} />
+                <input id="aoc-website" type="url" value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://…" />
               </div>
               <div className="form-field span-2">
                 <label>Headquarters</label>
                 <div className="form-grid three">
-                  <input aria-label="City" type="text" value={headquartersCity} onChange={(event) => setHeadquartersCity(event.target.value)} placeholder="City" disabled={Boolean(createdId)} />
-                  <input aria-label="State / Region" type="text" value={headquartersStateRegion} onChange={(event) => setHeadquartersStateRegion(event.target.value)} placeholder="State / Region" disabled={Boolean(createdId)} />
-                  <input aria-label="Country" type="text" value={headquartersCountry} onChange={(event) => setHeadquartersCountry(event.target.value)} placeholder="Country" disabled={Boolean(createdId)} />
+                  <input aria-label="City" type="text" value={headquartersCity} onChange={(event) => setHeadquartersCity(event.target.value)} placeholder="City" />
+                  <input aria-label="State / Region" type="text" value={headquartersStateRegion} onChange={(event) => setHeadquartersStateRegion(event.target.value)} placeholder="State / Region" />
+                  <input aria-label="Country" type="text" value={headquartersCountry} onChange={(event) => setHeadquartersCountry(event.target.value)} placeholder="Country" />
                 </div>
               </div>
               <div className="form-field">
-                <label htmlFor="aoc-fund">Search Fund</label>
+                <label htmlFor="aoc-status">Status</label>
+                <select id="aoc-status" value={status} onChange={(event) => setStatus(event.target.value)}>
+                  <option value="active">Active</option>
+                  <option value="exited">Exited</option>
+                </select>
+              </div>
+              <div className="form-field">
+                <label htmlFor="aoc-fund">Acquired by Search Fund</label>
                 <select id="aoc-fund" value={fundId} onChange={(event) => setFundId(event.target.value)}>
                   <option value="">Not acquired by a fund</option>
                   {availableFunds.map((fund) => <option key={fund.organization_id} value={fund.organization_id}>{fund.name}</option>)}
@@ -122,6 +134,7 @@ export default function AddOperatingCompanyModal({
                 <div className="form-field">
                   <label htmlFor="aoc-acquired">Acquired On</label>
                   <input id="aoc-acquired" type="date" value={acquiredOn} onChange={(event) => setAcquiredOn(event.target.value)} />
+                  <span className="field-hint">Leave blank if the close date isn&apos;t known.</span>
                 </div>
               )}
             </div>
@@ -132,8 +145,8 @@ export default function AddOperatingCompanyModal({
           </div>
           <div className="add-person-footer">
             <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>{createdId ? "Close" : "Cancel"}</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : createdId ? "Retry" : "Add Company"}</button>
+              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Add Company"}</button>
             </div>
           </div>
         </form>

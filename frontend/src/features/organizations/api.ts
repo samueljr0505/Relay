@@ -6,6 +6,8 @@ export type OrganizationRecord = {
   organization_type: OrganizationType;
   parent_organization_id?: string | null;
   industry?: string | null;
+  /** Free-text description beneath the controlled sector. */
+  industry_detail?: string | null;
   website?: string | null;
   headquarters?: string | null;
   headquarters_city?: string | null;
@@ -136,7 +138,7 @@ export type OrganizationCreateExtras = {
 export async function createOrganization(
   name: string,
   type: OrganizationType,
-  extras: OrganizationCreateExtras = {},
+  extras: OrganizationCreateExtras & { confirm_duplicate?: boolean } = {},
 ): Promise<OrganizationRecord> {
   let response: Response;
   try {
@@ -158,6 +160,7 @@ export async function updateOrganization(
     name?: string;
     website?: string | null;
     industry?: string | null;
+    industry_detail?: string | null;
     headquarters?: string | null;
     headquarters_city?: string | null;
     headquarters_state_region?: string | null;
@@ -176,5 +179,16 @@ export async function updateOrganization(
     throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
   }
   if (!response.ok) throw new Error(await errorMessage(response, "Could not update organization."));
+  return response.json();
+}
+
+export type InvestorMatch = { id: string; name: string; website: string | null };
+
+/** Existing investors with the same normalized name or website domain — never merged, only flagged. */
+export async function fetchInvestorMatches(name: string, website?: string, signal?: AbortSignal): Promise<InvestorMatch[]> {
+  const params = new URLSearchParams({ name });
+  if (website) params.set("website", website);
+  const response = await fetch(`${apiUrl}/api/organizations/investor-matches?${params}`, { signal });
+  if (!response.ok) return [];
   return response.json();
 }

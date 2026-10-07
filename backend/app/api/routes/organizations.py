@@ -10,6 +10,7 @@ from app.api.errors import organization_http_error
 from app.db.session import get_db_session
 from app.models import Organization, OrganizationRole, OrganizationType, Person, SearchFund
 from app.schemas.organizations import (
+    InvestorMatchRead,
     OrganizationCreate,
     OrganizationRead,
     OrganizationRoleCreate,
@@ -18,11 +19,14 @@ from app.schemas.organizations import (
     OrganizationUpdate,
 )
 from app.services.details import set_organization_industry
+from app.services.investor_duplicates import find_duplicate_investors
+from app.services.lifecycle import LifecycleError, detach_operating_company, record_acquisition
 from app.services.organizations import (
     OrganizationRuleError,
     delete_organizations,
     validate_parent,
 )
+from app.services.sectors import InvalidSectorError, normalize_sector
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
@@ -34,10 +38,46 @@ async def get_organization_or_404(organization_id: UUID, session: AsyncSession) 
     return organization
 
 
+async def acquire_through_workflow(
+    session: AsyncSession, company: Organization, search_fund_id: UUID
+) -> None:
+    """Pointing an operating company at a search fund *is* an acquisition, so it goes through the
+    same workflow as everywhere else (fund phase, promoted searchers, activity) rather than
+    writing the parent link alone. The date is unknown here, so it stays unknown."""
+    try:
+        await record_acquisition(session, search_fund_id, company, None)
+    except LifecycleError as error:
+        await session.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+
+@router.get("/investor-matches", response_model=list[InvestorMatchRead])
+async def investor_matches(
+    name: str = Query(min_length=1),
+    website: str | None = Query(default=None),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[Organization]:
+    """Existing investors that look like the one being entered (same normalized name or website
+    domain), so a duplicate can be flagged before it is created. Never merges anything."""
+    return await find_duplicate_investors(session, name, website)
+
+
 @router.post("", response_model=OrganizationRead, status_code=status.HTTP_201_CREATED)
 async def create_organization(
     payload: OrganizationCreate, session: AsyncSession = Depends(get_db_session)
 ) -> Organization:
+    if payload.organization_type == OrganizationType.INVESTOR and not payload.confirm_duplicate:
+        matches = await find_duplicate_investors(
+            session, payload.name, str(payload.website) if payload.website else None
+        )
+        if matches:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"An investor that looks the same already exists: {matches[0].name}. "
+                    "Use that one, or confirm to create a separate organization."
+                ),
+            )
     try:
         await validate_parent(
             session,
@@ -48,10 +88,18 @@ async def create_organization(
     except OrganizationRuleError as error:
         raise organization_http_error(error) from error
 
-    organization_data = payload.model_dump()
+    organization_data = payload.model_dump(exclude={"confirm_duplicate"})
     industry = organization_data.pop("industry")
     if organization_data["website"] is not None:
         organization_data["website"] = str(organization_data["website"])
+    is_company = payload.organization_type == OrganizationType.OPERATING_COMPANY
+    if is_company:
+        # An operating company's parent is set only by the acquisition workflow, below.
+        organization_data["parent_organization_id"] = None
+        try:
+            industry = normalize_sector(industry)
+        except InvalidSectorError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
     organization = Organization(**organization_data)
     session.add(organization)
     await set_organization_industry(session, organization, industry)
@@ -59,6 +107,9 @@ async def create_organization(
         # Every search fund gets its detail row; search_type stays unset until recorded.
         await session.flush()
         session.add(SearchFund(organization_id=organization.id))
+    if is_company and payload.parent_organization_id is not None:
+        await session.flush()
+        await acquire_through_workflow(session, organization, payload.parent_organization_id)
     await session.commit()
     await session.refresh(organization)
     return organization
@@ -107,10 +158,32 @@ async def update_organization(
             raise organization_http_error(error) from error
     change_industry = "industry" in changes
     industry = changes.pop("industry", None)
+    ends_as_company = (
+        OrganizationType(changes["organization_type"])
+        if "organization_type" in changes
+        else organization.organization_type
+    ) == OrganizationType.OPERATING_COMPANY
+    if change_industry and ends_as_company:
+        try:
+            industry = normalize_sector(industry, current=organization.industry)
+        except InvalidSectorError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+    parent_change = None
+    if ends_as_company and "parent_organization_id" in changes:
+        # Handled below by the acquisition workflow, not by a bare column write.
+        parent_change = changes.pop("parent_organization_id")
+        parent_change = UUID(str(parent_change)) if parent_change else None
     for field, value in changes.items():
         setattr(organization, field, value)
     if change_industry:
         await set_organization_industry(session, organization, industry)
+    if ends_as_company and "parent_organization_id" in payload.model_fields_set:
+        current_parent = organization.parent_organization_id
+        if parent_change != current_parent:
+            if current_parent is not None:
+                await detach_operating_company(session, current_parent, organization)
+            if parent_change is not None:
+                await acquire_through_workflow(session, organization, parent_change)
     await session.commit()
     await session.refresh(organization)
     return organization

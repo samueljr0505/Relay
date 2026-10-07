@@ -193,7 +193,7 @@ async def test_saving_the_same_parent_again_is_fine(client: AsyncClient) -> None
     )
     again = await client.patch(
         f"/api/organizations/{company_id}",
-        json={"parent_organization_id": fund_id, "industry": "Services"},
+        json={"parent_organization_id": fund_id, "industry": "Business Services"},
     )
     assert again.status_code == 200
     assert again.json()["parent_organization_id"] == fund_id

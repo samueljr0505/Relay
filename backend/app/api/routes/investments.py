@@ -95,6 +95,22 @@ async def create_investment(
     await require_investor_organization(payload.investor_organization_id, session)
     if payload.created_by_id and await session.get(TeamMember, payload.created_by_id) is None:
         raise HTTPException(status_code=422, detail="created_by_id not found.")
+    identical = await session.scalar(
+        select(Investment.id).where(
+            Investment.investor_organization_id == payload.investor_organization_id,
+            Investment.recipient_organization_id == organization_id,
+            Investment.investment_type.is_not_distinct_from(payload.investment_type),
+            Investment.amount.is_not_distinct_from(payload.amount),
+            Investment.ownership_percentage.is_not_distinct_from(payload.ownership_percentage),
+            Investment.invested_at.is_not_distinct_from(payload.invested_at),
+            Investment.status.is_not_distinct_from(payload.status),
+        )
+    )
+    if identical is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="This exact investment is already recorded for this investor.",
+        )
     investment = Investment(
         investor_organization_id=payload.investor_organization_id,
         recipient_organization_id=organization_id,

@@ -53,7 +53,14 @@ export default function LogInteractionModal({ personId, people, interaction, ini
   const [interactionType, setInteractionType] = useState<InteractionType>(interaction?.interaction_type ?? initialType ?? "call");
   const [occurredAt, setOccurredAt] = useState(interaction ? toLocalInput(interaction.occurred_at) : nowForInput());
   const [summary, setSummary] = useState(interaction?.summary ?? "");
-  const [organizationId, setOrganizationId] = useState(interaction?.organization_id ?? defaultOrganizationId ?? "");
+  // One activity can concern several organizations (a fund and its company); it stays a single record.
+  const [organizationIds, setOrganizationIds] = useState<string[]>(
+    interaction ? interaction.organizations.map((org) => org.id) : defaultOrganizationId ? [defaultOrganizationId] : [],
+  );
+  const organizationOptions = [
+    ...relatedOrganizations,
+    ...(interaction?.organizations ?? []).filter((org) => !relatedOrganizations.some((related) => related.id === org.id)),
+  ];
   const [selectedPersonId, setSelectedPersonId] = useState(interaction?.person_id ?? personId ?? people?.[0]?.id ?? "");
   const [actingTeamMemberId] = useActingTeamMember();
   // Editing keeps the original creator; a brand-new interaction defaults to whoever this browser
@@ -85,6 +92,10 @@ export default function LogInteractionModal({ personId, people, interaction, ini
       setSubmitError("Select who this is about.");
       return;
     }
+    if (!loggedById) {
+      setSubmitError("Select who is logging this.");
+      return;
+    }
     setSubmitError("");
     setSubmitting(true);
     try {
@@ -92,8 +103,8 @@ export default function LogInteractionModal({ personId, people, interaction, ini
         interaction_type: interactionType,
         summary: summary.trim() || null,
         occurred_at: occurredAt ? new Date(occurredAt).toISOString() : null,
-        organization_id: organizationId || null,
-        logged_by_id: loggedById || null,
+        organization_ids: organizationIds,
+        logged_by_id: loggedById,
       };
       const saved = interaction ? await updateInteraction(interaction.id, payload) : await createInteraction(selectedPersonId, payload);
       onLogged(saved);
@@ -141,15 +152,28 @@ export default function LogInteractionModal({ personId, people, interaction, ini
                 <textarea id="li-summary" ref={summaryRef} className="activity-note" rows={4} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder={interactionType === "note" ? "What do you want to remember about this person?" : "What happened?"} />
               </div>
               <div className="form-grid two">
-                <Field label="About" htmlFor="li-org">
-                  <select id="li-org" value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}>
-                    <option value="">Not organization-specific</option>
-                    {relatedOrganizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
-                  </select>
-                </Field>
-                <Field label="Logged By" htmlFor="li-logged-by">
-                  <select id="li-logged-by" value={loggedById} onChange={(event) => setLoggedById(event.target.value)}>
-                    <option value="">Not set</option>
+                <div className="form-field">
+                  <label id="li-org-label">About</label>
+                  {organizationOptions.length === 0 ? (
+                    <p className="field-hint">Not organization-specific.</p>
+                  ) : (
+                    <div role="group" aria-labelledby="li-org-label" style={{ display: "grid", gap: 6 }}>
+                      {organizationOptions.map((org) => (
+                        <label key={org.id} style={{ alignItems: "center", display: "flex", gap: 8 }}>
+                          <input
+                            type="checkbox"
+                            checked={organizationIds.includes(org.id)}
+                            onChange={(event) => setOrganizationIds((current) => (event.target.checked ? [...current, org.id] : current.filter((id) => id !== org.id)))}
+                          />
+                          {org.name}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <Field label="Logged By" htmlFor="li-logged-by" required>
+                  <select id="li-logged-by" value={loggedById} onChange={(event) => setLoggedById(event.target.value)} required>
+                    <option value="">Select who is logging this…</option>
                     {teamMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
                   </select>
                 </Field>

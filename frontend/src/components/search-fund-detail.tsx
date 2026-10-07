@@ -333,12 +333,15 @@ export default function SearchFundDetail({
   const hasOperatingCompany = fund.portfolio_companies.length > 0;
   const isSearching = status === "Searching";
   const launchLabel = formatMonthYear(fund.search_start_date);
+  const firstAcquiredOn = fund.portfolio_companies.map((company) => company.acquired_on).filter((value): value is string => Boolean(value)).sort()[0] ?? null;
   const finalStage = hasOperatingCompany
     ? {
         key: "operating-company",
         label: fund.portfolio_companies.length > 1 ? "Operating Companies" : "Operating Company",
         status: (status === "Acquired" ? "active" : "completed") as PhaseStatus,
-        date: formatMonthYear(fund.search_end_date),
+        // The companies' own acquisition dates are the source of truth, so this always agrees with
+        // each company's page; unknown dates stay blank rather than being guessed.
+        date: formatMonthYear(firstAcquiredOn),
         notReachedLabel: "Not yet acquired",
         // Rendered as clickable company links directly in the stage JSX instead of plain text.
         meta: [],

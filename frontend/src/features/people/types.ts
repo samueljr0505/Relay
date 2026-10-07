@@ -69,8 +69,8 @@ export type Interaction = {
   id: string;
   person_id: string;
   person_name: string;
-  organization_id: string | null;
-  organization_name: string | null;
+  /** Every fund or company this activity concerns — one record, shown in each one's feed. */
+  organizations: { id: string; name: string }[];
   interaction_type: InteractionType;
   occurred_at: string;
   summary: string | null;

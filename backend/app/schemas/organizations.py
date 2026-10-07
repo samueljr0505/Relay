@@ -9,9 +9,13 @@ from app.models.entities import OrganizationType, RoleType
 class OrganizationCreate(BaseModel):
     name: str = Field(min_length=1, max_length=250)
     organization_type: OrganizationType
+    # Creating an investor that looks like an existing one is refused (409) unless this confirms
+    # the person has seen the match and still wants a separate organization.
+    confirm_duplicate: bool = False
     parent_organization_id: UUID | None = None
     website: HttpUrl | None = None
     industry: str | None = Field(default=None, max_length=150)
+    industry_detail: str | None = Field(default=None, max_length=500)
     headquarters: str | None = Field(default=None, max_length=250)
     headquarters_city: str | None = Field(default=None, max_length=100)
     headquarters_state_region: str | None = Field(default=None, max_length=100)
@@ -24,11 +28,18 @@ class OrganizationUpdate(BaseModel):
     parent_organization_id: UUID | None = None
     website: HttpUrl | None = None
     industry: str | None = Field(default=None, max_length=150)
+    industry_detail: str | None = Field(default=None, max_length=500)
     headquarters: str | None = Field(default=None, max_length=250)
     headquarters_city: str | None = Field(default=None, max_length=100)
     headquarters_state_region: str | None = Field(default=None, max_length=100)
     headquarters_country: str | None = Field(default=None, max_length=100)
     status: str | None = Field(default=None, max_length=50)
+
+
+class InvestorMatchRead(BaseModel):
+    id: UUID
+    name: str
+    website: str | None
 
 
 class OrganizationRead(BaseModel):
@@ -40,6 +51,7 @@ class OrganizationRead(BaseModel):
     parent_organization_id: UUID | None
     website: str | None
     industry: str | None
+    industry_detail: str | None
     headquarters: str | None
     headquarters_city: str | None
     headquarters_state_region: str | None
