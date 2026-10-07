@@ -72,7 +72,7 @@ export default function OwnershipModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="ownership-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="ownership-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="ownership-title">{replacing ? "Record New Stake" : ownership ? "Edit Ownership" : "Record Ownership"}</h2><p className="modal-subtitle">{replacing && ownership ? `Replaces ${fundName}'s current ${ownership.ownership_percentage ? `${Number(ownership.ownership_percentage)}% ` : ""}stake in ${companyName}` : `${fundName}'s stake in ${companyName}`}</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

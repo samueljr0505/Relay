@@ -81,7 +81,7 @@ export default function AddOperatingCompanyModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="add-company-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="add-company-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="add-company-title">Add Company</h2><p className="modal-subtitle">Create an operating company, optionally acquired by a search fund</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

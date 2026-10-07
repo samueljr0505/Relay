@@ -118,7 +118,7 @@ export default function LogInteractionModal({ personId, people, interaction, ini
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="log-interaction-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="log-interaction-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="log-interaction-title">{title}</h2><p className="modal-subtitle">{people && !interaction ? "Recorded against a person's activity, shown here too" : "Recorded against this person’s activity"}</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>
@@ -149,7 +149,7 @@ export default function LogInteractionModal({ personId, people, interaction, ini
               </div>
               <div className="form-field">
                 <label htmlFor="li-summary">{interactionType === "note" ? "Note" : "Summary"}</label>
-                <textarea id="li-summary" ref={summaryRef} className="activity-note" rows={4} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder={interactionType === "note" ? "What do you want to remember about this person?" : "What happened?"} />
+                <textarea id="li-summary" ref={summaryRef} rows={4} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder={interactionType === "note" ? "What do you want to remember about this person?" : "What happened?"} />
               </div>
               <div className="form-grid two">
                 <div className="form-field">

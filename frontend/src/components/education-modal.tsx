@@ -60,7 +60,7 @@ export default function EducationModal({ personId, education, onClose, onSaved }
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="education-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide compact" role="dialog" aria-modal="true" aria-labelledby="education-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="education-title">{isEditing ? "Edit Education" : "Add Education"}</h2><p className="modal-subtitle">A degree on this person&rsquo;s record</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

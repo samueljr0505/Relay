@@ -59,7 +59,7 @@ export default function EmploymentModal({ personId, employment, onClose, onSaved
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="employment-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="employment-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="employment-title">{isEditing ? "Edit Employment" : "Add Employment"}</h2><p className="modal-subtitle">A job outside the ETA lifecycle</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

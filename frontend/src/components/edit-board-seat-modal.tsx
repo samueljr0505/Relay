@@ -50,7 +50,7 @@ export default function EditBoardSeatModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="edit-board-seat-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="edit-board-seat-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="edit-board-seat-title">Edit Board Seat</h2><p className="modal-subtitle">{role.person_name} at {companyName}</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

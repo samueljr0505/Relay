@@ -56,7 +56,7 @@ export default function EditOperatingCompanyModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="edit-company-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="edit-company-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="edit-company-title">Edit Operating Company</h2></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

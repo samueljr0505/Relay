@@ -58,7 +58,7 @@ export default function RecordAcquisitionModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="record-acq-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="record-acq-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="record-acq-title">Record Acquisition</h2><p className="modal-subtitle">{companyName}</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

@@ -60,7 +60,7 @@ export default function ConcludeSearchModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="conclude-search-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide compact confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="conclude-search-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><span>CONCLUDE SEARCH</span><h2 id="conclude-search-title">Conclude {fund.name}?</h2></div>
           <button type="button" onClick={onClose} aria-label="Close" disabled={submitting}>×</button>
@@ -84,9 +84,11 @@ export default function ConcludeSearchModal({
             </div>
             {error && <p className="form-error">{error}</p>}
           </div>
-          <div className="modal-buttons">
-            <button type="button" className="light-action" onClick={onClose} disabled={submitting}>Cancel</button>
-            <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Concluding…" : "Conclude Search"}</button>
+          <div className="add-person-footer">
+            <div className="modal-buttons">
+              <button type="button" className="light-action" onClick={onClose} disabled={submitting}>Cancel</button>
+              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Concluding…" : "Conclude Search"}</button>
+            </div>
           </div>
         </form>
       </section>
