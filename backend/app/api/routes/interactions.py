@@ -6,11 +6,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.db.session import get_db_session
 from app.models import Interaction, Organization, Person, TeamMember
-from app.schemas.people_details import InteractionCreate, InteractionRead, InteractionUpdate
+from app.models.entities import interaction_organizations
+from app.schemas.people_details import (
+    InteractionCreate,
+    InteractionOrganizationRead,
+    InteractionRead,
+    InteractionUpdate,
+)
 
 router = APIRouter(tags=["interactions"])
 
@@ -20,8 +26,10 @@ def serialize_interaction(interaction: Interaction) -> InteractionRead:
         id=interaction.id,
         person_id=interaction.person_id,
         person_name=f"{interaction.person.first_name} {interaction.person.last_name}",
-        organization_id=interaction.organization_id,
-        organization_name=interaction.organization.name if interaction.organization else None,
+        organizations=[
+            InteractionOrganizationRead(id=organization.id, name=organization.name)
+            for organization in interaction.organizations
+        ],
         interaction_type=interaction.interaction_type,
         occurred_at=interaction.occurred_at,
         summary=interaction.summary,
@@ -46,9 +54,32 @@ async def require_organization(organization_id: UUID, session: AsyncSession) -> 
 
 INTERACTION_LOAD_OPTIONS = (
     joinedload(Interaction.person),
-    joinedload(Interaction.organization),
+    selectinload(Interaction.organizations),
     joinedload(Interaction.logged_by),
 )
+
+
+async def resolve_organizations(
+    organization_ids: list[UUID], session: AsyncSession
+) -> list[Organization]:
+    """The distinct organizations behind `organization_ids`, in the order given. A repeated id is
+    collapsed (never two links to the same organization); an unknown one is a 422."""
+    unique_ids = list(dict.fromkeys(organization_ids))
+    if not unique_ids:
+        return []
+    found = {
+        organization.id: organization
+        for organization in (
+            await session.scalars(select(Organization).where(Organization.id.in_(unique_ids)))
+        ).all()
+    }
+    missing = [organization_id for organization_id in unique_ids if organization_id not in found]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="organization_ids contains an organization that was not found.",
+        )
+    return [found[organization_id] for organization_id in unique_ids]
 
 
 async def load_interaction(interaction_id: UUID, session: AsyncSession) -> Interaction | None:
@@ -79,11 +110,18 @@ async def list_organization_interactions(
     organization_id: UUID, session: AsyncSession = Depends(get_db_session)
 ) -> list[InteractionRead]:
     """Every interaction logged "about" this organization (e.g. a search fund) — the same
-    records already shown on each person's own Activity tab, just filtered the other way."""
+    records already shown on each person's own Activity tab, just filtered the other way. An
+    activity linked to several organizations is one record, listed in each one's feed."""
     await require_organization(organization_id, session)
     result = await session.scalars(
         select(Interaction)
-        .where(Interaction.organization_id == organization_id)
+        .where(
+            Interaction.id.in_(
+                select(interaction_organizations.c.interaction_id).where(
+                    interaction_organizations.c.organization_id == organization_id
+                )
+            )
+        )
         .options(*INTERACTION_LOAD_OPTIONS)
         .order_by(Interaction.occurred_at.desc(), Interaction.created_at.desc())
     )
@@ -99,17 +137,14 @@ async def create_interaction(
     person_id: UUID, payload: InteractionCreate, session: AsyncSession = Depends(get_db_session)
 ) -> InteractionRead:
     await require_person(person_id, session)
-    if payload.organization_id and await session.get(Organization, payload.organization_id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="organization_id not found."
-        )
-    if payload.logged_by_id and await session.get(TeamMember, payload.logged_by_id) is None:
+    organizations = await resolve_organizations(payload.organization_ids, session)
+    if await session.get(TeamMember, payload.logged_by_id) is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="logged_by_id not found."
         )
     interaction = Interaction(
         person_id=person_id,
-        organization_id=payload.organization_id,
+        organizations=organizations,
         interaction_type=payload.interaction_type,
         occurred_at=payload.occurred_at or datetime.now(UTC),
         summary=payload.summary,
@@ -132,13 +167,15 @@ async def update_interaction(
     if interaction is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interaction not found")
     changes = payload.model_dump(exclude_unset=True)
-    if "organization_id" in changes and changes["organization_id"] is not None:
-        if await session.get(Organization, changes["organization_id"]) is None:
+    organization_ids = changes.pop("organization_ids", None)
+    if organization_ids is not None:
+        interaction.organizations = await resolve_organizations(organization_ids, session)
+    if "logged_by_id" in changes:
+        if changes["logged_by_id"] is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="organization_id not found.",
+                detail="logged_by_id cannot be cleared.",
             )
-    if "logged_by_id" in changes and changes["logged_by_id"] is not None:
         if await session.get(TeamMember, changes["logged_by_id"]) is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="logged_by_id not found."

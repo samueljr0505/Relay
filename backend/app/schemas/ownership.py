@@ -11,6 +11,10 @@ class OwnershipRelationshipCreate(BaseModel):
     ownership_percentage: Decimal | None = None
     effective_from: date | None = None
     effective_to: date | None = None
+    # A stake that changed over time, rather than one entered for the first time: the company's
+    # open stake is closed the day before this one starts, in the same transaction, so the history
+    # never has a gap or an overlap and there is only ever one current stake. Not stored.
+    replaces_current: bool = False
 
 
 class OwnershipRelationshipUpdate(BaseModel):

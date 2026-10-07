@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 
 from app.models.entities import OpportunitySource, OpportunityStage
 
@@ -22,6 +22,7 @@ class OperatingCompanyListItem(BaseModel):
     organization_id: UUID
     name: str
     industry: str | None
+    industry_detail: str | None
     website: str | None
     headquarters_display: str | None
     status: str
@@ -30,12 +31,34 @@ class OperatingCompanyListItem(BaseModel):
     acquired_on: date | None
     operators: list[OperatorRead]
     investor_count: int
+    # Distinct investor names. The list shows only the count, but search and filters match on these.
+    investors: list[str]
     # Derived from a real Investment row where the investor's name starts with "Endurance", same
     # heuristic as SearchFundRead.endurance_backed.
     endurance_backed: bool
     board_member_count: int
     created_at: datetime
     updated_at: datetime
+
+
+class OperatingCompanyCreate(BaseModel):
+    """Add Company. Only the name is required. Relationships are not free-text fields: naming a
+    `search_fund_id` runs the same acquisition workflow as recording it from the fund's side."""
+
+    name: str = Field(min_length=1, max_length=250)
+    sector: str | None = Field(default=None, max_length=150)
+    industry_detail: str | None = Field(default=None, max_length=500)
+    website: HttpUrl | None = None
+    headquarters_city: str | None = Field(default=None, max_length=100)
+    headquarters_state_region: str | None = Field(default=None, max_length=100)
+    headquarters_country: str | None = Field(default=None, max_length=100)
+    status: str = Field(default="active", pattern="^(active|exited)$")
+    # Acquired by this search fund. Absent means not acquired by a fund.
+    search_fund_id: UUID | None = None
+    # The close date, if known. Left empty it stays unknown — never defaulted to today.
+    acquired_on: date | None = None
+    # The CRM user recording it, for the acquisition's activity record.
+    actor_id: UUID | None = None
 
 
 class OperatingCompanyBulkDeleteRequest(BaseModel):

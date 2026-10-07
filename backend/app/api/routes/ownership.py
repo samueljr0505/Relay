@@ -8,6 +8,7 @@ company to already be a child of the owner, so an ownership stake can never be c
 company that fund never actually acquired.
 """
 
+from datetime import timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -66,6 +67,24 @@ async def require_owned_company(
             status_code=422,
             detail=f"{organization.name} was not acquired by this organization.",
         )
+
+
+async def open_stakes(
+    session: AsyncSession,
+    owner_organization_id: UUID,
+    owned_organization_id: UUID,
+    *,
+    excluding: UUID | None = None,
+) -> list[OwnershipRelationship]:
+    """The stakes in force now (no end date) between this owner and company."""
+    query = select(OwnershipRelationship).where(
+        OwnershipRelationship.owner_organization_id == owner_organization_id,
+        OwnershipRelationship.owned_organization_id == owned_organization_id,
+        OwnershipRelationship.effective_to.is_(None),
+    )
+    if excluding is not None:
+        query = query.where(OwnershipRelationship.id != excluding)
+    return list((await session.scalars(query)).all())
 
 
 async def load_ownership(ownership_id: UUID, session: AsyncSession) -> OwnershipRelationship | None:
@@ -135,6 +154,29 @@ async def create_ownership(
 ) -> OwnershipRelationshipRead:
     await require_organization(owner_organization_id, session)
     await require_owned_company(owner_organization_id, payload.owned_organization_id, session)
+    current = await open_stakes(session, owner_organization_id, payload.owned_organization_id)
+    if payload.replaces_current:
+        if payload.effective_from is None:
+            raise HTTPException(
+                status_code=422,
+                detail="A stake that replaces the current one needs a start date.",
+            )
+        close_on = payload.effective_from - timedelta(days=1)
+        for stake in current:
+            if stake.effective_from and close_on < stake.effective_from:
+                raise HTTPException(
+                    status_code=422,
+                    detail="The new stake must start after the current one did "
+                    f"({stake.effective_from.isoformat()}).",
+                )
+        for stake in current:
+            stake.effective_to = close_on
+    elif current and payload.effective_to is None:
+        raise HTTPException(
+            status_code=409,
+            detail="This company already has a current stake. Edit it, or record a new stake "
+            "that replaces it.",
+        )
     record = OwnershipRelationship(
         owner_organization_id=owner_organization_id,
         owned_organization_id=payload.owned_organization_id,
@@ -162,6 +204,15 @@ async def update_ownership(
             status_code=status.HTTP_404_NOT_FOUND, detail="Ownership record not found"
         )
     changes = payload.model_dump(exclude_unset=True)
+    if "effective_to" in changes and changes["effective_to"] is None:
+        # Re-opening a closed stake must not leave the company with two current ones.
+        if await open_stakes(
+            session, record.owner_organization_id, record.owned_organization_id, excluding=record.id
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="This company already has a current stake. Close it before re-opening this one.",
+            )
     for field, value in changes.items():
         setattr(record, field, value)
     await session.commit()

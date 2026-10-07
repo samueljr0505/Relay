@@ -31,6 +31,7 @@ export type OperatingCompanyRecord = {
   organization_id: string;
   name: string;
   industry: string | null;
+  industry_detail: string | null;
   website: string | null;
   headquarters_display: string | null;
   status: string;
@@ -39,6 +40,8 @@ export type OperatingCompanyRecord = {
   acquired_on: string | null;
   operators: Operator[];
   investor_count: number;
+  /** Distinct investor names. Shown only as a count; searched and filtered by name. */
+  investors: string[];
   endurance_backed: boolean;
   board_member_count: number;
   created_at: string;

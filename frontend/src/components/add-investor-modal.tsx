@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import OrgSelect from "@/components/org-select";
 import { createInvestment, updateInvestment } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
-import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/features/organizations/api";
+import { createOrganization, fetchInvestorMatches, fetchOrganizations, InvestorMatch, OrganizationRecord } from "@/features/organizations/api";
 import { useActingTeamMember } from "@/features/people/view-preferences";
 import { COMMITMENT_STATUS_LABELS, CommitmentStatus } from "@/features/search-funds/types";
 
@@ -27,22 +27,6 @@ function formatWithCommas(text: string): string {
 /** Amounts above this get a "are you sure" confirmation instead of silently saving — search
  * capital checks are rarely eight figures, so this is most often a fat-fingered extra zero. */
 const LARGE_AMOUNT_THRESHOLD = 50_000_000;
-
-function normalizeInvestorName(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-/** A conservative "might be the same investor" check: exact match, or one name is a prefix of the
- * other (e.g. "Endurance" vs "Endurance Capital Fund II") — not a fuzzy/edit-distance match, which
- * would flag unrelated investors too often. */
-function findLikelyDuplicate(name: string, existing: OrganizationRecord[]): OrganizationRecord | undefined {
-  const normalized = normalizeInvestorName(name);
-  if (!normalized) return undefined;
-  return existing.find((org) => {
-    const candidate = normalizeInvestorName(org.name);
-    return candidate === normalized || candidate.startsWith(normalized) || normalized.startsWith(candidate);
-  });
-}
 
 export default function AddInvestorModal({
   recipientOrganizationId,
@@ -69,7 +53,7 @@ export default function AddInvestorModal({
   const [notes, setNotes] = useState(investment?.notes ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [duplicateWarning, setDuplicateWarning] = useState<{ pendingName: string; existing: OrganizationRecord } | null>(null);
+  const [duplicateWarning, setDuplicateWarning] = useState<{ pendingName: string; existing: InvestorMatch } | null>(null);
   const [pendingLargeAmount, setPendingLargeAmount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -84,15 +68,17 @@ export default function AddInvestorModal({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
-  async function createInvestorRecord(name: string) {
-    const organization = await createOrganization(name, "investor");
+  async function createInvestorRecord(name: string, confirmDuplicate = false) {
+    const organization = await createOrganization(name, "investor", confirmDuplicate ? { confirm_duplicate: true } : {});
     setInvestors((current) => [...current, organization]);
     setInvestorId(organization.id);
     setDuplicateWarning(null);
   }
 
   async function handleCreateInvestor(name: string) {
-    const match = findLikelyDuplicate(name, investors);
+    // The server decides what counts as a duplicate (normalized name or website domain) so every
+    // way of creating an investor applies the same rule.
+    const [match] = await fetchInvestorMatches(name);
     if (match) {
       setDuplicateWarning({ pendingName: name, existing: match });
       return;
@@ -131,7 +117,16 @@ export default function AddInvestorModal({
       setError("Select or create an investor.");
       return;
     }
+    const percentage = ownershipPercentage.trim() ? Number(ownershipPercentage) : null;
+    if (percentage !== null && (!Number.isFinite(percentage) || percentage < 0 || percentage > 100)) {
+      setError("Ownership % must be between 0 and 100.");
+      return;
+    }
     const parsedAmount = parseAmount(amount);
+    if (parsedAmount !== null && parsedAmount < 0) {
+      setError("Amount can't be negative.");
+      return;
+    }
     if (parsedAmount !== null && parsedAmount > LARGE_AMOUNT_THRESHOLD && pendingLargeAmount !== parsedAmount) {
       setError("");
       setPendingLargeAmount(parsedAmount);
@@ -166,7 +161,7 @@ export default function AddInvestorModal({
                     &ldquo;{duplicateWarning.existing.name}&rdquo; may be the same investor.
                     <span className="form-warning-actions">
                       <button type="button" onClick={() => { setInvestorId(duplicateWarning.existing.id); setDuplicateWarning(null); }}>Use existing</button>
-                      <button type="button" onClick={() => createInvestorRecord(duplicateWarning.pendingName)}>Create anyway</button>
+                      <button type="button" onClick={() => createInvestorRecord(duplicateWarning.pendingName, true)}>Create anyway</button>
                     </span>
                   </p>
                 )}

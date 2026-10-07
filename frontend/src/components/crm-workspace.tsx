@@ -206,6 +206,8 @@ function companyRow(company: OperatingCompanyRecord, index: number): Row {
       company.headquarters_display ?? "—",
       company.website ? company.website.replace(/^https?:\/\//, "").replace(/\/$/, "") : "—",
     ],
+    // The Investors column shows only a count, but typing an investor's name still finds the company.
+    searchText: [...company.investors, company.industry_detail ?? ""].join(" "),
     color: index % 2 === 0 ? "#e1dcff" : "#dbeaff",
   };
 }
@@ -281,7 +283,7 @@ export default function CrmWorkspace() {
   const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, add: addPerson, remove: removePeople, replace: replacePerson, applyStageChange, error: peopleError } = usePeople(query, lifecycleStage, peopleSort, peoplePageSize);
   const { items: fundRecords, error: fundsError, save: saveSearchFund, remove: removeSearchFunds, refresh: refreshSearchFunds } = useSearchFunds();
   const fundRows = useMemo(() => fundRecords.map(fundRow), [fundRecords]);
-  const { items: companyRecords, error: companiesError, remove: removeCompanies, refresh: refreshCompanies } = useOperatingCompanies();
+  const { items: companyRecords, loaded: companiesLoaded, error: companiesError, remove: removeCompanies, refresh: refreshCompanies } = useOperatingCompanies();
   const companyRows = useMemo(() => companyRecords.map(companyRow), [companyRecords]);
   const [openCompanyId, setOpenCompanyId] = useState<string | null>(null);
   const [companiesSortColumn, setCompaniesSortColumn] = useState("Company name");
@@ -317,17 +319,26 @@ export default function CrmWorkspace() {
     : undefined;
   const openFund = view === "funds" && openFundId ? fundRecords.find((fund) => fund.organization_id === openFundId) : undefined;
 
-  // Restore a deep link (?person=<id> or ?fund=<id>) on first load, e.g. from a copied link. This
+  // Restore a deep link (?person=<id>, ?fund=<id> or ?company=<id>) on first load, e.g. from a copied link. This
   // has to run after mount (the URL isn't known during server rendering), so it syncs from
   // `window` once rather than computing state during render.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const personId = params.get("person");
     const fundId = params.get("fund");
+    const companyId = params.get("company");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the initial browser URL, not a derived-state loop
     if (personId) setOpenPersonId(personId);
     if (fundId) { setOpenFundId(fundId); setView("funds"); }
+    if (companyId) { setOpenCompanyId(companyId); setView("companies"); }
   }, []);
+
+  // A link to a company that no longer exists (deleted, or a mistyped id) would otherwise leave an
+  // open-but-empty state behind the list and keep the dead id in the address bar.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears a stale id once the list has loaded and doesn't contain it
+    if (companiesLoaded && openCompanyId && !companyRecords.some((company) => company.organization_id === openCompanyId)) setOpenCompanyId(null);
+  }, [companiesLoaded, openCompanyId, companyRecords]);
 
   // The open person may not be on the currently loaded page of results (always true for a fresh
   // deep link, since the list starts empty): fetch it directly so the detail page still resolves.
@@ -348,9 +359,11 @@ export default function CrmWorkspace() {
     else params.delete("person");
     if (openFundId) params.set("fund", openFundId);
     else params.delete("fund");
+    if (openCompanyId) params.set("company", openCompanyId);
+    else params.delete("company");
     const query = params.toString();
     window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
-  }, [openPersonId, openFundId]);
+  }, [openPersonId, openFundId, openCompanyId]);
   const filteredRows = useMemo(() => {
     const matched = (view === "people" ? peopleRows : view === "funds" ? fundRows : view === "companies" ? companyRows : rows[view]).filter((row) => {
       if (view === "people") return true;

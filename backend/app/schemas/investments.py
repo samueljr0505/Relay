@@ -11,7 +11,7 @@ class InvestmentCreate(BaseModel):
     investor_organization_id: UUID
     investment_type: str | None = Field(default=None, max_length=100)
     amount: Decimal | None = Field(default=None, ge=0)
-    ownership_percentage: Decimal | None = None
+    ownership_percentage: Decimal | None = Field(default=None, ge=0, le=100)
     invested_at: date | None = None
     status: CommitmentStatus | None = None
     notes: str | None = Field(default=None, max_length=4000)
@@ -26,7 +26,7 @@ class InvestmentUpdate(BaseModel):
     investor_organization_id: UUID | None = None
     investment_type: str | None = Field(default=None, max_length=100)
     amount: Decimal | None = Field(default=None, ge=0)
-    ownership_percentage: Decimal | None = None
+    ownership_percentage: Decimal | None = Field(default=None, ge=0, le=100)
     invested_at: date | None = None
     status: CommitmentStatus | None = None
     notes: str | None = Field(default=None, max_length=4000)

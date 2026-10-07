@@ -18,9 +18,11 @@ class InteractionCreate(BaseModel):
     summary: str | None = Field(default=None, max_length=10000)
     # When it happened. Defaults to now.
     occurred_at: datetime | None = None
-    # The fund or company it was about, if any.
-    organization_id: UUID | None = None
-    logged_by_id: UUID | None = None
+    # Every fund or company it was about. One activity can concern several (a call with a
+    # founder about a company on behalf of its fund) and appears in each one's feed.
+    organization_ids: list[UUID] = Field(default_factory=list)
+    # The CRM user logging it. Required so a manually logged activity never shows "Unknown".
+    logged_by_id: UUID
 
 
 class InteractionUpdate(BaseModel):
@@ -30,16 +32,21 @@ class InteractionUpdate(BaseModel):
     interaction_type: InteractionType | None = None
     summary: str | None = Field(default=None, max_length=10000)
     occurred_at: datetime | None = None
-    organization_id: UUID | None = None
+    # When present, replaces the full set of linked organizations.
+    organization_ids: list[UUID] | None = None
     logged_by_id: UUID | None = None
+
+
+class InteractionOrganizationRead(BaseModel):
+    id: UUID
+    name: str
 
 
 class InteractionRead(BaseModel):
     id: UUID
     person_id: UUID
     person_name: str
-    organization_id: UUID | None
-    organization_name: str | None
+    organizations: list[InteractionOrganizationRead]
     interaction_type: InteractionType
     occurred_at: datetime
     summary: str | None

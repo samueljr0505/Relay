@@ -348,6 +348,9 @@ class Organization(TimestampMixin, Base):
     industry_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("industries.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Free-text description of what the company actually does. The controlled category is the
+    # sector (`industry_ref`); this is the optional detail beneath it.
+    industry_detail: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # Free-text, kept for records entered before structure existed (or that just don't fit it,
     # e.g. "Remote"). New/edited records should prefer the structured fields below; `headquarters`
     # is never parsed to backfill them — see docs/data-model.md.
@@ -463,6 +466,22 @@ class SearchFund(TimestampMixin, Base):
 
 class OrganizationRole(TimestampMixin, Base):
     __tablename__ = "organization_roles"
+    __table_args__ = (
+        CheckConstraint(
+            "starts_at IS NULL OR ends_at IS NULL OR ends_at >= starts_at",
+            name="ck_organization_roles_ended_after_started",
+        ),
+        # One open (no end date) seat per person, organization and role type — a seat that has
+        # ended is history and never conflicts with a new one.
+        Index(
+            "uq_organization_roles_one_open",
+            "person_id",
+            "organization_id",
+            "role_type",
+            unique=True,
+            postgresql_where=text("ends_at IS NULL"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     person_id: Mapped[UUID] = mapped_column(ForeignKey("people.id"), nullable=False, index=True)
@@ -484,6 +503,13 @@ class Investment(TimestampMixin, Base):
     that an investor backed a fund is already useful, even with no amount, type, or date yet."""
 
     __tablename__ = "investments"
+    __table_args__ = (
+        CheckConstraint("amount IS NULL OR amount >= 0", name="ck_investments_amount_not_negative"),
+        CheckConstraint(
+            "ownership_percentage IS NULL OR (ownership_percentage >= 0 AND ownership_percentage <= 100)",
+            name="ck_investments_ownership_percentage_range",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     investor_organization_id: Mapped[UUID] = mapped_column(
@@ -711,6 +737,16 @@ class PersonEmployment(TimestampMixin, Base):
     person: Mapped[Person] = relationship(back_populates="employment")
 
 
+interaction_organizations = Table(
+    "interaction_organizations",
+    Base.metadata,
+    Column("interaction_id", ForeignKey("interactions.id", ondelete="CASCADE"), primary_key=True),
+    Column("organization_id", ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True),
+    # The primary key indexes (interaction_id, organization_id); this serves an organization's feed.
+    Index("ix_interaction_organizations_organization_id", "organization_id"),
+)
+
+
 class Interaction(TimestampMixin, Base):
     """Something that happened with a person: an email, call, meeting or note.
 
@@ -724,10 +760,6 @@ class Interaction(TimestampMixin, Base):
     person_id: Mapped[UUID] = mapped_column(
         ForeignKey("people.id", ondelete="CASCADE"), nullable=False
     )
-    # The fund or company the interaction was about, if any.
-    organization_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True
-    )
     interaction_type: Mapped[InteractionType] = mapped_column(nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -738,7 +770,11 @@ class Interaction(TimestampMixin, Base):
     )
 
     person: Mapped[Person] = relationship(back_populates="interactions")
-    organization: Mapped[Organization | None] = relationship()
+    # Every fund and company the interaction was about. One interaction, however many
+    # organizations: it shows up in each one's activity feed without being copied.
+    organizations: Mapped[list[Organization]] = relationship(
+        secondary="interaction_organizations", order_by="Organization.name", lazy="selectin"
+    )
     logged_by: Mapped[TeamMember | None] = relationship()
 
 

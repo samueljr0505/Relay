@@ -28,15 +28,76 @@ from app.models import (
 )
 from app.schemas.operating_companies import (
     CompanyOpportunityRead,
+    OperatingCompanyCreate,
     OperatingCompanyBulkDeleteRequest,
     OperatingCompanyBulkDeleteResponse,
     OperatingCompanyListItem,
     OperatorPeriodRead,
     OperatorRead,
 )
+from app.schemas.organizations import OrganizationRead
+from app.services.details import set_organization_industry
+from app.services.lifecycle import LifecycleError, record_acquisition
 from app.services.organizations import OrganizationRuleError, delete_organizations
+from app.services.sectors import SECTORS, InvalidSectorError, normalize_sector
 
 router = APIRouter(tags=["operating-companies"])
+
+
+@router.get("/operating-companies/sectors", response_model=list[str])
+async def list_sectors() -> list[str]:
+    """The controlled Sector list the Add/Edit Company forms offer."""
+    return list(SECTORS)
+
+
+@router.post(
+    "/operating-companies", response_model=OrganizationRead, status_code=status.HTTP_201_CREATED
+)
+async def create_operating_company(
+    payload: OperatingCompanyCreate, session: AsyncSession = Depends(get_db_session)
+) -> Organization:
+    """Creates a company and, when a search fund is named, records the acquisition in the same
+    transaction through the one acquisition workflow (link, fund phase, searchers promoted, history
+    and activity kept). If any step fails nothing at all is saved."""
+    try:
+        sector = normalize_sector(payload.sector)
+    except InvalidSectorError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    if payload.acquired_on is not None and payload.search_fund_id is None:
+        raise HTTPException(
+            status_code=422, detail="An acquisition date needs a search fund that acquired it."
+        )
+    if payload.acquired_on is not None and payload.acquired_on > datetime.now(UTC).date():
+        raise HTTPException(status_code=422, detail="The acquisition date is in the future.")
+
+    company = Organization(
+        name=payload.name.strip(),
+        organization_type=OrganizationType.OPERATING_COMPANY,
+        website=str(payload.website) if payload.website else None,
+        industry_detail=(payload.industry_detail or "").strip() or None,
+        headquarters_city=payload.headquarters_city,
+        headquarters_state_region=payload.headquarters_state_region,
+        headquarters_country=payload.headquarters_country,
+        status=payload.status,
+    )
+    session.add(company)
+    await set_organization_industry(session, company, sector)
+    await session.flush()
+    if payload.search_fund_id is not None:
+        try:
+            await record_acquisition(
+                session,
+                payload.search_fund_id,
+                company,
+                payload.acquired_on,
+                actor_id=payload.actor_id,
+            )
+        except LifecycleError as error:
+            await session.rollback()
+            raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    await session.commit()
+    await session.refresh(company)
+    return company
 
 
 @router.get("/operating-companies", response_model=list[OperatingCompanyListItem])
@@ -91,10 +152,10 @@ async def list_operating_companies(
         .join(Organization, Organization.id == Investment.investor_organization_id)
         .where(Investment.recipient_organization_id.in_(company_ids))
     )
-    investors_by_company: dict[UUID, set[UUID]] = defaultdict(set)
+    investors_by_company: dict[UUID, dict[UUID, str]] = defaultdict(dict)
     endurance_backed_companies: set[UUID] = set()
     for recipient_id, investor_id, investor_name in investor_rows.all():
-        investors_by_company[recipient_id].add(investor_id)
+        investors_by_company[recipient_id][investor_id] = investor_name
         if investor_name.strip().lower().startswith("endurance"):
             endurance_backed_companies.add(recipient_id)
 
@@ -118,6 +179,7 @@ async def list_operating_companies(
             organization_id=company.id,
             name=company.name,
             industry=company.industry,
+            industry_detail=company.industry_detail,
             website=company.website,
             headquarters_display=company.headquarters_display,
             status=company.status,
@@ -127,7 +189,9 @@ async def list_operating_companies(
             else None,
             acquired_on=company.acquired_on,
             operators=operators_by_company.get(company.id, []),
-            investor_count=len(investors_by_company.get(company.id, set())),
+            # A distinct count of investor organizations, whether or not an amount is known.
+            investor_count=len(investors_by_company.get(company.id, {})),
+            investors=sorted(investors_by_company.get(company.id, {}).values()),
             endurance_backed=company.id in endurance_backed_companies,
             board_member_count=len(board_members_by_company.get(company.id, set())),
             created_at=company.created_at,
