@@ -321,3 +321,39 @@ button.relationship-card-title:hover { text-decoration: underline; }
 .filter-menu .filter-field select { background: #fff; border: 1px solid #d5deeb; border-radius: 4px; font-size: 12px; height: 32px; padding: 0 8px; width: 100%; }
 .filter-menu .filter-clear { border-top: 1px solid #eef2fa; color: #4b43dd; justify-content: center; margin-top: 2px; padding-top: 10px; width: 100%; }
 .filter-menu .filter-clear:disabled { color: #9aa3b2; cursor: default; }
+
+/* ---- Operating company corrections and exits -------------------------------------------------
+   Design tokens first, then small single-purpose classes. New markup should use these rather than
+   inline styles or repeated hex values. */
+:root { --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --danger-ink: #a04c3e; --danger-surface: #fff0ed; --danger-line: #f0c5bb; --focus-ring: 0 0 0 3px #4b42e71c; --radius-sm: 3px; }
+button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .stitch-sidebar, .stitch-content { transition: none; } }
+
+.breadcrumb-link { align-items: center; background: transparent; border: 0; color: var(--purple); cursor: pointer; display: inline-flex; font: inherit; gap: var(--space-1); padding: 0; }
+.breadcrumb-link:hover { text-decoration: underline; }
+.breadcrumb-current { color: var(--ink); font-weight: 600; }
+
+.dossier-rows--single { grid-template-columns: 1fr; }
+.dossier-label--end, .push-end { margin-left: auto; }
+.summary-card-grid--single { grid-template-columns: 1fr; }
+.detail-card-head--spaced { margin-top: 18px; }
+.field-hint--spaced { margin-bottom: 10px; }
+.detail-card-toolbar { align-items: center; display: flex; gap: var(--space-3); justify-content: space-between; margin-bottom: 10px; }
+
+.inline-actions { align-items: center; display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+.link-button--danger { color: var(--danger-ink); }
+button.relationship-card-title.is-inline { font-size: inherit; font-weight: inherit; }
+button.relationship-card-title.is-strong { font-size: inherit; font-weight: 700; }
+.activity-type-label { align-items: center; display: inline-flex; gap: 5px; }
+
+.checkbox-group { display: grid; gap: var(--space-2); }
+.checkbox-option { align-items: flex-start; color: var(--ink); cursor: pointer; display: flex; font-size: 13px; font-weight: 400; gap: var(--space-2); }
+.checkbox-option input { accent-color: var(--purple); flex: 0 0 auto; margin-top: 2px; }
+.checkbox-option:has(input:disabled) { color: var(--outline); cursor: default; }
+
+.choice-list { display: grid; gap: var(--space-2); list-style: none; margin: 0; max-height: 50vh; overflow-y: auto; padding: 0; }
+.choice-button { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); font-size: 14px; padding: var(--space-3) var(--space-4); text-align: left; width: 100%; }
+.choice-button:hover { background: var(--surface-low); border-color: var(--lavender-dim); }
+.modal-lede { color: var(--ink-variant); font-size: 13px; line-height: 1.5; margin: 0 0 var(--space-4); }
+/* Dialogs never outgrow the window: they shrink to fit and scroll instead of clipping. */
+.stitch-modal { max-height: calc(100dvh - 2 * var(--space-4)); max-width: calc(100vw - 2 * var(--space-4)); overflow-y: auto; }

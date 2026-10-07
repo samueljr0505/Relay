@@ -1,0 +1,270 @@
+"""Things that happen to an operating company after it exists: its acquisition date being learned
+or the acquisition being undone, and the company exiting.
+
+Each is one transaction over several records (the company, its fund, its operators' lifecycle
+periods, its board seats), so they live here rather than in a route. None of them commits; the
+caller does, and rolls back on a `LifecycleError`.
+"""
+
+from datetime import UTC, date, datetime
+from uuid import UUID
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
+
+from app.models import (
+    LifecyclePeriod,
+    Organization,
+    OrganizationRole,
+    OrganizationType,
+    RoleType,
+    SearchFund,
+)
+from app.models import PersonLifecycleStage as Stage
+from app.services.lifecycle import (
+    LifecycleError,
+    Transition,
+    detach_operating_company,
+    lock_person_for_lifecycle,
+    log_lifecycle_activity,
+    transition,
+    undo_last_transition,
+)
+
+EXITED = "exited"
+ACTIVE = "active"
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
+async def _current_operator_ids(session: AsyncSession, company_id: UUID) -> list[UUID]:
+    return list(
+        (
+            await session.scalars(
+                select(LifecyclePeriod.person_id).where(
+                    LifecyclePeriod.is_current.is_(True),
+                    LifecyclePeriod.stage == Stage.OPERATOR,
+                    LifecyclePeriod.organization_id == company_id,
+                )
+            )
+        ).all()
+    )
+
+
+def _full_name(person) -> str:
+    return f"{person.first_name} {person.last_name}"
+
+
+async def correct_acquisition_date(
+    session: AsyncSession, company: Organization, acquired_on: date
+) -> None:
+    """Records (or corrects) the date a company was acquired.
+
+    The date carries through to what the acquisition itself created: the fund's search end date is
+    recomputed from its companies, and the Searcher -> Operator move the acquisition made for each
+    promoted person (their searcher period's end and operator period's start) takes the new date
+    when it was empty or held the old one. Periods that began some other way are left alone.
+    """
+    fund_id = company.parent_organization_id
+    if fund_id is None:
+        raise LifecycleError(
+            f"{company.name} has not been acquired by a search fund.", status_code=409
+        )
+    if acquired_on > _today():
+        raise LifecycleError(f"The acquisition date {acquired_on} is in the future.")
+    if company.exited_on is not None and acquired_on > company.exited_on:
+        raise LifecycleError(
+            f"The acquisition date {acquired_on} is after the company exited ({company.exited_on})."
+        )
+
+    previous_date = company.acquired_on
+    operator_periods = (
+        await session.scalars(
+            select(LifecyclePeriod).where(
+                LifecyclePeriod.stage == Stage.OPERATOR,
+                LifecyclePeriod.organization_id == company.id,
+                or_(
+                    LifecyclePeriod.started_on.is_(None),
+                    LifecyclePeriod.started_on == previous_date
+                    if previous_date is not None
+                    else LifecyclePeriod.started_on.is_(None),
+                ),
+            )
+        )
+    ).all()
+    for operator_period in operator_periods:
+        person = await lock_person_for_lifecycle(session, operator_period.person_id)
+        if person is None:
+            continue
+        searcher_period = next(
+            (p for p in person.lifecycle_periods if p.sequence == operator_period.sequence - 1),
+            None,
+        )
+        if (
+            searcher_period is None
+            or searcher_period.stage != Stage.SEARCHER
+            or searcher_period.organization_id != fund_id
+        ):
+            continue  # Became an operator some other way; nothing here to correct.
+        if searcher_period.started_on is not None and acquired_on < searcher_period.started_on:
+            raise LifecycleError(
+                f"{_full_name(person)} began searching on {searcher_period.started_on}, "
+                f"after {acquired_on}."
+            )
+        if operator_period.ended_on is not None and acquired_on > operator_period.ended_on:
+            raise LifecycleError(
+                f"{_full_name(person)} stopped operating {company.name} on "
+                f"{operator_period.ended_on}, before {acquired_on}."
+            )
+        operator_period.started_on = acquired_on
+        searcher_period.ended_on = acquired_on
+
+    company.acquired_on = acquired_on
+    await session.flush()
+    await _refresh_search_end_date(session, fund_id)
+
+
+async def _refresh_search_end_date(session: AsyncSession, fund_id: UUID) -> None:
+    """A fund's search ended with its first acquisition, so the date is the earliest known
+    `acquired_on` among its companies (empty while none is known)."""
+    search_fund = await session.scalar(
+        select(SearchFund).where(SearchFund.organization_id == fund_id)
+    )
+    if search_fund is None:
+        return
+    search_fund.search_end_date = await session.scalar(
+        select(func.min(Organization.acquired_on)).where(
+            Organization.parent_organization_id == fund_id,
+            Organization.organization_type == OrganizationType.OPERATING_COMPANY,
+        )
+    )
+
+
+async def undo_acquisition(
+    session: AsyncSession, company: Organization, actor_id: UUID | None = None
+) -> None:
+    """Reverses a mistaken acquisition link.
+
+    Everyone the acquisition promoted from Searcher to Operator goes back to searching (their
+    transition is undone, with the usual correction record). Anyone who became an operator some
+    other way keeps their history. The company is then unlinked from the fund, which returns to
+    Searching if this was its only company.
+    """
+    fund_id = company.parent_organization_id
+    if fund_id is None:
+        raise LifecycleError(
+            f"{company.name} has not been acquired by a search fund.", status_code=409
+        )
+    fund = await session.get(Organization, fund_id)
+    company_name = company.name
+
+    first_reverted = None
+    for person_id in await _current_operator_ids(session, company.id):
+        person = await lock_person_for_lifecycle(session, person_id)
+        if person is None or person.current_period is None:
+            continue
+        current = person.current_period
+        previous = next(
+            (p for p in person.lifecycle_periods if p.sequence == current.sequence - 1), None
+        )
+        if (
+            previous is None
+            or previous.stage != Stage.SEARCHER
+            or previous.organization_id != fund_id
+        ):
+            continue
+        await undo_last_transition(session, person, actor_id)
+        first_reverted = first_reverted or person
+
+    await detach_operating_company(session, fund_id, company)
+    if first_reverted is not None and fund is not None:
+        await log_lifecycle_activity(
+            session,
+            first_reverted.id,
+            [fund, company],
+            f"Acquisition undone: {company_name} is no longer recorded as acquired by {fund.name}.",
+            actor_id,
+        )
+    await _refresh_search_end_date(session, fund_id)
+
+
+async def exit_operating_company(
+    session: AsyncSession,
+    company: Organization,
+    exited_on: date | None,
+    *,
+    end_operators: bool,
+    end_board_seats: bool,
+    actor_id: UUID | None = None,
+) -> None:
+    """Marks a company Exited as an event: status, the exit date (unknown stays empty), and
+    optionally ending its current operators (they become Former Operators) and open board seats
+    with the same date. Ending seats needs a date, because a seat with no end date is a current
+    one."""
+    if company.status == EXITED:
+        raise LifecycleError(f"{company.name} has already exited.", status_code=409)
+    if exited_on is not None:
+        if exited_on > _today():
+            raise LifecycleError(f"The exit date {exited_on} is in the future.")
+        if company.acquired_on is not None and exited_on < company.acquired_on:
+            raise LifecycleError(
+                f"The exit date {exited_on} is before the company was acquired "
+                f"({company.acquired_on})."
+            )
+    if end_board_seats and exited_on is None:
+        raise LifecycleError("Enter the exit date to end board seats along with it.")
+
+    company.status = EXITED
+    company.exited_on = exited_on
+
+    if end_operators:
+        for person_id in await _current_operator_ids(session, company.id):
+            person = await lock_person_for_lifecycle(session, person_id)
+            if person is None:
+                continue
+            await transition(
+                session,
+                person,
+                Transition(
+                    stage=Stage.EXITED_OPERATOR,
+                    organization_id=company.id,
+                    effective_on=exited_on,
+                    date_unknown=exited_on is None,
+                    note=f"{company.name} exited.",
+                    actor_id=actor_id,
+                ),
+            )
+
+    if end_board_seats:
+        seats = (
+            await session.scalars(
+                select(OrganizationRole)
+                .where(
+                    OrganizationRole.organization_id == company.id,
+                    OrganizationRole.role_type == RoleType.BOARD_MEMBER,
+                    OrganizationRole.ends_at.is_(None),
+                )
+                .options(joinedload(OrganizationRole.person))
+            )
+        ).all()
+        for seat in seats:
+            if seat.starts_at is not None and seat.starts_at > exited_on:
+                raise LifecycleError(
+                    f"{_full_name(seat.person)}'s board seat started on {seat.starts_at}, "
+                    f"after the exit date {exited_on}."
+                )
+            seat.ends_at = exited_on
+    await session.flush()
+
+
+async def reactivate_operating_company(session: AsyncSession, company: Organization) -> None:
+    """Puts an exited company back to Active and clears the exit date. People and seats that were
+    ended with the exit keep their history; they are not silently restored."""
+    if company.status != EXITED:
+        raise LifecycleError(f"{company.name} has not exited.", status_code=409)
+    company.status = ACTIVE
+    company.exited_on = None
+    await session.flush()

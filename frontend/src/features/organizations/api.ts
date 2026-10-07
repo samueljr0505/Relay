@@ -17,6 +17,7 @@ export type OrganizationRecord = {
   status?: string;
   /** Set only by the acquisition workflow — never directly editable. */
   acquired_on?: string | null;
+  exited_on?: string | null;
 };
 
 export type RoleType = "investor" | "advisor" | "board_member" | "broker" | "lender" | "other";

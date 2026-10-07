@@ -157,9 +157,9 @@ export default function LogInteractionModal({ personId, people, interaction, ini
                   {organizationOptions.length === 0 ? (
                     <p className="field-hint">Not organization-specific.</p>
                   ) : (
-                    <div role="group" aria-labelledby="li-org-label" style={{ display: "grid", gap: 6 }}>
+                    <div role="group" aria-labelledby="li-org-label" className="checkbox-group">
                       {organizationOptions.map((org) => (
-                        <label key={org.id} style={{ alignItems: "center", display: "flex", gap: 8 }}>
+                        <label key={org.id} className="checkbox-option">
                           <input
                             type="checkbox"
                             checked={organizationIds.includes(org.id)}

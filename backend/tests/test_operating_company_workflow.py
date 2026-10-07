@@ -387,3 +387,302 @@ async def test_board_seats_end_without_being_deleted(client: AsyncClient) -> Non
     assert (await company_row(client, company["id"]))["board_member_count"] == 0
     kept = (await client.get(path)).json()
     assert [(r["title"], r["is_current"]) for r in kept] == [("Chair", False)]
+
+
+# ---------------------------------------------------------------- correcting an acquisition
+
+
+async def person_periods(client: AsyncClient, person_id: str) -> list[dict]:
+    return (await client.get(f"/api/people/{person_id}")).json()["lifecycle"]
+
+
+async def test_a_learned_acquisition_date_fills_in_everything_the_acquisition_created(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"])
+    assert company["acquired_on"] is None
+
+    fixed = await client.patch(
+        f"/api/operating-companies/{company['id']}/acquisition", json={"acquired_on": "2025-09-01"}
+    )
+    assert fixed.status_code == 200, fixed.text
+    assert fixed.json()["acquired_on"] == "2025-09-01"
+    assert (await fund_state(client, fund["id"]))["search_end_date"] == "2025-09-01"
+    periods = await person_periods(client, searcher["id"])
+    searcher_period = next(p for p in periods if p["stage"] == "searcher")
+    operator_period = next(p for p in periods if p["stage"] == "operator")
+    assert searcher_period["ended_on"] == operator_period["started_on"] == "2025-09-01"
+
+    # Correcting it again moves the same records, never duplicates them.
+    again = await client.patch(
+        f"/api/operating-companies/{company['id']}/acquisition", json={"acquired_on": "2025-10-15"}
+    )
+    assert again.json()["acquired_on"] == "2025-10-15"
+    assert (await fund_state(client, fund["id"]))["search_end_date"] == "2025-10-15"
+    assert len(await person_periods(client, searcher["id"])) == 3  # prospect, searcher, operator
+
+
+async def test_an_acquisition_date_is_validated(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    await create_searcher(client, fund["id"])  # began searching 2025-01-15
+    company = await add_company(client, search_fund_id=fund["id"])
+    unacquired = await add_company(client, name="Loose")
+    path = f"/api/operating-companies/{company['id']}/acquisition"
+
+    assert (await client.patch(path, json={"acquired_on": "2999-01-01"})).status_code == 422
+    # Before the searcher even began searching.
+    assert (await client.patch(path, json={"acquired_on": "2024-01-01"})).status_code == 422
+    # A company nobody acquired has nothing to date.
+    assert (
+        await client.patch(
+            f"/api/operating-companies/{unacquired['id']}/acquisition",
+            json={"acquired_on": "2025-09-01"},
+        )
+    ).status_code == 409
+    assert (await company_row(client, company["id"]))["acquired_on"] is None
+
+
+async def test_the_fund_end_date_follows_the_earliest_acquisition(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    await create_searcher(client, fund["id"])
+    first = await add_company(
+        client, name="First", search_fund_id=fund["id"], acquired_on="2025-06-01"
+    )
+    second = await add_company(
+        client, name="Second", search_fund_id=fund["id"], acquired_on="2025-08-01"
+    )
+    assert (await fund_state(client, fund["id"]))["search_end_date"] == "2025-06-01"
+
+    await client.patch(
+        f"/api/operating-companies/{first['id']}/acquisition", json={"acquired_on": "2025-09-01"}
+    )
+    assert (await fund_state(client, fund["id"]))["search_end_date"] == "2025-08-01"
+    assert second["acquired_on"] == "2025-08-01"
+
+
+async def test_undoing_an_acquisition_returns_searchers_and_the_fund(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    assert (await fund_state(client, fund["id"]))["phase"] == "acquired"
+
+    undone = await client.delete(f"/api/operating-companies/{company['id']}/acquisition")
+    assert undone.status_code == 200, undone.text
+    assert undone.json()["parent_organization_id"] is None
+    assert undone.json()["acquired_on"] is None
+
+    state = await fund_state(client, fund["id"])
+    assert state["phase"] == "searching" and state["search_end_date"] is None
+    assert state["portfolio_companies"] == []
+    assert await current_stage(client, searcher["id"]) == "searcher"
+    # The company itself, and the record that an undo happened, are both kept.
+    assert (await company_row(client, company["id"]))["parent_organization_id"] is None
+    feed = (await client.get(f"/api/organizations/{company['id']}/interactions")).json()
+    assert any("Acquisition undone" in (i["summary"] or "") for i in feed)
+
+    # It can then be recorded again, correctly.
+    again = await client.post(
+        f"/api/search-funds/{fund['id']}/portfolio-companies",
+        json={"operating_company_id": company["id"], "effective_on": "2025-09-05"},
+    )
+    assert again.status_code == 201
+
+
+async def test_undoing_one_of_two_companies_keeps_the_fund_acquired(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    await create_searcher(client, fund["id"])
+    keep = await add_company(
+        client, name="Keep", search_fund_id=fund["id"], acquired_on="2025-06-01"
+    )
+    extra = await add_company(
+        client, name="Extra", search_fund_id=fund["id"], acquired_on="2025-08-01"
+    )
+
+    assert (
+        await client.delete(f"/api/operating-companies/{extra['id']}/acquisition")
+    ).status_code == 200
+    state = await fund_state(client, fund["id"])
+    assert state["phase"] == "acquired"
+    assert [c["organization_id"] for c in state["portfolio_companies"]] == [keep["id"]]
+    assert state["search_end_date"] == "2025-06-01"
+    assert (
+        await client.delete(f"/api/operating-companies/{extra['id']}/acquisition")
+    ).status_code == 409
+
+
+# ---------------------------------------------------------------- exiting
+
+
+async def exit_company(client: AsyncClient, company_id: str, **body):
+    return await client.post(f"/api/operating-companies/{company_id}/exit", json=body)
+
+
+async def seat(client: AsyncClient, company_id: str, person_id: str, **fields):
+    response = await client.post(
+        f"/api/organizations/{company_id}/roles",
+        json={"person_id": person_id, "role_type": "board_member", **fields},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def test_exiting_records_the_date_and_can_end_operators_and_board_seats(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    director = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "Rector"})
+    ).json()
+    await seat(client, company["id"], director["id"], starts_at="2025-10-01")
+
+    exited = await exit_company(
+        client, company["id"], exited_on="2026-03-01", end_operators=True, end_board_seats=True
+    )
+    assert exited.status_code == 200, exited.text
+    assert exited.json()["status"] == "exited" and exited.json()["exited_on"] == "2026-03-01"
+
+    row = await company_row(client, company["id"])
+    assert row["status"] == "exited" and row["exited_on"] == "2026-03-01"
+    assert row["operators"] == [] and row["board_member_count"] == 0
+    assert await current_stage(client, searcher["id"]) == "exited_operator"
+    history = (await client.get(f"/api/operating-companies/{company['id']}/operators")).json()
+    assert [(h["is_current"], h["ended_on"]) for h in history] == [(False, "2026-03-01")]
+    seats = (await client.get(f"/api/organizations/{company['id']}/roles")).json()
+    assert [(s["is_current"], s["ends_at"]) for s in seats] == [(False, "2026-03-01")]
+
+
+async def test_exiting_without_ending_anyone_leaves_them_in_place(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"])
+
+    assert (await exit_company(client, company["id"])).status_code == 200
+    row = await company_row(client, company["id"])
+    assert row["status"] == "exited" and row["exited_on"] is None  # unknown stays empty
+    assert len(row["operators"]) == 1
+    assert await current_stage(client, searcher["id"]) == "operator"
+    assert (await exit_company(client, company["id"])).status_code == 409  # already exited
+
+
+async def test_an_unknown_exit_date_still_ends_operators_but_not_seats(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"])
+
+    refused = await exit_company(client, company["id"], end_board_seats=True)
+    assert refused.status_code == 422
+    assert (await company_row(client, company["id"]))["status"] == "active"
+
+    ok = await exit_company(client, company["id"], end_operators=True)
+    assert ok.status_code == 200
+    assert await current_stage(client, searcher["id"]) == "exited_operator"
+    history = (await client.get(f"/api/operating-companies/{company['id']}/operators")).json()
+    assert history[0]["ended_on"] is None and history[0]["is_current"] is False
+
+
+async def test_an_invalid_exit_changes_nothing(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    director = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "Rector"})
+    ).json()
+    await seat(client, company["id"], director["id"], starts_at="2026-02-01")
+
+    assert (await exit_company(client, company["id"], exited_on="2999-01-01")).status_code == 422
+    assert (await exit_company(client, company["id"], exited_on="2025-01-01")).status_code == 422
+    # The seat began after this exit date: the whole exit fails, operators included.
+    refused = await exit_company(
+        client, company["id"], exited_on="2026-01-01", end_operators=True, end_board_seats=True
+    )
+    assert refused.status_code == 422
+    row = await company_row(client, company["id"])
+    assert row["status"] == "active" and row["exited_on"] is None
+    assert await current_stage(client, searcher["id"]) == "operator"
+    assert row["board_member_count"] == 1
+
+
+async def test_reactivating_clears_the_exit_date_but_keeps_history(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    await exit_company(client, company["id"], exited_on="2026-03-01", end_operators=True)
+
+    back = await client.post(f"/api/operating-companies/{company['id']}/reactivate")
+    assert back.status_code == 200
+    assert back.json()["status"] == "active" and back.json()["exited_on"] is None
+    # Ended roles are not silently restored.
+    assert await current_stage(client, searcher["id"]) == "exited_operator"
+    assert (
+        await client.post(f"/api/operating-companies/{company['id']}/reactivate")
+    ).status_code == 409
+
+    # Moving the status away from exited through the generic update clears the date too.
+    await exit_company(client, company["id"], exited_on="2026-04-01")
+    patched = await client.patch(f"/api/organizations/{company['id']}", json={"status": "active"})
+    assert patched.status_code == 200 and patched.json()["exited_on"] is None
+
+
+async def test_a_seat_ended_today_is_no_longer_current(client: AsyncClient) -> None:
+    from datetime import UTC, datetime
+
+    company = await add_company(client)
+    person = (
+        await client.post("/api/people", json={"first_name": "Bo", "last_name": "Dir"})
+    ).json()
+    created = await seat(client, company["id"], person["id"], starts_at="2025-01-01")
+    today = datetime.now(UTC).date().isoformat()
+
+    ended = await client.patch(f"/api/organizations/roles/{created['id']}", json={"ends_at": today})
+    assert ended.json()["is_current"] is False
+    assert (await company_row(client, company["id"]))["board_member_count"] == 0
+
+
+# ---------------------------------------------------------------- adding an operator directly
+
+
+async def test_a_person_can_be_made_an_operator_with_an_unknown_start_date(
+    client: AsyncClient,
+) -> None:
+    company = await add_company(client)
+    person = (
+        await client.post(
+            "/api/people",
+            json={"first_name": "Op", "last_name": "Erator", "lifecycle": {"stage": "prospect"}},
+        )
+    ).json()
+    path = f"/api/people/{person['id']}/lifecycle/transitions"
+
+    # A date and "unknown" together are contradictory.
+    both = await client.post(
+        path,
+        json={
+            "stage": "operator",
+            "organization_id": company["id"],
+            "effective_on": "2025-01-01",
+            "date_unknown": True,
+        },
+    )
+    assert both.status_code == 422
+
+    added = await client.post(
+        path,
+        json={"stage": "operator", "organization_id": company["id"], "date_unknown": True},
+    )
+    assert added.status_code == 201, added.text
+    history = (await client.get(f"/api/operating-companies/{company['id']}/operators")).json()
+    assert [(h["name"], h["started_on"], h["is_current"]) for h in history] == [
+        ("Op Erator", None, True)
+    ]
+    assert [o["person_id"] for o in (await company_row(client, company["id"]))["operators"]] == [
+        person["id"]
+    ]
+    # Adding the same person again is refused rather than duplicated.
+    again = await client.post(path, json={"stage": "operator", "organization_id": company["id"]})
+    assert again.status_code == 409

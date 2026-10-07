@@ -6,6 +6,7 @@ import AddOperatingCompanyModal from "@/components/add-operating-company-modal";
 import AddPersonModal from "@/components/add-person-modal";
 import EditOperatingCompanyModal from "@/components/edit-operating-company-modal";
 import EditPersonModal from "@/components/edit-person-modal";
+import ActingMemberPrompt from "@/components/acting-member-prompt";
 import OperatingCompanyDetail from "@/components/operating-company-detail";
 import PersonDetail from "@/components/person-detail";
 import Dropdown from "@/components/dropdown";
@@ -233,9 +234,9 @@ function compareCompanyRows(a: Row, b: Row, column: string, direction: "asc" | "
   return (direction === "asc" ? result : -result) || a.name.localeCompare(b.name);
 }
 
-type CompanyFilters = { fund: string; sector: string; operators: "" | "with" | "without" };
+type CompanyFilters = { fund: string; sector: string; operators: "" | "with" | "without"; investor: string };
 /** `fund` is "" for any, "none" for companies no fund has acquired, otherwise a fund's organization id. */
-const NO_COMPANY_FILTERS: CompanyFilters = { fund: "", sector: "", operators: "" };
+const NO_COMPANY_FILTERS: CompanyFilters = { fund: "", sector: "", operators: "", investor: "" };
 
 function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
@@ -246,10 +247,13 @@ function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
 
 export default function CrmWorkspace() {
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [teamMembersLoaded, setTeamMembersLoaded] = useState(false);
   const [actingTeamMemberId, setActingTeamMemberId] = useActingTeamMember();
   const [actingMenuOpen, setActingMenuOpen] = useState(false);
   useEffect(() => {
-    fetchTeamMembers().then(setTeamMembers).catch(() => undefined);
+    fetchTeamMembers()
+      .then((members) => { setTeamMembers(members); setTeamMembersLoaded(members.length > 0); })
+      .catch(() => undefined);
   }, []);
   const actingTeamMember = teamMembers.find((member) => member.id === actingTeamMemberId) ?? null;
 
@@ -298,11 +302,16 @@ export default function CrmWorkspace() {
     () => Array.from(new Set(companyRecords.flatMap((company) => company.industry ? [company.industry] : []))).sort((a, b) => a.localeCompare(b)),
     [companyRecords],
   );
+  const companyInvestorOptions = useMemo(
+    () => Array.from(new Set(companyRecords.flatMap((company) => company.investors))).sort((a, b) => a.localeCompare(b)),
+    [companyRecords],
+  );
   const companyFilterMatches = useMemo(() => new Set(companyRecords.filter((company) => {
     if (companyFilters.fund === "none" ? company.parent_organization_id : companyFilters.fund && company.parent_organization_id !== companyFilters.fund) return false;
     if (companyFilters.sector && company.industry !== companyFilters.sector) return false;
     if (companyFilters.operators === "with" && company.operators.length === 0) return false;
     if (companyFilters.operators === "without" && company.operators.length > 0) return false;
+    if (companyFilters.investor === "none" ? company.investors.length > 0 : companyFilters.investor === "any" ? company.investors.length === 0 : companyFilters.investor && !company.investors.includes(companyFilters.investor)) return false;
     return true;
   }).map((company) => company.organization_id)), [companyRecords, companyFilters]);
   const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
@@ -496,6 +505,7 @@ export default function CrmWorkspace() {
   }
   return <main className="stitch-app">
     <ToastHost />
+    {teamMembersLoaded && !actingTeamMember && <ActingMemberPrompt teamMembers={teamMembers} onChoose={setActingTeamMemberId} />}
     <header className="stitch-topbar">
       <button className="top-icon" aria-label="Notifications"><Icon name="bell" /></button>
       <Dropdown
@@ -547,6 +557,15 @@ export default function CrmWorkspace() {
                 <option value="">Any</option>
                 <option value="with">Has a current operator</option>
                 <option value="without">No current operator</option>
+              </select>
+            </div>
+            <div className="filter-field">
+              <span>Investor</span>
+              <select aria-label="Filter by investor" value={companyFilters.investor} onChange={(event) => changeCompanyFilters({ investor: event.target.value })}>
+                <option value="">Any</option>
+                <option value="any">Has investors</option>
+                <option value="none">No investors</option>
+                {companyInvestorOptions.length > 0 && <optgroup label="Investor">{companyInvestorOptions.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
               </select>
             </div>
             <button type="button" className="filter-clear" disabled={activeCompanyFilterCount === 0} onClick={() => changeCompanyFilters(NO_COMPANY_FILTERS)}>Clear filters</button>

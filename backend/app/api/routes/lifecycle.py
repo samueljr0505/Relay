@@ -65,6 +65,7 @@ async def create_transition(
                 organization_id=payload.organization_id,
                 prospect_score=payload.prospect_score,
                 effective_on=payload.effective_on,
+                date_unknown=payload.date_unknown,
                 note=payload.note,
                 actor_id=payload.actor_id,
             ),

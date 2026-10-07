@@ -27,7 +27,9 @@ from app.models import (
     SearchFund,
 )
 from app.schemas.operating_companies import (
+    AcquisitionDateUpdate,
     CompanyOpportunityRead,
+    OperatingCompanyExitRequest,
     OperatingCompanyCreate,
     OperatingCompanyBulkDeleteRequest,
     OperatingCompanyBulkDeleteResponse,
@@ -38,6 +40,12 @@ from app.schemas.operating_companies import (
 from app.schemas.organizations import OrganizationRead
 from app.services.details import set_organization_industry
 from app.services.lifecycle import LifecycleError, record_acquisition
+from app.services.operating_company_events import (
+    correct_acquisition_date,
+    exit_operating_company,
+    reactivate_operating_company,
+    undo_acquisition,
+)
 from app.services.organizations import OrganizationRuleError, delete_organizations
 from app.services.sectors import SECTORS, InvalidSectorError, normalize_sector
 
@@ -166,7 +174,7 @@ async def list_operating_companies(
             OrganizationRole.role_type == RoleType.BOARD_MEMBER,
             or_(
                 OrganizationRole.ends_at.is_(None),
-                OrganizationRole.ends_at >= datetime.now(UTC).date(),
+                OrganizationRole.ends_at > datetime.now(UTC).date(),
             ),
         )
     )
@@ -188,6 +196,7 @@ async def list_operating_companies(
             if company.parent_organization_id
             else None,
             acquired_on=company.acquired_on,
+            exited_on=company.exited_on,
             operators=operators_by_company.get(company.id, []),
             # A distinct count of investor organizations, whether or not an amount is known.
             investor_count=len(investors_by_company.get(company.id, {})),
@@ -208,6 +217,74 @@ async def require_operating_company(organization_id: UUID, session: AsyncSession
             status_code=status.HTTP_404_NOT_FOUND, detail="Operating company not found"
         )
     return company
+
+
+async def commit_event(
+    session: AsyncSession, company: Organization, event, *args, **kwargs
+) -> Organization:
+    """Runs one of the company events in this request's transaction: all of it is saved, or — if a
+    rule is broken — none of it."""
+    try:
+        await event(session, company, *args, **kwargs)
+    except LifecycleError as error:
+        await session.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    await session.commit()
+    await session.refresh(company)
+    return company
+
+
+@router.patch("/operating-companies/{organization_id}/acquisition", response_model=OrganizationRead)
+async def update_acquisition_date(
+    organization_id: UUID,
+    payload: AcquisitionDateUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Fills in or corrects the date an acquired company was bought."""
+    company = await require_operating_company(organization_id, session)
+    return await commit_event(session, company, correct_acquisition_date, payload.acquired_on)
+
+
+@router.delete(
+    "/operating-companies/{organization_id}/acquisition", response_model=OrganizationRead
+)
+async def undo_company_acquisition(
+    organization_id: UUID,
+    actor_id: UUID | None = None,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Undoes a mistaken acquisition: searchers it promoted return to searching, the company is
+    unlinked, and the fund goes back to Searching if it was its only company."""
+    company = await require_operating_company(organization_id, session)
+    return await commit_event(session, company, undo_acquisition, actor_id)
+
+
+@router.post("/operating-companies/{organization_id}/exit", response_model=OrganizationRead)
+async def exit_company(
+    organization_id: UUID,
+    payload: OperatingCompanyExitRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Marks the company Exited with an exit date, optionally ending its operators and board seats
+    together — all or nothing."""
+    company = await require_operating_company(organization_id, session)
+    return await commit_event(
+        session,
+        company,
+        exit_operating_company,
+        payload.exited_on,
+        end_operators=payload.end_operators,
+        end_board_seats=payload.end_board_seats,
+        actor_id=payload.actor_id,
+    )
+
+
+@router.post("/operating-companies/{organization_id}/reactivate", response_model=OrganizationRead)
+async def reactivate_company(
+    organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> Organization:
+    company = await require_operating_company(organization_id, session)
+    return await commit_event(session, company, reactivate_operating_company)
 
 
 @router.get(

@@ -86,11 +86,12 @@ export default function EditOperatingCompanyModal({
               </div>
               <div className="form-field">
                 <label htmlFor="eoc-status">Status</label>
-                <select id="eoc-status" value={status} onChange={(event) => setStatus(event.target.value)}>
+                <select id="eoc-status" value={status} disabled={company.status !== "exited"} onChange={(event) => setStatus(event.target.value)}>
                   <option value="active">Active</option>
                   <option value="exited">Exited</option>
                   {status !== "active" && status !== "exited" && <option value={status}>{status}</option>}
                 </select>
+                {company.status !== "exited" && <span className="field-hint">To mark a company exited, use Mark as Exited on its page — it records the date and can end its operators and board seats.</span>}
               </div>
             </div>
             <div className="form-grid three">

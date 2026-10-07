@@ -4,16 +4,19 @@ import { useEffect, useState } from "react";
 
 import AddBoardMemberModal from "@/components/add-board-member-modal";
 import AddInvestorModal from "@/components/add-investor-modal";
+import AddOperatorModal from "@/components/add-operator-modal";
 import Dropdown from "@/components/dropdown";
+import EditAcquisitionDateModal from "@/components/edit-acquisition-date-modal";
 import EditBoardSeatModal from "@/components/edit-board-seat-modal";
 import EndOperatorRoleModal from "@/components/end-operator-role-modal";
+import ExitCompanyModal from "@/components/exit-company-modal";
 import LogInteractionModal from "@/components/log-interaction-modal";
 import OwnershipModal from "@/components/ownership-modal";
 import RecordAcquisitionModal from "@/components/record-acquisition-modal";
 import { showToast } from "@/components/toast";
 import { deleteInvestment, fetchInvestments } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
-import { fetchCompanyOpportunities, fetchOperatorHistory } from "@/features/operating-companies/api";
+import { fetchCompanyOpportunities, fetchOperatorHistory, reactivateOperatingCompany, undoAcquisition } from "@/features/operating-companies/api";
 import { CompanyOpportunity, OperatingCompanyRecord, OperatorPeriod } from "@/features/operating-companies/types";
 import { OPPORTUNITY_SOURCE_LABELS, OPPORTUNITY_STAGE_LABELS } from "@/features/opportunities/types";
 import { deleteOrganizationRole, fetchOrganizationRoles, OrganizationRoleRecord, updateOrganizationRole } from "@/features/organizations/api";
@@ -21,6 +24,7 @@ import { deleteOwnership, fetchOwnershipHistory } from "@/features/ownership/api
 import { OwnershipRecord } from "@/features/ownership/types";
 import { deleteInteraction, fetchOrganizationInteractions } from "@/features/people/api";
 import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
+import { useActingTeamMember } from "@/features/people/view-preferences";
 import { COMMITMENT_STATUS_LABELS } from "@/features/search-funds/types";
 
 const INTERACTION_ICON: Record<InteractionType, string> = {
@@ -64,12 +68,21 @@ function titleCaseLocation(value: string): string {
   return value.replace(/[A-Za-z]+/g, (word) => (word.length <= 2 || COUNTRY_CODES.has(word.toUpperCase()) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()));
 }
 
-function formatMonthYear(iso: string | null): string | null {
+function formatDate(iso: string | null | undefined, options: Intl.DateTimeFormatOptions): string | null {
   if (!iso) return null;
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   const date = dateOnly ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])) : new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+  return date.toLocaleDateString(undefined, options);
+}
+
+function formatMonthYear(iso: string | null): string | null {
+  return formatDate(iso, { month: "short", year: "numeric" });
+}
+
+/** The exact day, for dates that get corrected and so need more than month precision. */
+function formatFullDate(iso: string | null | undefined): string | null {
+  return formatDate(iso, { day: "numeric", month: "short", year: "numeric" });
 }
 
 function formatMoney(value: string | null): string | null {
@@ -137,6 +150,14 @@ export default function OperatingCompanyDetail({
   const [investments, setInvestments] = useState<InvestmentRecord[]>([]);
   const [investmentsLoaded, setInvestmentsLoaded] = useState(false);
   const [investorModal, setInvestorModal] = useState(false);
+  const [actingTeamMemberId] = useActingTeamMember();
+  // Bumped after an event that changes seats or activity here (exit, undo), so those lists reload.
+  const [relatedVersion, setRelatedVersion] = useState(0);
+  const [editingAcquisitionDate, setEditingAcquisitionDate] = useState(false);
+  const [addOperatorModal, setAddOperatorModal] = useState(false);
+  const [exitModal, setExitModal] = useState(false);
+  const [confirmingUndoAcquisition, setConfirmingUndoAcquisition] = useState(false);
+  const [undoAcquisitionError, setUndoAcquisitionError] = useState("");
   const [endingOperator, setEndingOperator] = useState<{ personId: string; name: string } | null>(null);
   const [acquisitionModal, setAcquisitionModal] = useState(false);
   const [editingInvestment, setEditingInvestment] = useState<InvestmentRecord | null>(null);
@@ -161,7 +182,7 @@ export default function OperatingCompanyDetail({
       .catch(() => undefined)
       .finally(() => { if (!cancelled) setRolesLoaded(true); });
     return () => { cancelled = true; };
-  }, [company.organization_id]);
+  }, [company.organization_id, relatedVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -209,7 +230,34 @@ export default function OperatingCompanyDetail({
       .catch(() => undefined)
       .finally(() => { if (!cancelled) setInteractionsLoaded(true); });
     return () => { cancelled = true; };
-  }, [company.organization_id]);
+  }, [company.organization_id, relatedVersion]);
+
+  /** After any acquisition/exit/operator change: refresh the list data and the lists on this page. */
+  function companyEventRecorded(message: string) {
+    onCompanyChanged();
+    setRelatedVersion((version) => version + 1);
+    showToast(message);
+  }
+
+  async function confirmUndoAcquisition() {
+    setUndoAcquisitionError("");
+    try {
+      await undoAcquisition(company.organization_id, actingTeamMemberId);
+      setConfirmingUndoAcquisition(false);
+      companyEventRecorded("Acquisition undone.");
+    } catch (error) {
+      setUndoAcquisitionError(error instanceof Error ? error.message : "Could not undo this acquisition.");
+    }
+  }
+
+  async function reactivate() {
+    try {
+      await reactivateOperatingCompany(company.organization_id);
+      companyEventRecorded("Company reactivated.");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not reactivate this company.");
+    }
+  }
 
   async function confirmDeleteOwnership() {
     if (!pendingDeleteOwnership) return;
@@ -303,11 +351,11 @@ export default function OperatingCompanyDetail({
     <div className="fund-detail">
       <div className="pd-topbar">
         <div className="pd-topbar-left">
-          <a onClick={onBack} style={{ alignItems: "center", color: "var(--purple)", cursor: "pointer", display: "inline-flex", gap: 4 }}>
+          <button type="button" className="breadcrumb-link" onClick={onBack}>
             <Sym name="explore" size={14} /> Operating Companies
-          </a>
+          </button>
           <span className="text-outline-variant">/</span>
-          <b style={{ color: "var(--ink)", fontWeight: 600 }}>{company.name}</b>
+          <b className="breadcrumb-current">{company.name}</b>
           <span className="breadcrumb-code">{recordCode(company.organization_id)}</span>
         </div>
       </div>
@@ -341,6 +389,15 @@ export default function OperatingCompanyDetail({
             onDismiss={() => setMoreMenuOpen(false)}
             menuClassName="detail-more-menu"
           >
+            {company.status === "exited" ? (
+              <button type="button" onClick={() => { setMoreMenuOpen(false); reactivate(); }}>
+                <Sym name="undo" size={15} /> Reactivate
+              </button>
+            ) : (
+              <button type="button" onClick={() => { setMoreMenuOpen(false); setExitModal(true); }}>
+                <Sym name="logout" size={15} /> Mark as Exited
+              </button>
+            )}
             <button type="button" className="danger-item" onClick={() => { setMoreMenuOpen(false); onDelete(); }}>
               <Sym name="delete" size={15} /> Delete Operating Company
             </button>
@@ -365,9 +422,9 @@ export default function OperatingCompanyDetail({
               <div className="detail-card-head">
                 <Sym name="folder" size={18} className="lifecycle-icon" />
                 <h3>Company Dossier</h3>
-                <span className="dossier-label" style={{ marginLeft: "auto" }}>{recordCode(company.organization_id)}</span>
+                <span className="dossier-label dossier-label--end">{recordCode(company.organization_id)}</span>
               </div>
-              <div className="dossier-rows" style={{ gridTemplateColumns: "1fr" }}>
+              <div className="dossier-rows dossier-rows--single">
                 <div className="dossier-row"><span className="dossier-row-label">Website</span><span className="dossier-row-value">{company.website ? <a className="linkedin-link" href={company.website} target="_blank" rel="noreferrer">{company.website.replace(/^https?:\/\//, "")}</a> : "Not on file"}</span></div>
                 <div className="dossier-row"><span className="dossier-row-label">Sector</span><span className="dossier-row-value">{company.industry ?? "Not on file"}</span></div>
                 <div className="dossier-row"><span className="dossier-row-label">Industry Detail</span><span className="dossier-row-value">{company.industry_detail ?? "Not on file"}</span></div>
@@ -376,37 +433,51 @@ export default function OperatingCompanyDetail({
                   <span className="dossier-row-label">Search Fund</span>
                   <span className="dossier-row-value">
                     {company.parent_organization_id && company.parent_organization_name ? (
-                      <button type="button" className="relationship-card-title" style={{ fontSize: "inherit", fontWeight: "inherit" }} onClick={() => onOpenSearchFund(company.parent_organization_id!)}>
+                      <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenSearchFund(company.parent_organization_id!)}>
                         {company.parent_organization_name}
                       </button>
                     ) : (
-                      <>
+                      <span className="inline-actions">
                         Not yet acquired
-                        <button type="button" className="link-button" style={{ marginLeft: 8 }} onClick={() => setAcquisitionModal(true)}>Record Acquisition</button>
-                      </>
+                        <button type="button" className="link-button" onClick={() => setAcquisitionModal(true)}>Record Acquisition</button>
+                      </span>
                     )}
                   </span>
                 </div>
-                <div className="dossier-row"><span className="dossier-row-label">Acquired On</span><span className="dossier-row-value">{formatMonthYear(company.acquired_on) ?? "Not on file"}</span></div>
+                {company.parent_organization_id && (
+                  <div className="dossier-row">
+                    <span className="dossier-row-label">Acquired On</span>
+                    <span className="dossier-row-value inline-actions">
+                      {formatFullDate(company.acquired_on) ?? "Not on file"}
+                      <button type="button" className="link-button" onClick={() => setEditingAcquisitionDate(true)}>{company.acquired_on ? "Correct" : "Set date"}</button>
+                      <button type="button" className="link-button link-button--danger" onClick={() => { setUndoAcquisitionError(""); setConfirmingUndoAcquisition(true); }}>Undo acquisition</button>
+                    </span>
+                  </div>
+                )}
+                {company.status === "exited" && (
+                  <div className="dossier-row"><span className="dossier-row-label">Exited On</span><span className="dossier-row-value">{formatFullDate(company.exited_on) ?? "Not on file"}</span></div>
+                )}
                 <div className="dossier-row">
                   <span className="dossier-row-label" title="The share of this company held by its search fund — separate from each investor's own Ownership %">Fund Ownership</span>
                   <span className="dossier-row-value">
-                    {ownership?.ownership_percentage ? `${Number(ownership.ownership_percentage)}%` : "Not on file"}
-                    {company.parent_organization_id && (
-                      <button type="button" className="link-button" style={{ marginLeft: 8 }} onClick={() => { setReplacingStake(false); setOwnershipModalOpen(true); }}>
-                        {ownership ? "Edit" : "Record"}
-                      </button>
-                    )}
-                    {company.parent_organization_id && ownership && (
-                      <button type="button" className="link-button" style={{ marginLeft: 8 }} onClick={() => { setReplacingStake(true); setOwnershipModalOpen(true); }}>
-                        New stake
-                      </button>
-                    )}
-                    {ownership && (
-                      <button type="button" className="link-button" style={{ marginLeft: 8 }} onClick={() => setPendingDeleteOwnership(ownership)}>
-                        Delete
-                      </button>
-                    )}
+                    <span className="inline-actions">
+                      {ownership?.ownership_percentage ? `${Number(ownership.ownership_percentage)}%` : "Not on file"}
+                      {company.parent_organization_id && (
+                        <button type="button" className="link-button" onClick={() => { setReplacingStake(false); setOwnershipModalOpen(true); }}>
+                          {ownership ? "Edit" : "Record"}
+                        </button>
+                      )}
+                      {company.parent_organization_id && ownership && (
+                        <button type="button" className="link-button" onClick={() => { setReplacingStake(true); setOwnershipModalOpen(true); }}>
+                          New stake
+                        </button>
+                      )}
+                      {ownership && (
+                        <button type="button" className="link-button" onClick={() => setPendingDeleteOwnership(ownership)}>
+                          Delete
+                        </button>
+                      )}
+                    </span>
                   </span>
                 </div>
               </div>
@@ -416,16 +487,17 @@ export default function OperatingCompanyDetail({
               <div className="detail-card-head">
                 <Sym name="groups" size={18} className="lifecycle-icon" />
                 <h3>Operators</h3>
+                <button type="button" className="link-button push-end" onClick={() => setAddOperatorModal(true)}>+ Add Operator</button>
               </div>
               {company.operators.length > 0 ? (
-                <div className="summary-card-grid" style={{ gridTemplateColumns: "1fr" }}>
+                <div className="summary-card-grid summary-card-grid--single">
                   {company.operators.map((operator) => (
                     <div className="relationship-card" key={operator.person_id}>
                       <div className="relationship-card-head">
                         <button type="button" className="relationship-card-title" onClick={() => onOpenPerson(operator.person_id)}>
                           {operator.name} <Sym name="arrow_forward" size={13} />
                         </button>
-                        <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
+                        <span className="inline-actions">
                           <span className="relationship-card-type">Operator</span>
                           <button type="button" className="link-button" onClick={() => setEndingOperator({ personId: operator.person_id, name: operator.name })}>End Role</button>
                         </span>
@@ -434,22 +506,22 @@ export default function OperatingCompanyDetail({
                   ))}
                 </div>
               ) : (
-                <p className="field-hint">No current operator on file — an operator is added when an acquisition is recorded for a search fund&apos;s searchers.</p>
+                <p className="field-hint">No current operator on file. Use Add Operator, or record an acquisition for a search fund&apos;s searchers.</p>
               )}
-              <div className="detail-card-head" style={{ marginTop: 18 }}>
+              <div className="detail-card-head detail-card-head--spaced">
                 <Sym name="workspace_premium" size={18} className="lifecycle-icon" />
                 <h3>Board Members</h3>
-                <button type="button" className="link-button" style={{ marginLeft: "auto" }} onClick={() => setBoardMemberModal(true)}>+ Add Board Member</button>
+                <button type="button" className="link-button push-end" onClick={() => setBoardMemberModal(true)}>+ Add Board Member</button>
               </div>
               {!rolesLoaded ? null : boardRoles.length > 0 ? (
-                <div className="summary-card-grid" style={{ gridTemplateColumns: "1fr" }}>
+                <div className="summary-card-grid summary-card-grid--single">
                   {boardRoles.map((role) => (
                     <div className="relationship-card" key={role.id}>
                       <div className="relationship-card-head">
                         <button type="button" className="relationship-card-title" onClick={() => onOpenPerson(role.person_id)}>
                           {role.person_name} <Sym name="arrow_forward" size={13} />
                         </button>
-                        <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
+                        <span className="inline-actions">
                           <span className="relationship-card-type">{role.title ?? "Board Member"}</span>
                           <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName="activity-row-menu">
                             <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Sym name="edit" size={14} /> Edit Seat</button>
@@ -485,7 +557,7 @@ export default function OperatingCompanyDetail({
                   {operatorHistory.map((period, index) => (
                     <tr key={`${period.person_id}-${index}`}>
                       <td>
-                        <button type="button" className="relationship-card-title" style={{ fontSize: "inherit" }} onClick={() => onOpenPerson(period.person_id)}>{period.name}</button>
+                        <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenPerson(period.person_id)}>{period.name}</button>
                       </td>
                       <td>{period.is_current ? "Current" : "Former"}</td>
                       <td>{formatMonthYear(period.started_on) ?? "Not on file"}</td>
@@ -513,7 +585,7 @@ export default function OperatingCompanyDetail({
                   {formerBoardRoles.map((role) => (
                     <tr key={role.id}>
                       <td>
-                        <button type="button" className="relationship-card-title" style={{ fontSize: "inherit" }} onClick={() => onOpenPerson(role.person_id)}>{role.person_name}</button>
+                        <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenPerson(role.person_id)}>{role.person_name}</button>
                       </td>
                       <td>{role.title ?? "Board Member"}</td>
                       <td>{formatMonthYear(role.starts_at) ?? "Not on file"}</td>
@@ -547,7 +619,7 @@ export default function OperatingCompanyDetail({
                   {ownershipHistory.map((stake) => (
                     <tr key={stake.id}>
                       <td>
-                        <button type="button" className="relationship-card-title" style={{ fontSize: "inherit" }} onClick={() => onOpenSearchFund(stake.owner_organization_id)}>{stake.owner_organization_name}</button>
+                        <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenSearchFund(stake.owner_organization_id)}>{stake.owner_organization_name}</button>
                       </td>
                       <td>{stake.ownership_type}</td>
                       <td>{stake.ownership_percentage ? `${Number(stake.ownership_percentage)}%` : "Not on file"}</td>
@@ -568,7 +640,7 @@ export default function OperatingCompanyDetail({
         <div className="detail-card">
           {!opportunitiesLoaded ? null : opportunities.length > 0 ? (
             <>
-              <p className="field-hint" style={{ marginBottom: 10 }}>Search funds tracking {company.name} as an acquisition target. Deals are managed from each fund&apos;s own Pipeline tab.</p>
+              <p className="field-hint field-hint--spaced">Search funds tracking {company.name} as an acquisition target. Deals are managed from each fund&apos;s own Pipeline tab.</p>
               <table className="investor-table">
                 <thead>
                   <tr><th>Search Fund</th><th>Stage</th><th>Source</th><th>Owner</th><th>Purchase Price</th><th>Target Close</th></tr>
@@ -577,7 +649,7 @@ export default function OperatingCompanyDetail({
                   {opportunities.map((item) => (
                     <tr key={item.id}>
                       <td>
-                        <button type="button" className="relationship-card-title" style={{ fontSize: "inherit" }} onClick={() => onOpenSearchFund(item.search_fund_organization_id)}>{item.search_fund_name}</button>
+                        <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenSearchFund(item.search_fund_organization_id)}>{item.search_fund_name}</button>
                       </td>
                       <td>{OPPORTUNITY_STAGE_LABELS[item.stage]}</td>
                       <td>{OPPORTUNITY_SOURCE_LABELS[item.source]}</td>
@@ -602,7 +674,7 @@ export default function OperatingCompanyDetail({
         <div className="detail-card">
           {!investmentsLoaded ? null : investments.length ? (
             <>
-              <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+              <div className="detail-card-toolbar">
                 <span className="dossier-label">Investors</span>
                 <button type="button" className="link-button" onClick={() => setInvestorModal(true)}>+ Add Investor</button>
               </div>
@@ -657,11 +729,11 @@ export default function OperatingCompanyDetail({
                     <span className={`activity-dot ${tone}`} />
                     <div>
                       <div className="activity-stream-head">
-                        <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}>
+                        <b className="activity-type-label">
                           <Sym name={INTERACTION_ICON[item.interaction_type]} size={13} />
                           {titleCase(item.interaction_type)}
                           {" · "}
-                          <button type="button" className="relationship-card-title" style={{ fontSize: "inherit", fontWeight: 700 }} onClick={() => onOpenPerson(item.person_id)}>{item.person_name}</button>
+                          <button type="button" className="relationship-card-title is-strong" onClick={() => onOpenPerson(item.person_id)}>{item.person_name}</button>
                         </b>
                         <span className="activity-stream-actions">
                           <span>{relativeTime(item.occurred_at)}</span>
@@ -755,6 +827,51 @@ export default function OperatingCompanyDetail({
             <div className="modal-buttons">
               <button type="button" className="light-action" onClick={() => setPendingRemoveRole(null)}>Cancel</button>
               <button type="button" className="danger-action confirm-delete" onClick={confirmRemoveRole}>Delete</button>
+            </div>
+          </section>
+        </div>
+      )}
+      {editingAcquisitionDate && (
+        <EditAcquisitionDateModal
+          companyId={company.organization_id}
+          companyName={company.name}
+          fundName={company.parent_organization_name}
+          currentDate={company.acquired_on}
+          onClose={() => setEditingAcquisitionDate(false)}
+          onSaved={() => companyEventRecorded("Acquisition date saved.")}
+        />
+      )}
+      {addOperatorModal && (
+        <AddOperatorModal
+          companyId={company.organization_id}
+          companyName={company.name}
+          currentOperatorIds={company.operators.map((operator) => operator.person_id)}
+          onClose={() => setAddOperatorModal(false)}
+          onAdded={() => companyEventRecorded("Operator added.")}
+        />
+      )}
+      {exitModal && (
+        <ExitCompanyModal
+          companyId={company.organization_id}
+          companyName={company.name}
+          operatorCount={company.operators.length}
+          boardSeatCount={roles.filter((role) => role.role_type === "board_member" && !role.ends_at).length}
+          onClose={() => setExitModal(false)}
+          onExited={() => companyEventRecorded("Company marked as exited.")}
+        />
+      )}
+      {confirmingUndoAcquisition && (
+        <div className="modal-backdrop" onMouseDown={() => setConfirmingUndoAcquisition(false)}>
+          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="undo-acq-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="modal-title">
+              <div><span>UNDO ACQUISITION</span><h2 id="undo-acq-title">Undo this acquisition?</h2></div>
+              <button type="button" onClick={() => setConfirmingUndoAcquisition(false)} aria-label="Close">×</button>
+            </div>
+            <p>{company.name} stops being recorded as acquired by {company.parent_organization_name}. Searchers the acquisition turned into operators go back to searching, and the fund returns to Searching if this was its only company. The company and its other records stay.</p>
+            {undoAcquisitionError && <p className="form-error">{undoAcquisitionError}</p>}
+            <div className="modal-buttons">
+              <button type="button" className="light-action" onClick={() => setConfirmingUndoAcquisition(false)}>Cancel</button>
+              <button type="button" className="danger-action confirm-delete" onClick={confirmUndoAcquisition}>Undo acquisition</button>
             </div>
           </section>
         </div>

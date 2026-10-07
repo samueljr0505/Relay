@@ -175,6 +175,8 @@ async def update_organization(
         parent_change = UUID(str(parent_change)) if parent_change else None
     for field, value in changes.items():
         setattr(organization, field, value)
+    if "status" in changes and changes["status"] != "exited":
+        organization.exited_on = None  # An exit date only belongs to an exited company.
     if change_industry:
         await set_organization_industry(session, organization, industry)
     if ends_as_company and "parent_organization_id" in payload.model_fields_set:
@@ -190,7 +192,9 @@ async def update_organization(
 
 
 def role_is_current(ends_at: date | None) -> bool:
-    return ends_at is None or ends_at >= datetime.now(UTC).date()
+    """A seat is over from its end date onward, so ending it today takes effect today; a future end
+    date leaves it current until then."""
+    return ends_at is None or ends_at > datetime.now(UTC).date()
 
 
 def serialize_role(role: OrganizationRole) -> OrganizationRoleRead:

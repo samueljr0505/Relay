@@ -134,7 +134,7 @@ async def _search_fund_for(session: AsyncSession, organization_id: UUID) -> Sear
     )
 
 
-async def _log_fund_activity(
+async def log_lifecycle_activity(
     session: AsyncSession,
     person_id: UUID,
     organizations: list[Organization],
@@ -508,7 +508,7 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
             actor_id=move.actor_id,
         )
         fund = await session.get(Organization, current.organization_id)
-        await _log_fund_activity(
+        await log_lifecycle_activity(
             session,
             person.id,
             [fund, organization] if fund is not None else [organization],
@@ -525,7 +525,7 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         if move.note:
             summary = f"{summary} {move.note}"
         fund = await session.get(Organization, current.organization_id)
-        await _log_fund_activity(
+        await log_lifecycle_activity(
             session, person.id, [fund] if fund is not None else [], summary, move.actor_id
         )
 
@@ -621,6 +621,7 @@ __all__ = [
     "conclude_search",
     "detach_operating_company",
     "link_operating_company",
+    "log_lifecycle_activity",
     "record_acquisition",
     "lock_person_for_lifecycle",
     "transition",

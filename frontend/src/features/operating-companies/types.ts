@@ -38,6 +38,8 @@ export type OperatingCompanyRecord = {
   parent_organization_id: string | null;
   parent_organization_name: string | null;
   acquired_on: string | null;
+  /** When the company exited, if known. Only set while the status is "exited". */
+  exited_on: string | null;
   operators: Operator[];
   investor_count: number;
   /** Distinct investor names. Shown only as a count; searched and filtered by name. */
