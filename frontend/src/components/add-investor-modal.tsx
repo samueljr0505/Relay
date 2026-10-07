@@ -3,11 +3,14 @@
 import { FormEvent, useEffect, useState } from "react";
 
 import OrgSelect from "@/components/org-select";
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createInvestment, updateInvestment } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
 import { createOrganization, fetchInvestorMatches, fetchOrganizations, InvestorMatch, OrganizationRecord } from "@/features/organizations/api";
 import { useActingTeamMember } from "@/features/people/view-preferences";
 import { COMMITMENT_STATUS_LABELS, CommitmentStatus } from "@/features/search-funds/types";
+import { cx } from "@/lib/cx";
 
 /** Strips comma thousands-separators before parsing, e.g. "10,000,000" -> 10000000. */
 function parseAmount(text: string): number | null {
@@ -136,84 +139,76 @@ export default function AddInvestorModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="add-investor-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="add-investor-title">{investment ? "Edit Investment" : "Add Investor"}</h2><p className="modal-subtitle">{investment ? `Update this backing relationship with ${fundName}` : `Record an investor backing ${fundName}`}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <div className="form-grid two">
-              <div className="form-field span-2">
-                <label htmlFor="ai-investor">Investor<span className="required-mark">*</span></label>
-                <OrgSelect
-                  id="ai-investor"
-                  organizations={investors}
-                  value={investorId}
-                  onChange={(id) => { setInvestorId(id); setDuplicateWarning(null); }}
-                  onCreate={handleCreateInvestor}
-                  placeholder="Select or search investor…"
-                  createLabel="Create Investor"
-                />
-                {duplicateWarning && (
-                  <p className="form-warning">
-                    &ldquo;{duplicateWarning.existing.name}&rdquo; may be the same investor.
-                    <span className="form-warning-actions">
-                      <button type="button" onClick={() => { setInvestorId(duplicateWarning.existing.id); setDuplicateWarning(null); }}>Use existing</button>
-                      <button type="button" onClick={() => createInvestorRecord(duplicateWarning.pendingName, true)}>Create anyway</button>
-                    </span>
-                  </p>
-                )}
-              </div>
-              <div className="form-field">
-                <label htmlFor="ai-amount">Amount</label>
-                <input id="ai-amount" type="text" inputMode="decimal" value={amount} onChange={(event) => { setAmount(formatWithCommas(event.target.value)); setPendingLargeAmount(null); }} placeholder="$" />
-                {pendingLargeAmount !== null && (
-                  <p className="form-warning">
-                    That&apos;s ${pendingLargeAmount.toLocaleString()} — please confirm this is correct.
-                    <span className="form-warning-actions">
-                      <button type="button" onClick={() => setPendingLargeAmount(null)}>Edit amount</button>
-                      <button type="button" onClick={() => submitInvestment(pendingLargeAmount)} disabled={submitting}>Yes, that&apos;s correct</button>
-                    </span>
-                  </p>
-                )}
-              </div>
-              <div className="form-field">
-                <label htmlFor="ai-ownership">Ownership %</label>
-                <input id="ai-ownership" type="text" inputMode="decimal" value={ownershipPercentage} onChange={(event) => setOwnershipPercentage(event.target.value)} placeholder="e.g. 12.5" />
-              </div>
-              <div className="form-field">
-                <label htmlFor="ai-date">Date Invested</label>
-                <input id="ai-date" type="date" value={investedAt} onChange={(event) => setInvestedAt(event.target.value)} />
-              </div>
-              <div className="form-field">
-                <label htmlFor="ai-type">Investment Type</label>
-                <input id="ai-type" type="text" value={investmentType} onChange={(event) => setInvestmentType(event.target.value)} placeholder="e.g. Search Capital" />
-              </div>
-              <div className="form-field">
-                <label htmlFor="ai-status">Status</label>
-                <select id="ai-status" value={status} onChange={(event) => setStatus(event.target.value as CommitmentStatus | "")}>
-                  <option value="">Not set</option>
-                  {(Object.keys(COMMITMENT_STATUS_LABELS) as CommitmentStatus[]).map((option) => <option key={option} value={option}>{COMMITMENT_STATUS_LABELS[option]}</option>)}
-                </select>
-              </div>
-              <div className="form-field span-2">
-                <label htmlFor="ai-notes">Notes</label>
-                <textarea id="ai-notes" value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} />
-              </div>
+    <Modal size="wide" labelledBy="add-investor-title" onClose={onClose}>
+      <ModalHeader id="add-investor-title" title={investment ? "Edit Investment" : "Add Investor"} subtitle={investment ? `Update this backing relationship with ${fundName}` : `Record an investor backing ${fundName}`} onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <div className={cx(form.grid, form.two)}>
+            <div className={cx(form.field, form.span2)}>
+              <label htmlFor="ai-investor">Investor<span className={form.requiredMark}>*</span></label>
+              <OrgSelect
+                id="ai-investor"
+                organizations={investors}
+                value={investorId}
+                onChange={(id) => { setInvestorId(id); setDuplicateWarning(null); }}
+                onCreate={handleCreateInvestor}
+                placeholder="Select or search investor…"
+                createLabel="Create Investor"
+              />
+              {duplicateWarning && (
+                <p className={form.formWarning}>
+                  &ldquo;{duplicateWarning.existing.name}&rdquo; may be the same investor.
+                  <span className={form.formWarningActions}>
+                    <button type="button" onClick={() => { setInvestorId(duplicateWarning.existing.id); setDuplicateWarning(null); }}>Use existing</button>
+                    <button type="button" onClick={() => createInvestorRecord(duplicateWarning.pendingName, true)}>Create anyway</button>
+                  </span>
+                </p>
+              )}
             </div>
-            {error && <p className="form-error">{error}</p>}
-          </div>
-          <div className="add-person-footer">
-            <span className="footer-note">ⓘ Only the investor is required — record what you know now and fill in the rest later.</span>
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : investment ? "Save changes" : "Add Investor"}</button>
+            <div className={form.field}>
+              <label htmlFor="ai-amount">Amount</label>
+              <input id="ai-amount" type="text" inputMode="decimal" value={amount} onChange={(event) => { setAmount(formatWithCommas(event.target.value)); setPendingLargeAmount(null); }} placeholder="$" />
+              {pendingLargeAmount !== null && (
+                <p className={form.formWarning}>
+                  That&apos;s ${pendingLargeAmount.toLocaleString()} — please confirm this is correct.
+                  <span className={form.formWarningActions}>
+                    <button type="button" onClick={() => setPendingLargeAmount(null)}>Edit amount</button>
+                    <button type="button" onClick={() => submitInvestment(pendingLargeAmount)} disabled={submitting}>Yes, that&apos;s correct</button>
+                  </span>
+                </p>
+              )}
+            </div>
+            <div className={form.field}>
+              <label htmlFor="ai-ownership">Ownership %</label>
+              <input id="ai-ownership" type="text" inputMode="decimal" value={ownershipPercentage} onChange={(event) => setOwnershipPercentage(event.target.value)} placeholder="e.g. 12.5" />
+            </div>
+            <div className={form.field}>
+              <label htmlFor="ai-date">Date Invested</label>
+              <input id="ai-date" type="date" value={investedAt} onChange={(event) => setInvestedAt(event.target.value)} />
+            </div>
+            <div className={form.field}>
+              <label htmlFor="ai-type">Investment Type</label>
+              <input id="ai-type" type="text" value={investmentType} onChange={(event) => setInvestmentType(event.target.value)} placeholder="e.g. Search Capital" />
+            </div>
+            <div className={form.field}>
+              <label htmlFor="ai-status">Status</label>
+              <select id="ai-status" value={status} onChange={(event) => setStatus(event.target.value as CommitmentStatus | "")}>
+                <option value="">Not set</option>
+                {(Object.keys(COMMITMENT_STATUS_LABELS) as CommitmentStatus[]).map((option) => <option key={option} value={option}>{COMMITMENT_STATUS_LABELS[option]}</option>)}
+              </select>
+            </div>
+            <div className={cx(form.field, form.span2)}>
+              <label htmlFor="ai-notes">Notes</label>
+              <textarea id="ai-notes" value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} />
             </div>
           </div>
-        </form>
-      </section>
-    </div>
+          {error && <p className={form.formError}>{error}</p>}
+        </ModalBody>
+        <ModalFooter note="ⓘ Only the investor is required — record what you know now and fill in the rest later.">
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : investment ? "Save changes" : "Add Investor"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

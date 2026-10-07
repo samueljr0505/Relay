@@ -3,6 +3,8 @@
 import { FormEvent, useEffect, useState } from "react";
 
 import OrgSelect from "@/components/org-select";
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/features/organizations/api";
 import { useActingTeamMember } from "@/features/people/view-preferences";
 import { addPortfolioCompany } from "@/features/search-funds/api";
@@ -66,41 +68,34 @@ export default function AddPortfolioCompanyModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide compact" role="dialog" aria-modal="true" aria-labelledby="add-portfolio-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="add-portfolio-title">Add Portfolio Company</h2><p className="modal-subtitle">Record another company {fund.name} has acquired</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <div className="form-field">
-              <label htmlFor="apc-company">Operating Company<span className="required-mark">*</span></label>
-              <OrgSelect
-                id="apc-company"
-                organizations={companies}
-                value={companyId}
-                onChange={setCompanyId}
-                onCreate={handleCreateCompany}
-                placeholder="Select or search operating company…"
-                createLabel="Create Operating Company"
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="apc-date">Acquired On</label>
-              <input id="apc-date" type="date" value={effectiveOn} onChange={(event) => setEffectiveOn(event.target.value)} />
-            </div>
-            <p className="field-hint">Any of {fund.name}&apos;s searchers still searching become operators of this company automatically — a fund can&apos;t own a company while one of its searchers is still just searching.</p>
-            {error && <p className="form-error">{error}</p>}
+    <Modal size="compact" labelledBy="add-portfolio-title" onClose={onClose}>
+      <ModalHeader id="add-portfolio-title" title="Add Portfolio Company" subtitle={<>Record another company {fund.name} has acquired</>} onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <div className={form.field}>
+            <label htmlFor="apc-company">Operating Company<span className={form.requiredMark}>*</span></label>
+            <OrgSelect
+              id="apc-company"
+              organizations={companies}
+              value={companyId}
+              onChange={setCompanyId}
+              onCreate={handleCreateCompany}
+              placeholder="Select or search operating company…"
+              createLabel="Create Operating Company"
+            />
           </div>
-          <div className="add-person-footer">
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Add Portfolio Company"}</button>
-            </div>
+          <div className={form.field}>
+            <label htmlFor="apc-date">Acquired On</label>
+            <input id="apc-date" type="date" value={effectiveOn} onChange={(event) => setEffectiveOn(event.target.value)} />
           </div>
-        </form>
-      </section>
-    </div>
+          <p className={form.fieldHint}>Any of {fund.name}&apos;s searchers still searching become operators of this company automatically — a fund can&apos;t own a company while one of its searchers is still just searching.</p>
+          {error && <p className={form.formError}>{error}</p>}
+        </ModalBody>
+        <ModalFooter>
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Add Portfolio Company"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

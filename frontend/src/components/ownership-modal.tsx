@@ -2,8 +2,11 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createOwnership, updateOwnership } from "@/features/ownership/api";
 import { OwnershipRecord } from "@/features/ownership/types";
+import { cx } from "@/lib/cx";
 
 export default function OwnershipModal({
   fundOrganizationId,
@@ -71,47 +74,40 @@ export default function OwnershipModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="ownership-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="ownership-title">{replacing ? "Record New Stake" : ownership ? "Edit Ownership" : "Record Ownership"}</h2><p className="modal-subtitle">{replacing && ownership ? `Replaces ${fundName}'s current ${ownership.ownership_percentage ? `${Number(ownership.ownership_percentage)}% ` : ""}stake in ${companyName}` : `${fundName}'s stake in ${companyName}`}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <div className="form-grid two">
-              <div className="form-field">
-                <label htmlFor="ow-percentage">Ownership %</label>
-                <input id="ow-percentage" type="text" inputMode="decimal" value={percentage} onChange={(event) => setPercentage(event.target.value)} placeholder="e.g. 82.5" />
-              </div>
-              <div className="form-field">
-                <label htmlFor="ow-type">Ownership Type</label>
-                <input id="ow-type" type="text" value={ownershipType} onChange={(event) => setOwnershipType(event.target.value)} placeholder="e.g. Equity" />
-              </div>
-              <div className="form-field">
-                <label htmlFor="ow-from">Effective From{replacing && <span className="required-mark">*</span>}</label>
-                <input id="ow-from" type="date" value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} />
-              </div>
-              {!replacing && (
-                <div className="form-field">
-                  <label htmlFor="ow-to">Effective To</label>
-                  <input id="ow-to" type="date" value={effectiveTo} onChange={(event) => setEffectiveTo(event.target.value)} />
-                </div>
-              )}
+    <Modal size="wide" labelledBy="ownership-title" onClose={onClose}>
+      <ModalHeader id="ownership-title" title={replacing ? "Record New Stake" : ownership ? "Edit Ownership" : "Record Ownership"} subtitle={replacing && ownership ? `Replaces ${fundName}'s current ${ownership.ownership_percentage ? `${Number(ownership.ownership_percentage)}% ` : ""}stake in ${companyName}` : `${fundName}'s stake in ${companyName}`} onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <div className={cx(form.grid, form.two)}>
+            <div className={form.field}>
+              <label htmlFor="ow-percentage">Ownership %</label>
+              <input id="ow-percentage" type="text" inputMode="decimal" value={percentage} onChange={(event) => setPercentage(event.target.value)} placeholder="e.g. 82.5" />
             </div>
-            <p className="field-hint">{replacing
-              ? "The current stake is closed out the day before this one starts and kept as history — nothing is overwritten."
-              : "Leave Effective To blank for the current, ongoing stake. To record a change over time, use New stake instead of editing, so the old figure stays on the record."}</p>
-            {error && <p className="form-error">{error}</p>}
-          </div>
-          <div className="add-person-footer">
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : replacing ? "Record New Stake" : "Save"}</button>
+            <div className={form.field}>
+              <label htmlFor="ow-type">Ownership Type</label>
+              <input id="ow-type" type="text" value={ownershipType} onChange={(event) => setOwnershipType(event.target.value)} placeholder="e.g. Equity" />
             </div>
+            <div className={form.field}>
+              <label htmlFor="ow-from">Effective From{replacing && <span className={form.requiredMark}>*</span>}</label>
+              <input id="ow-from" type="date" value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} />
+            </div>
+            {!replacing && (
+              <div className={form.field}>
+                <label htmlFor="ow-to">Effective To</label>
+                <input id="ow-to" type="date" value={effectiveTo} onChange={(event) => setEffectiveTo(event.target.value)} />
+              </div>
+            )}
           </div>
-        </form>
-      </section>
-    </div>
+          <p className={form.fieldHint}>{replacing
+            ? "The current stake is closed out the day before this one starts and kept as history — nothing is overwritten."
+            : "Leave Effective To blank for the current, ongoing stake. To record a change over time, use New stake instead of editing, so the old figure stays on the record."}</p>
+          {error && <p className={form.formError}>{error}</p>}
+        </ModalBody>
+        <ModalFooter>
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : replacing ? "Record New Stake" : "Save"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

@@ -13,9 +13,12 @@ import {
   normalizeLinkedIn,
   Section,
 } from "@/components/person-form-shared";
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createPerson, NewPersonLifecycle } from "@/features/people/api";
 import { LifecycleStage, PersonRecord } from "@/features/people/types";
 import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/features/organizations/api";
+import { cx } from "@/lib/cx";
 
 type Stage = LifecycleStage;
 
@@ -143,165 +146,163 @@ export default function AddPersonModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="add-person-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="add-person-title">Add Person</h2><p className="modal-subtitle">Create a new person in the ETA CRM</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <Section title="Basic Information">
-              <div className="form-grid two">
-                <Field label="First Name" htmlFor="ap-first" required error={errors.firstName}>
-                  <input id="ap-first" ref={firstNameRef} type="text" value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="e.g. Sarah" required />
-                </Field>
-                <Field label="Last Name" htmlFor="ap-last" required error={errors.lastName}>
-                  <input id="ap-last" type="text" value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="e.g. Chen" required />
-                </Field>
-                <Field label="Email" htmlFor="ap-email" error={errors.email}>
-                  <input id="ap-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="sarah.chen@example.com" />
-                </Field>
-                <Field label="Phone" htmlFor="ap-phone">
-                  <input id="ap-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(555) 123-4567" />
-                </Field>
-                <Field label="LinkedIn URL" htmlFor="ap-linkedin" error={errors.linkedinUrl}>
-                  <input id="ap-linkedin" type="text" value={linkedinUrl} onChange={(event) => setLinkedinUrl(event.target.value)} placeholder="linkedin.com/in/username" />
-                </Field>
-              </div>
-            </Section>
-
-            <Section title="ETA Profile">
-              <Field label="Lifecycle Stage" htmlFor="ap-stage-tabs" required>
-                <div className="stage-tabs" id="ap-stage-tabs" role="radiogroup" aria-label="Lifecycle Stage">
-                  {STAGE_TABS.map((tab) => (
-                    <button type="button" key={tab.value} role="radio" aria-checked={stage === tab.value} className={`stage-tab ${tab.tone} ${stage === tab.value ? "active" : ""}`} onClick={() => setStage(tab.value)}>
-                      <i />{tab.label}
-                    </button>
-                  ))}
-                </div>
+    <Modal
+      size="wide"
+      labelledBy="add-person-title"
+      onClose={onClose}
+      after={<>
+        <datalist id="ap-countries">{COUNTRIES.map((option) => <option key={option} value={option} />)}</datalist>
+        <datalist id="ap-mba-schools">{MBA_SCHOOLS.map((option) => <option key={option} value={option} />)}</datalist>
+      </>}
+    >
+      <ModalHeader id="add-person-title" title="Add Person" subtitle="Create a new person in the ETA CRM" onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <Section title="Basic Information">
+            <div className={cx(form.grid, form.two)}>
+              <Field label="First Name" htmlFor="ap-first" required error={errors.firstName}>
+                <input id="ap-first" ref={firstNameRef} type="text" value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="e.g. Sarah" required />
               </Field>
+              <Field label="Last Name" htmlFor="ap-last" required error={errors.lastName}>
+                <input id="ap-last" type="text" value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="e.g. Chen" required />
+              </Field>
+              <Field label="Email" htmlFor="ap-email" error={errors.email}>
+                <input id="ap-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="sarah.chen@example.com" />
+              </Field>
+              <Field label="Phone" htmlFor="ap-phone">
+                <input id="ap-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(555) 123-4567" />
+              </Field>
+              <Field label="LinkedIn URL" htmlFor="ap-linkedin" error={errors.linkedinUrl}>
+                <input id="ap-linkedin" type="text" value={linkedinUrl} onChange={(event) => setLinkedinUrl(event.target.value)} placeholder="linkedin.com/in/username" />
+              </Field>
+            </div>
+          </Section>
 
-              <div className="dynamic-fields-box">
-                {stage === "prospect" && (
-                  <>
-                    <div className="form-grid two">
-                      <Field label="Prospect Score" htmlFor="ap-score-0">
-                        <div className="score-pills">
-                          {[1, 2, 3, 4, 5].map((score, index) => (
-                            <button type="button" id={index === 0 ? "ap-score-0" : undefined} key={score} className={`score-pill ${prospectScore === score ? "active" : ""}`} onClick={() => setProspectScore((current) => (current === score ? null : score))}>
-                              {score}
-                            </button>
-                          ))}
-                        </div>
-                      </Field>
-                      <Field label="Lead Source" htmlFor="ap-lead-source">
-                        <select id="ap-lead-source" value={leadSource} onChange={(event) => setLeadSource(event.target.value)}>
-                          <option value="">Select a source…</option>
-                          {LEAD_SOURCES.map((source) => <option key={source} value={source}>{source}</option>)}
-                        </select>
-                      </Field>
-                    </div>
-                    <div className="form-grid two">
-                      <Field label="Country" htmlFor="ap-country">
-                        <input id="ap-country" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
-                      </Field>
-                      <Field label="Endurance Lead(s)" htmlFor="ap-leads">
-                        <LeadsPicker id="ap-leads" selected={enduranceLeads} onToggle={toggleLead} />
-                      </Field>
-                    </div>
-                  </>
-                )}
+          <Section title="ETA Profile">
+            <Field label="Lifecycle Stage" htmlFor="ap-stage-tabs" required>
+              <div className={form.stageTabs} id="ap-stage-tabs" role="radiogroup" aria-label="Lifecycle Stage">
+                {STAGE_TABS.map((tab) => (
+                  <button type="button" key={tab.value} role="radio" aria-checked={stage === tab.value} className={cx(form.stageTab, form[tab.tone], stage === tab.value && form.active)} onClick={() => setStage(tab.value)}>
+                    <i />{tab.label}
+                  </button>
+                ))}
+              </div>
+            </Field>
 
-                {stage === "searcher" && (
-                  <div className="form-grid two">
-                    <div className="form-field span-2">
-                      <div className="field-head"><label htmlFor="ap-search-fund">Search Fund<span className="required-mark">*</span></label></div>
-                      <OrgSelect id="ap-search-fund" organizations={searchFunds} value={searchFundId} onChange={setSearchFundId} onCreate={(name) => handleCreateOrg("search_fund", name)} placeholder="Select or search fund…" createLabel="Create Search Fund" />
-                      {errors.organization && <p className="field-error">{errors.organization}</p>}
-                    </div>
-                    <Field label="Country" htmlFor="ap-country-searcher">
-                      <input id="ap-country-searcher" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
-                    </Field>
-                    <Field label="Endurance Lead(s)" htmlFor="ap-leads-searcher">
-                      <LeadsPicker id="ap-leads-searcher" selected={enduranceLeads} onToggle={toggleLead} />
-                    </Field>
-                  </div>
-                )}
-
-                {stage === "operator" && (
-                  <div className="form-grid two">
-                    <div className="form-field span-2">
-                      <div className="field-head"><label htmlFor="ap-opco">Operating Company<span className="required-mark">*</span></label></div>
-                      <OrgSelect id="ap-opco" organizations={operatingCompanies} value={operatingCompanyId} onChange={setOperatingCompanyId} onCreate={(name) => handleCreateOrg("operating_company", name)} placeholder="Select operating company…" createLabel="Create Operating Company" />
-                      {errors.organization && <p className="field-error">{errors.organization}</p>}
-                    </div>
-                    <Field label="Search Fund" htmlFor="ap-search-fund-op">
-                      <OrgSelect id="ap-search-fund-op" organizations={searchFunds} value={searchFundId} onChange={setSearchFundId} onCreate={(name) => handleCreateOrg("search_fund", name)} placeholder="Select or search fund…" createLabel="Create Search Fund" />
-                    </Field>
-                    <Field label="Country" htmlFor="ap-country-op">
-                      <input id="ap-country-op" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
-                    </Field>
-                    <Field label="Endurance Backed Operator" htmlFor="ap-backed">
-                      <div className="yes-no-toggle" id="ap-backed">
-                        <button type="button" className={enduranceBacked ? "active" : ""} onClick={() => setEnduranceBacked(true)}>Yes</button>
-                        <button type="button" className={!enduranceBacked ? "active" : ""} onClick={() => setEnduranceBacked(false)}>No</button>
+            <div className={form.dynamicFields}>
+              {stage === "prospect" && (
+                <>
+                  <div className={cx(form.grid, form.two)}>
+                    <Field label="Prospect Score" htmlFor="ap-score-0">
+                      <div className={form.scorePills}>
+                        {[1, 2, 3, 4, 5].map((score, index) => (
+                          <button type="button" id={index === 0 ? "ap-score-0" : undefined} key={score} className={cx(form.scorePill, prospectScore === score && form.active)} onClick={() => setProspectScore((current) => (current === score ? null : score))}>
+                            {score}
+                          </button>
+                        ))}
                       </div>
                     </Field>
-                    <Field label="Endurance Lead(s)" htmlFor="ap-leads-op">
-                      <LeadsPicker id="ap-leads-op" selected={enduranceLeads} onToggle={toggleLead} />
+                    <Field label="Lead Source" htmlFor="ap-lead-source">
+                      <select id="ap-lead-source" value={leadSource} onChange={(event) => setLeadSource(event.target.value)}>
+                        <option value="">Select a source…</option>
+                        {LEAD_SOURCES.map((source) => <option key={source} value={source}>{source}</option>)}
+                      </select>
                     </Field>
                   </div>
-                )}
-
-                {stage === "exited_operator" && (
-                  <div className="form-grid two">
-                    <Field label="Operating Company" htmlFor="ap-opco-exited" required error={errors.organization}>
-                      <OrgSelect id="ap-opco-exited" organizations={operatingCompanies} value={operatingCompanyId} onChange={setOperatingCompanyId} onCreate={(name) => handleCreateOrg("operating_company", name)} placeholder="Select operating company…" createLabel="Create Operating Company" />
+                  <div className={cx(form.grid, form.two)}>
+                    <Field label="Country" htmlFor="ap-country">
+                      <input id="ap-country" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
                     </Field>
-                    <Field label="Search Fund" htmlFor="ap-search-fund-exited">
-                      <OrgSelect id="ap-search-fund-exited" organizations={searchFunds} value={searchFundId} onChange={setSearchFundId} onCreate={(name) => handleCreateOrg("search_fund", name)} placeholder="Select or search fund…" createLabel="Create Search Fund" />
-                    </Field>
-                    <Field label="Country" htmlFor="ap-country-exited">
-                      <input id="ap-country-exited" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
-                    </Field>
-                    <Field label="Endurance Lead(s)" htmlFor="ap-leads-exited">
-                      <LeadsPicker id="ap-leads-exited" selected={enduranceLeads} onToggle={toggleLead} />
+                    <Field label="Endurance Lead(s)" htmlFor="ap-leads">
+                      <LeadsPicker id="ap-leads" selected={enduranceLeads} onToggle={toggleLead} />
                     </Field>
                   </div>
-                )}
-              </div>
-            </Section>
+                </>
+              )}
 
-            <Section title="Education">
-              <div className="form-grid three">
-                <div className="form-field span-2">
-                  <label htmlFor="ap-mba">MBA School</label>
-                  <input id="ap-mba" type="text" list="ap-mba-schools" value={mbaSchool} onChange={(event) => setMbaSchool(event.target.value)} placeholder="e.g. Stanford GSB, Harvard Business School, Wharton" />
+              {stage === "searcher" && (
+                <div className={cx(form.grid, form.two)}>
+                  <div className={cx(form.field, form.span2)}>
+                    <div className={form.fieldHead}><label htmlFor="ap-search-fund">Search Fund<span className={form.requiredMark}>*</span></label></div>
+                    <OrgSelect id="ap-search-fund" organizations={searchFunds} value={searchFundId} onChange={setSearchFundId} onCreate={(name) => handleCreateOrg("search_fund", name)} placeholder="Select or search fund…" createLabel="Create Search Fund" />
+                    {errors.organization && <p className={form.fieldError}>{errors.organization}</p>}
+                  </div>
+                  <Field label="Country" htmlFor="ap-country-searcher">
+                    <input id="ap-country-searcher" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
+                  </Field>
+                  <Field label="Endurance Lead(s)" htmlFor="ap-leads-searcher">
+                    <LeadsPicker id="ap-leads-searcher" selected={enduranceLeads} onToggle={toggleLead} />
+                  </Field>
                 </div>
-                <Field label="Graduation Year" htmlFor="ap-grad-year">
-                  <input id="ap-grad-year" type="number" min={1950} max={2100} value={graduationYear} onChange={(event) => setGraduationYear(event.target.value)} placeholder="2024" />
-                </Field>
-                <div className="form-field span-3">
-                  <label htmlFor="ap-undergrad">Undergrad School</label>
-                  <input id="ap-undergrad" type="text" value={undergradSchool} onChange={(event) => setUndergradSchool(event.target.value)} placeholder="e.g. Princeton University (AB)" />
+              )}
+
+              {stage === "operator" && (
+                <div className={cx(form.grid, form.two)}>
+                  <div className={cx(form.field, form.span2)}>
+                    <div className={form.fieldHead}><label htmlFor="ap-opco">Operating Company<span className={form.requiredMark}>*</span></label></div>
+                    <OrgSelect id="ap-opco" organizations={operatingCompanies} value={operatingCompanyId} onChange={setOperatingCompanyId} onCreate={(name) => handleCreateOrg("operating_company", name)} placeholder="Select operating company…" createLabel="Create Operating Company" />
+                    {errors.organization && <p className={form.fieldError}>{errors.organization}</p>}
+                  </div>
+                  <Field label="Search Fund" htmlFor="ap-search-fund-op">
+                    <OrgSelect id="ap-search-fund-op" organizations={searchFunds} value={searchFundId} onChange={setSearchFundId} onCreate={(name) => handleCreateOrg("search_fund", name)} placeholder="Select or search fund…" createLabel="Create Search Fund" />
+                  </Field>
+                  <Field label="Country" htmlFor="ap-country-op">
+                    <input id="ap-country-op" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
+                  </Field>
+                  <Field label="Endurance Backed Operator" htmlFor="ap-backed">
+                    <div className={form.yesNoToggle} id="ap-backed">
+                      <button type="button" className={enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(true)}>Yes</button>
+                      <button type="button" className={!enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(false)}>No</button>
+                    </div>
+                  </Field>
+                  <Field label="Endurance Lead(s)" htmlFor="ap-leads-op">
+                    <LeadsPicker id="ap-leads-op" selected={enduranceLeads} onToggle={toggleLead} />
+                  </Field>
                 </div>
-              </div>
-            </Section>
-            {submitError && <p className="form-error">{submitError}</p>}
-          </div>
-          <div className="add-person-footer">
-            <span className="footer-note">ⓘ Additional records and notes can be completed on the detail page.</span>
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Creating…" : "Create Person"}</button>
+              )}
+
+              {stage === "exited_operator" && (
+                <div className={cx(form.grid, form.two)}>
+                  <Field label="Operating Company" htmlFor="ap-opco-exited" required error={errors.organization}>
+                    <OrgSelect id="ap-opco-exited" organizations={operatingCompanies} value={operatingCompanyId} onChange={setOperatingCompanyId} onCreate={(name) => handleCreateOrg("operating_company", name)} placeholder="Select operating company…" createLabel="Create Operating Company" />
+                  </Field>
+                  <Field label="Search Fund" htmlFor="ap-search-fund-exited">
+                    <OrgSelect id="ap-search-fund-exited" organizations={searchFunds} value={searchFundId} onChange={setSearchFundId} onCreate={(name) => handleCreateOrg("search_fund", name)} placeholder="Select or search fund…" createLabel="Create Search Fund" />
+                  </Field>
+                  <Field label="Country" htmlFor="ap-country-exited">
+                    <input id="ap-country-exited" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
+                  </Field>
+                  <Field label="Endurance Lead(s)" htmlFor="ap-leads-exited">
+                    <LeadsPicker id="ap-leads-exited" selected={enduranceLeads} onToggle={toggleLead} />
+                  </Field>
+                </div>
+              )}
             </div>
-          </div>
-        </form>
-      </section>
-      <datalist id="ap-countries">{COUNTRIES.map((option) => <option key={option} value={option} />)}</datalist>
-      <datalist id="ap-mba-schools">{MBA_SCHOOLS.map((option) => <option key={option} value={option} />)}</datalist>
-    </div>
+          </Section>
+
+          <Section title="Education">
+            <div className={cx(form.grid, form.three)}>
+              <div className={cx(form.field, form.span2)}>
+                <label htmlFor="ap-mba">MBA School</label>
+                <input id="ap-mba" type="text" list="ap-mba-schools" value={mbaSchool} onChange={(event) => setMbaSchool(event.target.value)} placeholder="e.g. Stanford GSB, Harvard Business School, Wharton" />
+              </div>
+              <Field label="Graduation Year" htmlFor="ap-grad-year">
+                <input id="ap-grad-year" type="number" min={1950} max={2100} value={graduationYear} onChange={(event) => setGraduationYear(event.target.value)} placeholder="2024" />
+              </Field>
+              <div className={cx(form.field, form.span3)}>
+                <label htmlFor="ap-undergrad">Undergrad School</label>
+                <input id="ap-undergrad" type="text" value={undergradSchool} onChange={(event) => setUndergradSchool(event.target.value)} placeholder="e.g. Princeton University (AB)" />
+              </div>
+            </div>
+          </Section>
+          {submitError && <p className={form.formError}>{submitError}</p>}
+        </ModalBody>
+        <ModalFooter note="ⓘ Additional records and notes can be completed on the detail page.">
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Creating…" : "Create Person"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }
 

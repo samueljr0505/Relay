@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import styles from "./tag-input.module.css";
+
 /** A structured list of short values (e.g. target industries), shown as removable chips. Enter or
  * comma commits the current text as a new tag; Backspace on an empty box removes the last one. */
 export default function TagInput({
@@ -30,9 +32,9 @@ export default function TagInput({
   }
 
   return (
-    <div className="tag-input" onClick={() => document.getElementById(id)?.focus()}>
+    <div className={styles.tagInput} onClick={() => document.getElementById(id)?.focus()}>
       {values.map((value, index) => (
-        <span className="tag-chip" key={value}>
+        <span className={styles.chip} key={value}>
           {value}
           <button type="button" onClick={(event) => { event.stopPropagation(); removeAt(index); }} aria-label={`Remove ${value}`}>×</button>
         </span>

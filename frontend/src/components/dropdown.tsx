@@ -1,15 +1,21 @@
 "use client";
 
-import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ButtonHTMLAttributes, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { cx } from "@/lib/cx";
+
+import styles from "./dropdown.module.css";
+
 type DropdownProps = {
-  /** Contents of the trigger button, rendered with the shared `.control-button` styling. */
+  /** Contents of the trigger button. */
   label: ReactNode;
+  /** How the trigger looks where it sits; see `dropdown.module.css`. */
+  variant?: "default" | "ghost" | "icon" | "link" | "inline" | "subtle";
   open: boolean;
   onToggle: () => void;
   onDismiss: () => void;
-  /** Extra class for the menu panel, e.g. `column-menu`. */
+  /** Extra class for the menu panel, from the caller's own module (e.g. a wider min-width). */
   menuClassName?: string;
   children: ReactNode;
 };
@@ -23,7 +29,7 @@ type DropdownProps = {
  * setting `overflow-x` on an ancestor forces `overflow-y` to compute as `auto` too, which clips
  * anything positioned outside that container's own bounds.
  */
-export default function Dropdown({ label, open, onToggle, onDismiss, menuClassName, children }: DropdownProps) {
+export default function Dropdown({ label, variant = "default", open, onToggle, onDismiss, menuClassName, children }: DropdownProps) {
   const wrapper = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const dismiss = useRef(onDismiss);
@@ -72,16 +78,26 @@ export default function Dropdown({ label, open, onToggle, onDismiss, menuClassNa
   }, [open]);
 
   return (
-    <div className="menu-wrap" ref={wrapper}>
-      <button type="button" className="control-button" aria-expanded={open} aria-haspopup="menu" onClick={onToggle}>
+    <div className={styles.wrap} ref={wrapper}>
+      <button type="button" className={cx(styles.trigger, variant !== "default" && styles[variant])} aria-expanded={open} aria-haspopup="menu" onClick={onToggle}>
         {label}
       </button>
       {open && position && createPortal(
-        <div ref={menuRef} className={menuClassName ? `dropdown-menu ${menuClassName}` : "dropdown-menu"} style={{ position: "fixed", top: position.top, right: position.right }}>
+        <div ref={menuRef} className={cx(styles.menu, menuClassName)} style={{ position: "fixed", top: position.top, right: position.right }}>
           {children}
         </div>,
         document.body,
       )}
     </div>
   );
+}
+
+/** A menu entry. `danger` for destructive actions, `selected` for the current choice. */
+export function MenuItem({ danger, selected, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { danger?: boolean; selected?: boolean }) {
+  return <button type="button" className={cx(danger && styles.danger, selected && styles.selected, className) || undefined} {...props} />;
+}
+
+/** Small uppercase caption inside a menu, e.g. "Visible columns". */
+export function MenuHeading({ as: Tag = "p", className, children }: { as?: "p" | "span"; className?: string; children: ReactNode }) {
+  return <Tag className={cx(styles.heading, className)}>{children}</Tag>;
 }

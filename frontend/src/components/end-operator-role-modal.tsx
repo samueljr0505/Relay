@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { transitionLifecycle } from "@/features/people/api";
 import { localIsoDate } from "@/features/people/lifecycle";
 import { useActingTeamMember } from "@/features/people/view-preferences";
@@ -56,29 +58,22 @@ export default function EndOperatorRoleModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide compact" role="dialog" aria-modal="true" aria-labelledby="end-operator-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="end-operator-title">End Operator Role</h2><p className="modal-subtitle">{personName} at {companyName}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <div className="form-field">
-              <label htmlFor="eor-date">Role Ended</label>
-              <input id="eor-date" type="date" value={endedOn} max={localIsoDate()} onChange={(event) => setEndedOn(event.target.value)} />
-            </div>
-            <p className="field-hint">They move to Former Operator. Their time as an operator stays in the company&apos;s Operating History.</p>
-            {error && <p className="form-error">{error}</p>}
+    <Modal size="compact" labelledBy="end-operator-title" onClose={onClose}>
+      <ModalHeader id="end-operator-title" title="End Operator Role" subtitle={<>{personName} at {companyName}</>} onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <div className={form.field}>
+            <label htmlFor="eor-date">Role Ended</label>
+            <input id="eor-date" type="date" value={endedOn} max={localIsoDate()} onChange={(event) => setEndedOn(event.target.value)} />
           </div>
-          <div className="add-person-footer">
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "End Role"}</button>
-            </div>
-          </div>
-        </form>
-      </section>
-    </div>
+          <p className={form.fieldHint}>They move to Former Operator. Their time as an operator stays in the company&apos;s Operating History.</p>
+          {error && <p className={form.formError}>{error}</p>}
+        </ModalBody>
+        <ModalFooter>
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "End Role"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

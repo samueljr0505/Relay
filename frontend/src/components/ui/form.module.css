@@ -1,0 +1,278 @@
+/* Form building blocks shared by every modal form (and a few inline forms on detail pages). */
+
+.grid {
+  display: grid;
+  gap: 14px;
+}
+
+/* minmax(0, 1fr), not 1fr: a bare 1fr column won't shrink below its widest input, which pushes the grid past its container. */
+.grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.field.span2,
+.grid.three .span2 {
+  grid-column: span 2;
+}
+
+.grid.three .span3 {
+  grid-column: span 3;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label,
+.fieldHead label {
+  color: #4e5868;
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fieldHead {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.requiredMark {
+  color: #c23b3b;
+  margin-left: 3px;
+}
+
+.fieldError {
+  color: #a04c3e;
+  font-size: 11px;
+  margin: 0;
+}
+
+.fieldHint {
+  color: var(--outline);
+  font-size: 11px;
+  margin: 0;
+}
+
+.formError {
+  background: #fff0ed;
+  border: 1px solid #f0c5bb;
+  color: #a04c3e;
+  font-size: 12px;
+  margin: 0;
+  padding: 8px;
+}
+
+.formWarning {
+  background: #fff8e6;
+  border: 1px solid #f0d9a6;
+  border-radius: 4px;
+  color: #8a6d1f;
+  font-size: 12px;
+  margin: 0;
+  padding: 8px;
+}
+
+.formWarningActions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.formWarningActions button {
+  background: transparent;
+  border: 0;
+  color: #4b42e7;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0;
+}
+
+.formWarningActions button:hover {
+  text-decoration: underline;
+}
+
+/* Titled group of fields with a hairline after the title. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sectionHead {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.sectionHead span {
+  color: var(--outline);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sectionHead i {
+  background: #edf0f5;
+  flex: 1;
+  height: 1px;
+}
+
+/* Tinted box holding fields that depend on an earlier choice. */
+.dynamicFields {
+  background: var(--surface-low);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.dynamicFields .grid {
+  margin-top: 0;
+}
+
+.dynamicFields .grid + .grid {
+  margin-top: 14px;
+}
+
+/* Segmented lifecycle-stage picker. */
+.stageTabs {
+  background: var(--surface-low);
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 4px;
+}
+
+.stageTab {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #4e5868;
+  display: flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  height: 32px;
+  justify-content: center;
+}
+
+.stageTab i {
+  border-radius: 50%;
+  flex: 0 0 auto;
+  height: 6px;
+  width: 6px;
+}
+
+.stageTab.prospect i {
+  background: var(--outline);
+}
+
+.stageTab.searcher i {
+  background: var(--purple);
+}
+
+.stageTab.operator i {
+  background: var(--teal);
+}
+
+.stageTab.exited i {
+  background: #645efb;
+}
+
+.stageTab.active {
+  background: #fff;
+  box-shadow: 0 1px 3px #0b1c301a;
+  color: var(--ink);
+}
+
+/* 1–5 score picker. */
+.scorePills {
+  display: flex;
+  gap: 6px;
+}
+
+.scorePill {
+  background: #fff;
+  border: 1px solid #d5deeb;
+  border-radius: 4px;
+  flex: 1;
+  font-size: 12px;
+  font-weight: 700;
+  height: 34px;
+}
+
+.scorePill.active {
+  background: var(--surface);
+  border-color: var(--purple);
+  box-shadow: 0 0 0 1px var(--purple);
+  color: var(--purple);
+}
+
+.yesNoToggle {
+  background: #fff;
+  border: 1px solid #d5deeb;
+  border-radius: 4px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+}
+
+.yesNoToggle button {
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  color: #4e5868;
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+  height: 30px;
+}
+
+.yesNoToggle button.active {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* Results list of a people/company search inside a modal. */
+.searchResults {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.searchRow {
+  align-items: center;
+  background: var(--surface-low);
+  border-radius: 6px;
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 12px;
+}
+
+/* One column on narrow screens. Spanning fields must span that one column too; `span 2` in a
+   one-column grid adds an implicit, unbounded second column that overflows the modal. */
+@media (max-width: 560px) {
+  .grid.two,
+  .grid.three,
+  .stageTabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grid .span2,
+  .grid .span3 {
+    grid-column: 1 / -1;
+  }
+}

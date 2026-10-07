@@ -11,8 +11,11 @@ import {
   normalizeLinkedIn,
   Section,
 } from "@/components/person-form-shared";
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { updatePerson } from "@/features/people/api";
 import { PersonRecord } from "@/features/people/types";
+import { cx } from "@/lib/cx";
 
 const LEAD_SOURCES = ["Stanford GSB Referral", "Harvard MBA ETA Conference", "Wharton Inbound", "Searcher Network", "Partner Referral", "Booth Alumni Network", "General Inbound"];
 
@@ -102,80 +105,78 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="edit-person-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="edit-person-title">Edit Person</h2><p className="modal-subtitle">Update {person.first_name} {person.last_name}&rsquo;s details</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <Section title="Basic Information">
-              <div className="form-grid two">
-                <Field label="First Name" htmlFor="ep-first" required error={errors.firstName}>
-                  <input id="ep-first" ref={firstNameRef} type="text" value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="e.g. Sarah" required />
-                </Field>
-                <Field label="Last Name" htmlFor="ep-last" required error={errors.lastName}>
-                  <input id="ep-last" type="text" value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="e.g. Chen" required />
-                </Field>
-                <Field label="Email" htmlFor="ep-email" error={errors.email}>
-                  <input id="ep-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="sarah.chen@example.com" />
-                </Field>
-                <Field label="Phone" htmlFor="ep-phone">
-                  <input id="ep-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(555) 123-4567" />
-                </Field>
-                <Field label="LinkedIn URL" htmlFor="ep-linkedin" error={errors.linkedinUrl}>
-                  <input id="ep-linkedin" type="text" value={linkedinUrl} onChange={(event) => setLinkedinUrl(event.target.value)} placeholder="linkedin.com/in/username" />
-                </Field>
-              </div>
-            </Section>
-
-            <Section title="ETA Profile">
-              <div className="form-grid two">
-                <Field label="Country" htmlFor="ep-country">
-                  <input id="ep-country" type="text" list="ep-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
-                </Field>
-                <Field label="Lead Source" htmlFor="ep-lead-source">
-                  <input id="ep-lead-source" type="text" list="ep-lead-sources" value={leadSource} onChange={(event) => setLeadSource(event.target.value)} placeholder="e.g. Stanford GSB Referral" />
-                </Field>
-              </div>
-              <div className="form-grid two">
-                <Field label="Endurance Lead(s)" htmlFor="ep-leads">
-                  <LeadsPicker id="ep-leads" selected={enduranceLeads} onToggle={toggleLead} />
-                </Field>
-                <Field label="Endurance Backed" htmlFor="ep-backed">
-                  <div className="yes-no-toggle" id="ep-backed">
-                    <button type="button" className={enduranceBacked ? "active" : ""} onClick={() => setEnduranceBacked(true)}>Yes</button>
-                    <button type="button" className={!enduranceBacked ? "active" : ""} onClick={() => setEnduranceBacked(false)}>No</button>
-                  </div>
-                </Field>
-              </div>
-              {isProspect && (
-                <Field label="Prospect Score" htmlFor="ep-score-0">
-                  <div className="score-pills">
-                    {[1, 2, 3, 4, 5].map((score, index) => (
-                      <button type="button" id={index === 0 ? "ep-score-0" : undefined} key={score} className={`score-pill ${prospectScore === score ? "active" : ""}`} onClick={() => setProspectScore((current) => (current === score ? null : score))}>
-                        {score}
-                      </button>
-                    ))}
-                  </div>
-                </Field>
-              )}
-            </Section>
-
-            {submitError && <p className="form-error">{submitError}</p>}
-          </div>
-          <div className="add-person-footer">
-            <span className="footer-note">ⓘ To change lifecycle stage, search fund, or operating company, use Stage instead. Education is managed on the Overview tab.</span>
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Save changes"}</button>
+    <Modal
+      size="wide"
+      labelledBy="edit-person-title"
+      onClose={onClose}
+      after={<>
+        <datalist id="ep-countries">{COUNTRIES.map((option) => <option key={option} value={option} />)}</datalist>
+        <datalist id="ep-lead-sources">{LEAD_SOURCES.map((option) => <option key={option} value={option} />)}</datalist>
+      </>}
+    >
+      <ModalHeader id="edit-person-title" title="Edit Person" subtitle={<>Update {person.first_name} {person.last_name}&rsquo;s details</>} onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <Section title="Basic Information">
+            <div className={cx(form.grid, form.two)}>
+              <Field label="First Name" htmlFor="ep-first" required error={errors.firstName}>
+                <input id="ep-first" ref={firstNameRef} type="text" value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="e.g. Sarah" required />
+              </Field>
+              <Field label="Last Name" htmlFor="ep-last" required error={errors.lastName}>
+                <input id="ep-last" type="text" value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="e.g. Chen" required />
+              </Field>
+              <Field label="Email" htmlFor="ep-email" error={errors.email}>
+                <input id="ep-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="sarah.chen@example.com" />
+              </Field>
+              <Field label="Phone" htmlFor="ep-phone">
+                <input id="ep-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="(555) 123-4567" />
+              </Field>
+              <Field label="LinkedIn URL" htmlFor="ep-linkedin" error={errors.linkedinUrl}>
+                <input id="ep-linkedin" type="text" value={linkedinUrl} onChange={(event) => setLinkedinUrl(event.target.value)} placeholder="linkedin.com/in/username" />
+              </Field>
             </div>
-          </div>
-        </form>
-      </section>
-      <datalist id="ep-countries">{COUNTRIES.map((option) => <option key={option} value={option} />)}</datalist>
-      <datalist id="ep-lead-sources">{LEAD_SOURCES.map((option) => <option key={option} value={option} />)}</datalist>
-    </div>
+          </Section>
+
+          <Section title="ETA Profile">
+            <div className={cx(form.grid, form.two)}>
+              <Field label="Country" htmlFor="ep-country">
+                <input id="ep-country" type="text" list="ep-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
+              </Field>
+              <Field label="Lead Source" htmlFor="ep-lead-source">
+                <input id="ep-lead-source" type="text" list="ep-lead-sources" value={leadSource} onChange={(event) => setLeadSource(event.target.value)} placeholder="e.g. Stanford GSB Referral" />
+              </Field>
+            </div>
+            <div className={cx(form.grid, form.two)}>
+              <Field label="Endurance Lead(s)" htmlFor="ep-leads">
+                <LeadsPicker id="ep-leads" selected={enduranceLeads} onToggle={toggleLead} />
+              </Field>
+              <Field label="Endurance Backed" htmlFor="ep-backed">
+                <div className={form.yesNoToggle} id="ep-backed">
+                  <button type="button" className={enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(true)}>Yes</button>
+                  <button type="button" className={!enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(false)}>No</button>
+                </div>
+              </Field>
+            </div>
+            {isProspect && (
+              <Field label="Prospect Score" htmlFor="ep-score-0">
+                <div className={form.scorePills}>
+                  {[1, 2, 3, 4, 5].map((score, index) => (
+                    <button type="button" id={index === 0 ? "ep-score-0" : undefined} key={score} className={cx(form.scorePill, prospectScore === score && form.active)} onClick={() => setProspectScore((current) => (current === score ? null : score))}>
+                      {score}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            )}
+          </Section>
+
+          {submitError && <p className={form.formError}>{submitError}</p>}
+        </ModalBody>
+        <ModalFooter note="ⓘ To change lifecycle stage, search fund, or operating company, use Stage instead. Education is managed on the Overview tab.">
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Save changes"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }
