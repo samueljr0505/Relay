@@ -3,9 +3,12 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { Field, Section } from "@/components/person-form-shared";
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createInteraction, updateInteraction } from "@/features/people/api";
 import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
 import { useActingTeamMember } from "@/features/people/view-preferences";
+import { cx } from "@/lib/cx";
 
 const TYPE_LABELS: Record<InteractionType, string> = {
   email: "Email",
@@ -117,79 +120,71 @@ export default function LogInteractionModal({ personId, people, interaction, ini
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="log-interaction-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="log-interaction-title">{title}</h2><p className="modal-subtitle">{people && !interaction ? "Recorded against a person's activity, shown here too" : "Recorded against this person’s activity"}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <Section title="Details">
-              {people && !interaction && (
-                <Field label="Person" htmlFor="li-person" required>
-                  <select id="li-person" value={selectedPersonId} onChange={(event) => setSelectedPersonId(event.target.value)} required>
-                    <option value="">Select a person…</option>
-                    {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-                  </select>
-                </Field>
-              )}
-              {people && !interaction && people.length === 0 && (
-                <p className="field-hint">No one is linked here yet, and every interaction is recorded against a person. Link someone first, then log it.</p>
-              )}
-              <div className="form-grid two">
-                <Field label="Type" htmlFor="li-type" required>
-                  <select id="li-type" value={interactionType} onChange={(event) => setInteractionType(event.target.value as InteractionType)} required>
-                    {(Object.keys(TYPE_LABELS) as InteractionType[]).map((type) => <option key={type} value={type}>{TYPE_LABELS[type]}</option>)}
-                  </select>
-                </Field>
-                <Field label="When" htmlFor="li-when">
-                  <input id="li-when" type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} />
-                </Field>
-              </div>
-              <div className="form-field">
-                <label htmlFor="li-summary">{interactionType === "note" ? "Note" : "Summary"}</label>
-                <textarea id="li-summary" ref={summaryRef} rows={4} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder={interactionType === "note" ? "What do you want to remember about this person?" : "What happened?"} />
-              </div>
-              <div className="form-grid two">
-                <div className="form-field">
-                  <label id="li-org-label">About</label>
-                  {organizationOptions.length === 0 ? (
-                    <p className="field-hint">Not organization-specific.</p>
-                  ) : (
-                    <div role="group" aria-labelledby="li-org-label" style={{ display: "grid", gap: 6 }}>
-                      {organizationOptions.map((org) => (
-                        <label key={org.id} style={{ alignItems: "center", display: "flex", gap: 8 }}>
-                          <input
-                            type="checkbox"
-                            checked={organizationIds.includes(org.id)}
-                            onChange={(event) => setOrganizationIds((current) => (event.target.checked ? [...current, org.id] : current.filter((id) => id !== org.id)))}
-                          />
-                          {org.name}
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <Field label="Logged By" htmlFor="li-logged-by" required>
-                  <select id="li-logged-by" value={loggedById} onChange={(event) => setLoggedById(event.target.value)} required>
-                    <option value="">Select who is logging this…</option>
-                    {teamMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-                  </select>
-                </Field>
-              </div>
-            </Section>
-            {submitError && <p className="form-error">{submitError}</p>}
-          </div>
-          <div className="add-person-footer">
-            <span className="footer-note">ⓘ Shows up on the Activity{interactionType === "note" ? " and Notes" : ""} tab right away.</span>
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : submitLabel}</button>
+    <Modal size="wide" labelledBy="log-interaction-title" onClose={onClose}>
+      <ModalHeader id="log-interaction-title" title={title} subtitle={people && !interaction ? "Recorded against a person's activity, shown here too" : "Recorded against this person’s activity"} onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <Section title="Details">
+            {people && !interaction && (
+              <Field label="Person" htmlFor="li-person" required>
+                <select id="li-person" value={selectedPersonId} onChange={(event) => setSelectedPersonId(event.target.value)} required>
+                  <option value="">Select a person…</option>
+                  {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+                </select>
+              </Field>
+            )}
+            {people && !interaction && people.length === 0 && (
+              <p className={form.fieldHint}>No one is linked here yet, and every interaction is recorded against a person. Link someone first, then log it.</p>
+            )}
+            <div className={cx(form.grid, form.two)}>
+              <Field label="Type" htmlFor="li-type" required>
+                <select id="li-type" value={interactionType} onChange={(event) => setInteractionType(event.target.value as InteractionType)} required>
+                  {(Object.keys(TYPE_LABELS) as InteractionType[]).map((type) => <option key={type} value={type}>{TYPE_LABELS[type]}</option>)}
+                </select>
+              </Field>
+              <Field label="When" htmlFor="li-when">
+                <input id="li-when" type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} />
+              </Field>
             </div>
-          </div>
-        </form>
-      </section>
-    </div>
+            <div className={form.field}>
+              <label htmlFor="li-summary">{interactionType === "note" ? "Note" : "Summary"}</label>
+              <textarea id="li-summary" ref={summaryRef} rows={4} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder={interactionType === "note" ? "What do you want to remember about this person?" : "What happened?"} />
+            </div>
+            <div className={cx(form.grid, form.two)}>
+              <div className={form.field}>
+                <label id="li-org-label">About</label>
+                {organizationOptions.length === 0 ? (
+                  <p className={form.fieldHint}>Not organization-specific.</p>
+                ) : (
+                  <div role="group" aria-labelledby="li-org-label" style={{ display: "grid", gap: 6 }}>
+                    {organizationOptions.map((org) => (
+                      <label key={org.id} style={{ alignItems: "center", display: "flex", gap: 8 }}>
+                        <input
+                          type="checkbox"
+                          checked={organizationIds.includes(org.id)}
+                          onChange={(event) => setOrganizationIds((current) => (event.target.checked ? [...current, org.id] : current.filter((id) => id !== org.id)))}
+                        />
+                        {org.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <Field label="Logged By" htmlFor="li-logged-by" required>
+                <select id="li-logged-by" value={loggedById} onChange={(event) => setLoggedById(event.target.value)} required>
+                  <option value="">Select who is logging this…</option>
+                  {teamMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+                </select>
+              </Field>
+            </div>
+          </Section>
+          {submitError && <p className={form.formError}>{submitError}</p>}
+        </ModalBody>
+        <ModalFooter note={<>ⓘ Shows up on the Activity{interactionType === "note" ? " and Notes" : ""} tab right away.</>}>
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : submitLabel}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

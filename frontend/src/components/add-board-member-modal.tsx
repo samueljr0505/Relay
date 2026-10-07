@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalHeader, ModalNote } from "@/components/ui/modal";
 import { createOrganizationRole, OrganizationRoleRecord } from "@/features/organizations/api";
 import { fetchPeople } from "@/features/people/api";
 import { PersonRecord } from "@/features/people/types";
+import { cx } from "@/lib/cx";
 
 export default function AddBoardMemberModal({
   organizationId,
@@ -78,51 +81,43 @@ export default function AddBoardMemberModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="add-board-member-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="add-board-member-title">Add Board Member</h2><p className="modal-subtitle">Give an existing person a board seat at {companyName}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <div className="add-person-body">
-          <div className="form-grid two">
-            <div className="form-field">
-              <label htmlFor="abm-title">Title</label>
-              <input id="abm-title" type="text" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Chair, Independent Director" />
-            </div>
-            <div className="form-field">
-              <label htmlFor="abm-start">Seat Started</label>
-              <input id="abm-start" type="date" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
-            </div>
-            <div className="form-field span-2">
-              <label htmlFor="abm-search">Search People</label>
-              <input id="abm-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name…" />
-            </div>
+    <Modal size="wide" labelledBy="add-board-member-title" onClose={onClose}>
+      <ModalHeader id="add-board-member-title" title="Add Board Member" subtitle={<>Give an existing person a board seat at {companyName}</>} onClose={onClose} />
+      <ModalBody>
+        <div className={cx(form.grid, form.two)}>
+          <div className={form.field}>
+            <label htmlFor="abm-title">Title</label>
+            <input id="abm-title" type="text" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Chair, Independent Director" />
           </div>
-          {error && <p className="form-error">{error}</p>}
-          <div className="add-searcher-results">
-            {searching && <p className="footer-note">Searching…</p>}
-            {!searching && query.trim() && results.length === 0 && <p className="footer-note">No matches.</p>}
-            {results.map((person) => {
-              const alreadySeated = existingIds.has(person.id);
-              return (
-                <div className="add-searcher-row" key={person.id}>
-                  <strong>{person.first_name} {person.last_name}</strong>
-                  <button type="button" className="light-action" disabled={alreadySeated || submittingId === person.id} onClick={() => handleAdd(person)}>
-                    {alreadySeated ? "Already on the board" : submittingId === person.id ? "Adding…" : "Add"}
-                  </button>
-                </div>
-              );
-            })}
+          <div className={form.field}>
+            <label htmlFor="abm-start">Seat Started</label>
+            <input id="abm-start" type="date" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
+          </div>
+          <div className={cx(form.field, form.span2)}>
+            <label htmlFor="abm-search">Search People</label>
+            <input id="abm-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name…" />
           </div>
         </div>
-        <div className="add-person-footer">
-          <span className="footer-note">Only people already in the CRM can be added — create them from the People page first.</span>
-          <div className="modal-buttons">
-            <button type="button" className="light-action" onClick={onClose}>Close</button>
-          </div>
+        {error && <p className={form.formError}>{error}</p>}
+        <div className={form.searchResults}>
+          {searching && <ModalNote>Searching…</ModalNote>}
+          {!searching && query.trim() && results.length === 0 && <ModalNote>No matches.</ModalNote>}
+          {results.map((person) => {
+            const alreadySeated = existingIds.has(person.id);
+            return (
+              <div className={form.searchRow} key={person.id}>
+                <strong>{person.first_name} {person.last_name}</strong>
+                <button type="button" className="light-action" disabled={alreadySeated || submittingId === person.id} onClick={() => handleAdd(person)}>
+                  {alreadySeated ? "Already on the board" : submittingId === person.id ? "Adding…" : "Add"}
+                </button>
+              </div>
+            );
+          })}
         </div>
-      </section>
-    </div>
+      </ModalBody>
+      <ModalFooter note="Only people already in the CRM can be added — create them from the People page first.">
+        <button type="button" className="light-action" onClick={onClose}>Close</button>
+      </ModalFooter>
+    </Modal>
   );
 }

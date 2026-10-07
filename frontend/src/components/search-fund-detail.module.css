@@ -1,0 +1,38 @@
+/* Styles only the Search Fund detail page uses; shared detail layout is in detail/detail.module.css. */
+
+/* Capital summary tiles above the investor table. */
+.investorStats {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 16px;
+}
+
+.investorStat {
+  background: var(--surface-low);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
+.investorStatLabel {
+  color: var(--outline);
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.investorStatValue {
+  color: var(--ink);
+  display: block;
+  font-size: 20px;
+  font-weight: 700;
+  margin-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .investorStats {
+    grid-template-columns: 1fr;
+  }
+}

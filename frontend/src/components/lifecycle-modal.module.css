@@ -1,0 +1,112 @@
+/* Lifecycle history: a vertical timeline of stage periods, newest first. */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.timeline li {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 12px 1fr;
+  padding-bottom: 14px;
+  position: relative;
+}
+
+/* Connector line between consecutive dots. */
+.timeline li:not(:last-child)::before {
+  background: var(--line);
+  bottom: 0;
+  content: "";
+  left: 5px;
+  position: absolute;
+  top: 16px;
+  width: 2px;
+}
+
+.dot {
+  background: var(--outline);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line);
+  height: 12px;
+  margin-top: 4px;
+  width: 12px;
+}
+
+.dot.searcher {
+  background: var(--purple);
+}
+
+.dot.operator {
+  background: var(--teal);
+}
+
+.dot.exited {
+  background: #645efb;
+}
+
+.body {
+  min-width: 0;
+}
+
+.head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.head strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.currentTag {
+  color: var(--teal);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
+.note {
+  color: #4e5868;
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
+/* Past periods are slightly faded. */
+.timeline li:not(.current) .head,
+.timeline li:not(.current) .meta {
+  opacity: 0.78;
+}
+
+/* Warning shown above the footer before undoing the latest change. */
+.undoConfirm {
+  background: #fff0ed;
+  border-top: 1px solid #f0c5bb;
+  padding: 12px 24px;
+}
+
+.undoConfirm strong {
+  color: #a04c3e;
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.undoConfirm p {
+  color: #7a3a30;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}

@@ -1,0 +1,29 @@
+/* Design tokens. The only values meant to be shared by every stylesheet in the app. */
+
+:root {
+  --ink: #14233b;
+  --ink-variant: #45464d;
+  --muted: #707887;
+  --line: #e3e8f0;
+  --blue-band: #eef3ff;
+  --blue-soft: #e8effd;
+  --purple: #4d43e6;
+  --link: #4036e6;
+  --surface-low: #eff4ff;
+  --surface: #e5eeff;
+  --surface-high: #dce9ff;
+  --surface-highest: #d3e4fe;
+  --outline: #76777d;
+  --teal: #0c9488;
+  --lavender: #e2dfff;
+  --lavender-dim: #c3c0ff;
+  --lavender-ink: #0f0069;
+  --lavender-ink-dim: #3323cc;
+}
+
+@theme inline {
+  --color-background: #f8faff;
+  --color-foreground: var(--ink);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}

@@ -1,0 +1,63 @@
+.pill {
+  align-items: center;
+  border-radius: 9999px;
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 500;
+  gap: 6px;
+  padding: 3px 9px;
+}
+
+.pill i {
+  border-radius: 50%;
+  flex: 0 0 auto;
+  height: 6px;
+  width: 6px;
+}
+
+/* Tones use two classes so they win over a containing component's element rule (e.g. a modal
+   header's `span` style) the same way they always have. */
+.pill.prospect {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.pill.prospect i {
+  background: var(--outline);
+}
+
+.pill.searcher {
+  background: var(--lavender);
+  color: var(--lavender-ink);
+}
+
+.pill.searcher i {
+  background: var(--purple);
+}
+
+.pill.operator {
+  background: var(--surface-highest);
+  color: var(--ink);
+}
+
+.pill.operator i {
+  background: var(--teal);
+}
+
+.pill.exited {
+  background: var(--lavender-dim);
+  color: var(--lavender-ink-dim);
+}
+
+.pill.exited i {
+  background: #645efb;
+}
+
+.pill.investor {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.pill.investor i {
+  background: var(--purple);
+}

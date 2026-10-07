@@ -1,0 +1,68 @@
+/* Button and link looks shared by nearly every screen and modal. Kept global on purpose: they are
+   the app's design-system primitives, used as plain class names (`className="dark-action"`).
+   A component that needs a variation scopes it in its own module, e.g.
+   `.detailActions :global(.light-action)`. */
+
+.light-action {
+  background: #fff;
+  border: 0;
+  border-radius: 4px;
+  box-shadow: 0 1px 2px #0b1c301a;
+  color: #344056;
+  font-size: 12px;
+  height: 32px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.light-action:hover {
+  background: var(--surface-low);
+}
+
+.dark-action {
+  align-items: center;
+  background: #050505;
+  border: 1px solid #050505;
+  border-radius: 2px;
+  color: #fff;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.danger-action {
+  background: #fff0ed;
+  border: 1px solid #f0c5bb;
+  border-radius: 3px;
+  color: #a04c3e;
+  font-size: 12px;
+  height: 35px;
+  margin-left: auto;
+  padding: 0 11px;
+}
+
+.link-button {
+  background: transparent;
+  border: 0;
+  color: var(--purple);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+.linkedin-link {
+  color: #4237e5;
+  text-decoration: none;
+}
+
+.linkedin-link:hover {
+  text-decoration: underline;
+}
