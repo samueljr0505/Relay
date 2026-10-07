@@ -137,7 +137,7 @@ export default function AddInvestorModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="add-investor-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="add-investor-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="add-investor-title">{investment ? "Edit Investment" : "Add Investor"}</h2><p className="modal-subtitle">{investment ? `Update this backing relationship with ${fundName}` : `Record an investor backing ${fundName}`}</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

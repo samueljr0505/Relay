@@ -52,10 +52,16 @@ button { cursor: pointer; }
 .undo-confirm p { color: #7a3a30; font-size: 12px; line-height: 1.5; margin: 0; }
 .data-card th { line-height: 14px; overflow-wrap: anywhere; white-space: normal; }
 .stitch-modal select { background: #fff; border: 1px solid #d5deeb; border-radius: 3px; height: 38px; outline: 0; padding: 0 10px; }
+.stitch-modal textarea { background: #fff; border: 1px solid #d5deeb; border-radius: 3px; color: var(--ink); font: inherit; min-height: 76px; outline: 0; padding: 9px 10px; resize: vertical; width: 100%; }
+.stitch-modal textarea::placeholder { color: var(--outline); }
+.stitch-modal textarea:focus { border-color: #4b42e7; box-shadow: 0 0 0 3px #4b42e71c; }
 .confirm-modal { width: 360px; }.confirm-modal p { color: #4e5868; font-size: 13px; line-height: 1.5; margin: 0; }.confirm-modal .danger-action { height: 34px; margin-left: 0; }.confirm-modal .danger-action:hover { background: #ffe3dc; }
 
-/* Add Person modal */
+/* Form modals: `wide` is the shared layout (fixed header and footer, scrolling body) for any modal
+   built from add-person-form / add-person-body / add-person-footer; `compact` narrows it for
+   single-column forms. */
 .stitch-modal.wide { display: flex; flex-direction: column; max-height: 88vh; overflow: hidden; padding: 0; width: 700px; }
+.stitch-modal.wide.compact { width: min(520px, 94vw); }
 .stitch-modal.wide .modal-title { margin: 0; padding: 20px 24px 16px; }
 .stitch-modal.wide .modal-title h2 { font-size: 20px; }
 .modal-subtitle { color: var(--outline); font-size: 12px; margin: 4px 0 0; }
@@ -66,8 +72,9 @@ button { cursor: pointer; }
 .form-section-head span { color: var(--outline); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .form-section-head i { background: #edf0f5; flex: 1; height: 1px; }
 .form-grid { display: grid; gap: 14px; }
-.form-grid.two { grid-template-columns: 1fr 1fr; }
-.form-grid.three { grid-template-columns: 1fr 1fr 1fr; }
+/* minmax(0, 1fr), not 1fr: a bare 1fr column won't shrink below its widest input, which pushes the grid past its container. */
+.form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .form-field.span-2, .form-grid.three .span-2 { grid-column: span 2; }
 .form-grid.three .span-3 { grid-column: span 3; }
 .form-field { display: flex; flex-direction: column; gap: 6px; }
@@ -117,13 +124,17 @@ button { cursor: pointer; }
 .org-select-create { border-top: 1px solid #edf0f5; color: var(--purple) !important; font-weight: 600; margin-top: 3px; padding-top: 8px !important; }
 .org-select-create span { margin-right: 4px; }
 .add-person-footer { align-items: center; background: var(--surface-low); border-top: 1px solid #e3e8f0; display: flex; gap: 12px; justify-content: space-between; padding: 14px 24px; }
+/* Keeps the actions right-aligned when there is no footer note beside them. */
+.add-person-footer .modal-buttons { margin-left: auto; }
 .footer-note { color: var(--outline); font-size: 11px; max-width: 320px; }
 .link-button { background: transparent; border: 0; color: var(--purple); cursor: pointer; font-size: 11px; font-weight: 600; padding: 0; }
 .link-button:hover { text-decoration: underline; }
 .add-searcher-results { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 260px; overflow-y: auto; }
 .add-searcher-row { align-items: center; background: var(--surface-low); border-radius: 6px; display: flex; justify-content: space-between; padding: 8px 12px; }
 @media (max-width: 720px) { .stitch-modal.wide { width: 94vw; } }
-@media (max-width: 560px) { .form-grid.two, .form-grid.three, .stage-tabs { grid-template-columns: 1fr; } }
+/* One column on narrow screens. Spanning fields must span that one column too; `span 2` in a
+   one-column grid adds an implicit, unbounded second column that overflows the modal. */
+@media (max-width: 560px) { .form-grid.two, .form-grid.three, .stage-tabs { grid-template-columns: minmax(0, 1fr); } .form-grid .span-2, .form-grid .span-3 { grid-column: 1 / -1; } }
 
 .data-card tbody tr { background: #fff; }.data-card tbody tr:hover { background: #f6f8fd; }.actions-col, .actions-cell { padding-right: 14px !important; position: sticky; right: 0; text-align: right; width: 132px !important; }.actions-col { background: #edf2fc; box-shadow: inset 1px 0 0 #dde5f1; z-index: 2; }.actions-cell { background: inherit; box-shadow: inset 1px 0 0 #e8edf4; z-index: 1; }.visually-hidden { border: 0; clip-path: inset(50%); height: 1px; overflow: hidden; padding: 0; position: absolute; white-space: nowrap; width: 1px; }
 .primary-cell strong { display: inline-block; max-width: calc(100% - 42px); overflow: hidden; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
@@ -298,9 +309,6 @@ button.relationship-card-title:hover { text-decoration: underline; }
 .timeline-item.muted .timeline-subtitle { color: var(--ink-variant); }
 .timeline-item.accent .timeline-subtitle { color: var(--purple); font-weight: 600; }
 @media (max-width: 1250px) { .dossier-rows { grid-template-columns: 1fr; } }
-.activity-note { background: var(--surface-low); border: 0; border-radius: 4px; color: var(--ink); font: inherit; padding: 9px 11px; resize: vertical; width: 100%; }
-.activity-note::placeholder { color: var(--outline); }
-.activity-note:focus { background: #fff; box-shadow: 0 0 0 2px var(--purple); outline: 0; }
 
 .toast-stack { bottom: 20px; display: flex; flex-direction: column; gap: 8px; position: fixed; right: 20px; z-index: 100; }
 .toast { animation: toast-in .15s ease-out; background: var(--ink); border-radius: 6px; box-shadow: 0 8px 22px #263a591f; color: #fff; font-size: 13px; padding: 10px 16px; }

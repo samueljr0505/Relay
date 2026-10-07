@@ -81,7 +81,7 @@ export default function AddSearcherModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="add-searcher-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide compact" role="dialog" aria-modal="true" aria-labelledby="add-searcher-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="add-searcher-title">Add Searcher</h2><p className="modal-subtitle">Link an existing person to {fund.name} as a searcher</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

@@ -79,7 +79,7 @@ export default function AddBoardMemberModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="add-board-member-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="add-board-member-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="add-board-member-title">Add Board Member</h2><p className="modal-subtitle">Give an existing person a board seat at {companyName}</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>

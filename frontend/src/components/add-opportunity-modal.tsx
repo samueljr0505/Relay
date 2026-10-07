@@ -115,7 +115,7 @@ export default function AddOpportunityModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="add-opportunity-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="add-opportunity-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-title">
           <div><h2 id="add-opportunity-title">{opportunity ? "Edit Opportunity" : "Add Opportunity"}</h2><p className="modal-subtitle">{opportunity ? `Update this target in ${fundName}'s pipeline` : `Track a company ${fundName} is pursuing`}</p></div>
           <button type="button" onClick={onClose} aria-label="Close">×</button>
