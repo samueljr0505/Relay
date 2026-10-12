@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { OrganizationRecord } from "@/features/organizations/api";
 
+import styles from "./org-select.module.css";
+
 type OrgSelectProps = {
   id: string;
   organizations: OrganizationRecord[];
@@ -63,7 +65,7 @@ export default function OrgSelect({ id, organizations, value, onChange, onCreate
   }
 
   return (
-    <div className="org-select" ref={wrapper}>
+    <div className={styles.orgSelect} ref={wrapper}>
       <input
         id={id}
         type="text"
@@ -88,15 +90,15 @@ export default function OrgSelect({ id, organizations, value, onChange, onCreate
         }}
       />
       {open && (
-        <div className="org-select-menu" role="listbox">
+        <div className={styles.menu} role="listbox">
           {matches.map((org) => (
             <button type="button" key={org.id} role="option" aria-selected={org.id === value} onClick={() => selectOrg(org)}>
               {org.name}
             </button>
           ))}
-          {matches.length === 0 && <p className="org-select-empty">No matches yet.</p>}
+          {matches.length === 0 && <p className={styles.empty}>No matches yet.</p>}
           {query.trim() && !exactMatch && (
-            <button type="button" className="org-select-create" onClick={handleCreate} disabled={creating}>
+            <button type="button" className={styles.create} onClick={handleCreate} disabled={creating}>
               <span>+</span> {creating ? "Creating…" : `${createLabel} "${query.trim()}"`}
             </button>
           )}

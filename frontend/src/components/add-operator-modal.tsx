@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader, ModalNote } from "@/components/ui/modal";
 import { fetchPeople, transitionLifecycle } from "@/features/people/api";
 import { localIsoDate } from "@/features/people/lifecycle";
 import { PersonRecord } from "@/features/people/types";
 import { useActingTeamMember } from "@/features/people/view-preferences";
+import { cx } from "@/lib/cx";
 
 /** Makes an existing person an operator of the company, using the same lifecycle transition as
  * everywhere else. If they are a searcher, this is also what records their fund's acquisition. */
@@ -81,32 +84,29 @@ export default function AddOperatorModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="add-operator-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="add-operator-title">Add Operator</h2><p className="modal-subtitle">Make an existing person an operator of {companyName}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <div className="add-person-body">
-          <div className="form-grid two">
-            <div className="form-field">
+    <Modal size="wide" labelledBy="add-operator-title" onClose={onClose}>
+      <ModalHeader id="add-operator-title" title="Add Operator" subtitle={`Make an existing person an operator of ${companyName}`} onClose={onClose} />
+      <ModalForm onSubmit={(event) => event.preventDefault()}>
+        <ModalBody>
+          <div className={cx(form.grid, form.two)}>
+            <div className={form.field}>
               <label htmlFor="ao-start">Operator Since</label>
               <input id="ao-start" type="date" value={startedOn} max={localIsoDate()} onChange={(event) => setStartedOn(event.target.value)} />
-              <span className="field-hint">Leave blank if the start date isn&apos;t known.</span>
+              <span className={form.fieldHint}>Leave blank if the start date isn&apos;t known.</span>
             </div>
-            <div className="form-field">
+            <div className={form.field}>
               <label htmlFor="ao-search">Search People</label>
               <input id="ao-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name…" />
             </div>
           </div>
-          {error && <p className="form-error">{error}</p>}
-          <div className="add-searcher-results">
-            {searching && <p className="footer-note">Searching…</p>}
-            {!searching && query.trim() && results.length === 0 && <p className="footer-note">No matches.</p>}
+          {error && <p className={form.formError}>{error}</p>}
+          <div className={form.searchResults}>
+            {searching && <ModalNote>Searching…</ModalNote>}
+            {!searching && query.trim() && results.length === 0 && <ModalNote>No matches.</ModalNote>}
             {results.map((person) => {
               const alreadyOperating = existingIds.has(person.id);
               return (
-                <div className="add-searcher-row" key={person.id}>
+                <div className={form.searchRow} key={person.id}>
                   <strong>{person.first_name} {person.last_name}</strong>
                   <button type="button" className="light-action" disabled={alreadyOperating || submittingId === person.id} onClick={() => handleAdd(person)}>
                     {alreadyOperating ? "Already an operator" : submittingId === person.id ? "Adding…" : "Add"}
@@ -115,14 +115,11 @@ export default function AddOperatorModal({
               );
             })}
           </div>
-        </div>
-        <div className="add-person-footer">
-          <span className="footer-note">If they&apos;re a searcher, this records their fund&apos;s acquisition of the company too.</span>
-          <div className="modal-buttons">
-            <button type="button" className="light-action" onClick={onClose}>Close</button>
-          </div>
-        </div>
-      </section>
-    </div>
+        </ModalBody>
+        <ModalFooter note="ⓘ If they're a searcher, this records their fund's acquisition of the company too.">
+          <button type="button" className="light-action" onClick={onClose}>Close</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

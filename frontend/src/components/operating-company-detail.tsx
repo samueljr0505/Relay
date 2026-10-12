@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import AddBoardMemberModal from "@/components/add-board-member-modal";
 import AddInvestorModal from "@/components/add-investor-modal";
 import AddOperatorModal from "@/components/add-operator-modal";
-import Dropdown from "@/components/dropdown";
+import Dropdown, { MenuItem } from "@/components/dropdown";
 import EditAcquisitionDateModal from "@/components/edit-acquisition-date-modal";
 import EditBoardSeatModal from "@/components/edit-board-seat-modal";
 import EndOperatorRoleModal from "@/components/end-operator-role-modal";
@@ -14,6 +14,9 @@ import LogInteractionModal from "@/components/log-interaction-modal";
 import OwnershipModal from "@/components/ownership-modal";
 import RecordAcquisitionModal from "@/components/record-acquisition-modal";
 import { showToast } from "@/components/toast";
+import detail from "@/components/detail/detail.module.css";
+import form from "@/components/ui/form.module.css";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { deleteInvestment, fetchInvestments } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
 import { fetchCompanyOpportunities, fetchOperatorHistory, reactivateOperatingCompany, undoAcquisition } from "@/features/operating-companies/api";
@@ -26,6 +29,7 @@ import { deleteInteraction, fetchOrganizationInteractions } from "@/features/peo
 import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
 import { useActingTeamMember } from "@/features/people/view-preferences";
 import { COMMITMENT_STATUS_LABELS } from "@/features/search-funds/types";
+import { cx } from "@/lib/cx";
 
 const INTERACTION_ICON: Record<InteractionType, string> = {
   email: "mail",
@@ -348,25 +352,25 @@ export default function OperatingCompanyDetail({
   })();
 
   return (
-    <div className="fund-detail">
-      <div className="pd-topbar">
-        <div className="pd-topbar-left">
-          <button type="button" className="breadcrumb-link" onClick={onBack}>
+    <div className={detail.page}>
+      <div className={detail.topbar}>
+        <div className={detail.topbarLeft}>
+          <button type="button" className={detail.breadcrumbLink} onClick={onBack}>
             <Sym name="explore" size={14} /> Operating Companies
           </button>
           <span className="text-outline-variant">/</span>
-          <b className="breadcrumb-current">{company.name}</b>
-          <span className="breadcrumb-code">{recordCode(company.organization_id)}</span>
+          <b className={detail.breadcrumbCurrent}>{company.name}</b>
+          <span className={detail.breadcrumbCode}>{recordCode(company.organization_id)}</span>
         </div>
       </div>
 
-      <div className="detail-header">
-        <div className="detail-title-row">
+      <div className={detail.header}>
+        <div className={detail.titleRow}>
           <h1>{company.name}</h1>
-          <span className="detail-pill">Operating Company</span>
-          {company.status !== "active" && <span className="detail-pill">{titleCase(company.status)}</span>}
+          <span className={detail.pill}>Operating Company</span>
+          {company.status !== "active" && <span className={detail.pill}>{titleCase(company.status)}</span>}
         </div>
-        <div className="detail-meta-row detail-meta-row-primary">
+        <div className={cx(detail.metaRow, detail.metaRowPrimary)}>
           {[
             company.industry,
             company.parent_organization_name ? `Acquired by ${company.parent_organization_name}` : null,
@@ -375,7 +379,7 @@ export default function OperatingCompanyDetail({
             .filter(Boolean)
             .join(" · ") || "No details on file yet"}
         </div>
-        <div className="detail-actions">
+        <div className={detail.actions}>
           <button type="button" className="light-action" onClick={() => setInteractionModal(true)}>
             <Sym name="phone_in_talk" size={15} /> Log Interaction
           </button>
@@ -383,11 +387,12 @@ export default function OperatingCompanyDetail({
             <Sym name="edit" size={15} /> Edit
           </button>
           <Dropdown
+            variant="subtle"
             label={<Sym name="more_horiz" size={16} />}
             open={moreMenuOpen}
             onToggle={() => setMoreMenuOpen((current) => !current)}
             onDismiss={() => setMoreMenuOpen(false)}
-            menuClassName="detail-more-menu"
+            menuClassName={detail.moreMenu}
           >
             {company.status === "exited" ? (
               <button type="button" onClick={() => { setMoreMenuOpen(false); reactivate(); }}>
@@ -398,14 +403,14 @@ export default function OperatingCompanyDetail({
                 <Sym name="logout" size={15} /> Mark as Exited
               </button>
             )}
-            <button type="button" className="danger-item" onClick={() => { setMoreMenuOpen(false); onDelete(); }}>
+            <MenuItem danger onClick={() => { setMoreMenuOpen(false); onDelete(); }}>
               <Sym name="delete" size={15} /> Delete Operating Company
-            </button>
+            </MenuItem>
           </Dropdown>
         </div>
-        <div className="detail-tabs">
+        <div className={detail.tabs}>
           {TABS.map((tab) => (
-            <button type="button" key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>
+            <button type="button" key={tab} className={activeTab === tab ? detail.selected : undefined} onClick={() => setActiveTab(tab)}>
               {tab}
               {tab === "Activity" && <span>{interactions.length}</span>}
               {tab === "Investors" && <span>{investments.length}</span>}
@@ -417,27 +422,27 @@ export default function OperatingCompanyDetail({
 
       {activeTab === "Overview" && (
         <>
-          <div className="summary-card-grid two">
-            <div className="detail-card">
-              <div className="detail-card-head">
-                <Sym name="folder" size={18} className="lifecycle-icon" />
+          <div className={cx(detail.summaryGrid, detail.two)}>
+            <div className={detail.card}>
+              <div className={detail.cardHead}>
+                <Sym name="folder" size={18} className={detail.lifecycleIcon} />
                 <h3>Company Dossier</h3>
-                <span className="dossier-label dossier-label--end">{recordCode(company.organization_id)}</span>
+                <span className={cx(detail.dossierLabel, detail.pushEnd)}>{recordCode(company.organization_id)}</span>
               </div>
-              <div className="dossier-rows dossier-rows--single">
-                <div className="dossier-row"><span className="dossier-row-label">Website</span><span className="dossier-row-value">{company.website ? <a className="linkedin-link" href={company.website} target="_blank" rel="noreferrer">{company.website.replace(/^https?:\/\//, "")}</a> : "Not on file"}</span></div>
-                <div className="dossier-row"><span className="dossier-row-label">Sector</span><span className="dossier-row-value">{company.industry ?? "Not on file"}</span></div>
-                <div className="dossier-row"><span className="dossier-row-label">Industry Detail</span><span className="dossier-row-value">{company.industry_detail ?? "Not on file"}</span></div>
-                <div className="dossier-row"><span className="dossier-row-label">Headquarters</span><span className="dossier-row-value">{company.headquarters_display ? titleCaseLocation(company.headquarters_display) : "Not on file"}</span></div>
-                <div className="dossier-row">
-                  <span className="dossier-row-label">Search Fund</span>
-                  <span className="dossier-row-value">
+              <div className={cx(detail.dossierRows, detail.single)}>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Website</span><span className={detail.dossierRowValue}>{company.website ? <a className="linkedin-link" href={company.website} target="_blank" rel="noreferrer">{company.website.replace(/^https?:\/\//, "")}</a> : "Not on file"}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Sector</span><span className={detail.dossierRowValue}>{company.industry ?? "Not on file"}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Industry Detail</span><span className={detail.dossierRowValue}>{company.industry_detail ?? "Not on file"}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Headquarters</span><span className={detail.dossierRowValue}>{company.headquarters_display ? titleCaseLocation(company.headquarters_display) : "Not on file"}</span></div>
+                <div className={detail.dossierRow}>
+                  <span className={detail.dossierRowLabel}>Search Fund</span>
+                  <span className={detail.dossierRowValue}>
                     {company.parent_organization_id && company.parent_organization_name ? (
-                      <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenSearchFund(company.parent_organization_id!)}>
+                      <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenSearchFund(company.parent_organization_id!)}>
                         {company.parent_organization_name}
                       </button>
                     ) : (
-                      <span className="inline-actions">
+                      <span className={detail.inlineActions}>
                         Not yet acquired
                         <button type="button" className="link-button" onClick={() => setAcquisitionModal(true)}>Record Acquisition</button>
                       </span>
@@ -445,9 +450,9 @@ export default function OperatingCompanyDetail({
                   </span>
                 </div>
                 {company.parent_organization_id && (
-                  <div className="dossier-row">
-                    <span className="dossier-row-label">Acquired On</span>
-                    <span className="dossier-row-value inline-actions">
+                  <div className={detail.dossierRow}>
+                    <span className={detail.dossierRowLabel}>Acquired On</span>
+                    <span className={cx(detail.dossierRowValue, detail.inlineActions)}>
                       {formatFullDate(company.acquired_on) ?? "Not on file"}
                       <button type="button" className="link-button" onClick={() => setEditingAcquisitionDate(true)}>{company.acquired_on ? "Correct" : "Set date"}</button>
                       <button type="button" className="link-button link-button--danger" onClick={() => { setUndoAcquisitionError(""); setConfirmingUndoAcquisition(true); }}>Undo acquisition</button>
@@ -455,12 +460,12 @@ export default function OperatingCompanyDetail({
                   </div>
                 )}
                 {company.status === "exited" && (
-                  <div className="dossier-row"><span className="dossier-row-label">Exited On</span><span className="dossier-row-value">{formatFullDate(company.exited_on) ?? "Not on file"}</span></div>
+                  <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Exited On</span><span className={detail.dossierRowValue}>{formatFullDate(company.exited_on) ?? "Not on file"}</span></div>
                 )}
-                <div className="dossier-row">
-                  <span className="dossier-row-label" title="The share of this company held by its search fund — separate from each investor's own Ownership %">Fund Ownership</span>
-                  <span className="dossier-row-value">
-                    <span className="inline-actions">
+                <div className={detail.dossierRow}>
+                  <span className={detail.dossierRowLabel} title="The share of this company held by its search fund — separate from each investor's own Ownership %">Fund Ownership</span>
+                  <span className={detail.dossierRowValue}>
+                    <span className={detail.inlineActions}>
                       {ownership?.ownership_percentage ? `${Number(ownership.ownership_percentage)}%` : "Not on file"}
                       {company.parent_organization_id && (
                         <button type="button" className="link-button" onClick={() => { setReplacingStake(false); setOwnershipModalOpen(true); }}>
@@ -483,22 +488,22 @@ export default function OperatingCompanyDetail({
               </div>
             </div>
 
-            <div className="detail-card">
-              <div className="detail-card-head">
-                <Sym name="groups" size={18} className="lifecycle-icon" />
+            <div className={detail.card}>
+              <div className={detail.cardHead}>
+                <Sym name="groups" size={18} className={detail.lifecycleIcon} />
                 <h3>Operators</h3>
-                <button type="button" className="link-button push-end" onClick={() => setAddOperatorModal(true)}>+ Add Operator</button>
+                <button type="button" className={cx("link-button", detail.pushEnd)} onClick={() => setAddOperatorModal(true)}>+ Add Operator</button>
               </div>
               {company.operators.length > 0 ? (
-                <div className="summary-card-grid summary-card-grid--single">
+                <div className={cx(detail.summaryGrid, detail.single)}>
                   {company.operators.map((operator) => (
-                    <div className="relationship-card" key={operator.person_id}>
-                      <div className="relationship-card-head">
-                        <button type="button" className="relationship-card-title" onClick={() => onOpenPerson(operator.person_id)}>
+                    <div className={detail.relationshipCard} key={operator.person_id}>
+                      <div className={detail.relationshipCardHead}>
+                        <button type="button" className={detail.relationshipCardTitle} onClick={() => onOpenPerson(operator.person_id)}>
                           {operator.name} <Sym name="arrow_forward" size={13} />
                         </button>
-                        <span className="inline-actions">
-                          <span className="relationship-card-type">Operator</span>
+                        <span className={detail.inlineActions}>
+                          <span className={detail.relationshipCardType}>Operator</span>
                           <button type="button" className="link-button" onClick={() => setEndingOperator({ personId: operator.person_id, name: operator.name })}>End Role</button>
                         </span>
                       </div>
@@ -506,27 +511,27 @@ export default function OperatingCompanyDetail({
                   ))}
                 </div>
               ) : (
-                <p className="field-hint">No current operator on file. Use Add Operator, or record an acquisition for a search fund&apos;s searchers.</p>
+                <p className={form.fieldHint}>No current operator on file. Use Add Operator, or record an acquisition for a search fund&apos;s searchers.</p>
               )}
-              <div className="detail-card-head detail-card-head--spaced">
-                <Sym name="workspace_premium" size={18} className="lifecycle-icon" />
+              <div className={cx(detail.cardHead, detail.spaced)}>
+                <Sym name="workspace_premium" size={18} className={detail.lifecycleIcon} />
                 <h3>Board Members</h3>
-                <button type="button" className="link-button push-end" onClick={() => setBoardMemberModal(true)}>+ Add Board Member</button>
+                <button type="button" className={cx("link-button", detail.pushEnd)} onClick={() => setBoardMemberModal(true)}>+ Add Board Member</button>
               </div>
               {!rolesLoaded ? null : boardRoles.length > 0 ? (
-                <div className="summary-card-grid summary-card-grid--single">
+                <div className={cx(detail.summaryGrid, detail.single)}>
                   {boardRoles.map((role) => (
-                    <div className="relationship-card" key={role.id}>
-                      <div className="relationship-card-head">
-                        <button type="button" className="relationship-card-title" onClick={() => onOpenPerson(role.person_id)}>
+                    <div className={detail.relationshipCard} key={role.id}>
+                      <div className={detail.relationshipCardHead}>
+                        <button type="button" className={detail.relationshipCardTitle} onClick={() => onOpenPerson(role.person_id)}>
                           {role.person_name} <Sym name="arrow_forward" size={13} />
                         </button>
-                        <span className="inline-actions">
-                          <span className="relationship-card-type">{role.title ?? "Board Member"}</span>
-                          <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName="activity-row-menu">
+                        <span className={detail.inlineActions}>
+                          <span className={detail.relationshipCardType}>{role.title ?? "Board Member"}</span>
+                          <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName={detail.activityRowMenu}>
                             <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Sym name="edit" size={14} /> Edit Seat</button>
                             <button type="button" onClick={() => { setOpenRoleMenuId(null); endSeat(role); }}><Sym name="event_busy" size={14} /> End Seat</button>
-                            <button type="button" className="danger-item" onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Delete (entered in error)</button>
+                            <MenuItem danger onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Delete (entered in error)</MenuItem>
                           </Dropdown>
                         </span>
                       </div>
@@ -534,7 +539,7 @@ export default function OperatingCompanyDetail({
                   ))}
                 </div>
               ) : (
-                <p className="field-hint">No board members on file yet.</p>
+                <p className={form.fieldHint}>No board members on file yet.</p>
               )}
             </div>
           </div>
@@ -543,13 +548,13 @@ export default function OperatingCompanyDetail({
 
       {activeTab === "History" && (
         <>
-          <div className="detail-card">
-            <div className="detail-card-head">
-              <Sym name="groups" size={18} className="lifecycle-icon" />
+          <div className={detail.card}>
+            <div className={detail.cardHead}>
+              <Sym name="groups" size={18} className={detail.lifecycleIcon} />
               <h3>Operating History</h3>
             </div>
             {!operatorHistoryLoaded ? null : operatorHistory.length > 0 ? (
-              <table className="investor-table">
+              <table className={detail.investorTable}>
                 <thead>
                   <tr><th>Operator</th><th>Status</th><th>From</th><th>To</th></tr>
                 </thead>
@@ -557,7 +562,7 @@ export default function OperatingCompanyDetail({
                   {operatorHistory.map((period, index) => (
                     <tr key={`${period.person_id}-${index}`}>
                       <td>
-                        <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenPerson(period.person_id)}>{period.name}</button>
+                        <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenPerson(period.person_id)}>{period.name}</button>
                       </td>
                       <td>{period.is_current ? "Current" : "Former"}</td>
                       <td>{formatMonthYear(period.started_on) ?? "Not on file"}</td>
@@ -567,33 +572,33 @@ export default function OperatingCompanyDetail({
                 </tbody>
               </table>
             ) : (
-              <p className="field-hint">No one has been recorded as an operator of this company yet.</p>
+              <p className={form.fieldHint}>No one has been recorded as an operator of this company yet.</p>
             )}
           </div>
 
-          <div className="detail-card">
-            <div className="detail-card-head">
-              <Sym name="workspace_premium" size={18} className="lifecycle-icon" />
+          <div className={detail.card}>
+            <div className={detail.cardHead}>
+              <Sym name="workspace_premium" size={18} className={detail.lifecycleIcon} />
               <h3>Board History</h3>
             </div>
             {!rolesLoaded ? null : formerBoardRoles.length > 0 ? (
-              <table className="investor-table">
+              <table className={detail.investorTable}>
                 <thead>
-                  <tr><th>Former Board Member</th><th>Title</th><th>From</th><th>To</th><th className="actions-col"><span className="visually-hidden">Actions</span></th></tr>
+                  <tr><th>Former Board Member</th><th>Title</th><th>From</th><th>To</th><th className={detail.actionsCol}><span className="visually-hidden">Actions</span></th></tr>
                 </thead>
                 <tbody>
                   {formerBoardRoles.map((role) => (
                     <tr key={role.id}>
                       <td>
-                        <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenPerson(role.person_id)}>{role.person_name}</button>
+                        <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenPerson(role.person_id)}>{role.person_name}</button>
                       </td>
                       <td>{role.title ?? "Board Member"}</td>
                       <td>{formatMonthYear(role.starts_at) ?? "Not on file"}</td>
                       <td>{formatMonthYear(role.ends_at) ?? "Not on file"}</td>
-                      <td className="actions-col">
-                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName="activity-row-menu">
+                      <td className={detail.actionsCol}>
+                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName={detail.activityRowMenu}>
                           <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Sym name="edit" size={14} /> Edit Seat</button>
-                          <button type="button" className="danger-item" onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Remove Record</button>
+                          <MenuItem danger onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Remove Record</MenuItem>
                         </Dropdown>
                       </td>
                     </tr>
@@ -601,17 +606,17 @@ export default function OperatingCompanyDetail({
                 </tbody>
               </table>
             ) : (
-              <p className="field-hint">No former board members. Ending a seat from the Overview moves it here.</p>
+              <p className={form.fieldHint}>No former board members. Ending a seat from the Overview moves it here.</p>
             )}
           </div>
 
-          <div className="detail-card">
-            <div className="detail-card-head">
-              <Sym name="pie_chart" size={18} className="lifecycle-icon" />
+          <div className={detail.card}>
+            <div className={detail.cardHead}>
+              <Sym name="pie_chart" size={18} className={detail.lifecycleIcon} />
               <h3>Ownership History</h3>
             </div>
             {ownershipHistory.length > 0 ? (
-              <table className="investor-table">
+              <table className={detail.investorTable}>
                 <thead>
                   <tr><th>Owner</th><th>Type</th><th>Stake</th><th>From</th><th>To</th></tr>
                 </thead>
@@ -619,7 +624,7 @@ export default function OperatingCompanyDetail({
                   {ownershipHistory.map((stake) => (
                     <tr key={stake.id}>
                       <td>
-                        <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenSearchFund(stake.owner_organization_id)}>{stake.owner_organization_name}</button>
+                        <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenSearchFund(stake.owner_organization_id)}>{stake.owner_organization_name}</button>
                       </td>
                       <td>{stake.ownership_type}</td>
                       <td>{stake.ownership_percentage ? `${Number(stake.ownership_percentage)}%` : "Not on file"}</td>
@@ -630,18 +635,18 @@ export default function OperatingCompanyDetail({
                 </tbody>
               </table>
             ) : (
-              <p className="field-hint">No ownership stake has been recorded. When one changes, close the old stake with an end date and record the new one so both stay on the record.</p>
+              <p className={form.fieldHint}>No ownership stake has been recorded. When one changes, close the old stake with an end date and record the new one so both stay on the record.</p>
             )}
           </div>
         </>
       )}
 
       {activeTab === "Pipeline" && (
-        <div className="detail-card">
+        <div className={detail.card}>
           {!opportunitiesLoaded ? null : opportunities.length > 0 ? (
             <>
-              <p className="field-hint field-hint--spaced">Search funds tracking {company.name} as an acquisition target. Deals are managed from each fund&apos;s own Pipeline tab.</p>
-              <table className="investor-table">
+              <p className={cx(form.fieldHint, detail.hintSpaced)}>Search funds tracking {company.name} as an acquisition target. Deals are managed from each fund&apos;s own Pipeline tab.</p>
+              <table className={detail.investorTable}>
                 <thead>
                   <tr><th>Search Fund</th><th>Stage</th><th>Source</th><th>Owner</th><th>Purchase Price</th><th>Target Close</th></tr>
                 </thead>
@@ -649,7 +654,7 @@ export default function OperatingCompanyDetail({
                   {opportunities.map((item) => (
                     <tr key={item.id}>
                       <td>
-                        <button type="button" className="relationship-card-title is-inline" onClick={() => onOpenSearchFund(item.search_fund_organization_id)}>{item.search_fund_name}</button>
+                        <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenSearchFund(item.search_fund_organization_id)}>{item.search_fund_name}</button>
                       </td>
                       <td>{OPPORTUNITY_STAGE_LABELS[item.stage]}</td>
                       <td>{OPPORTUNITY_SOURCE_LABELS[item.source]}</td>
@@ -662,23 +667,23 @@ export default function OperatingCompanyDetail({
               </table>
             </>
           ) : (
-            <div className="detail-empty-state">
-              <p className="detail-empty-title">No search fund is pursuing this company</p>
-              <p className="detail-empty-body">When a search fund adds {company.name} to its Pipeline as a target, it appears here.</p>
+            <div className={detail.emptyState}>
+              <p className={detail.emptyTitle}>No search fund is pursuing this company</p>
+              <p className={detail.emptyBody}>When a search fund adds {company.name} to its Pipeline as a target, it appears here.</p>
             </div>
           )}
         </div>
       )}
 
       {activeTab === "Investors" && (
-        <div className="detail-card">
+        <div className={detail.card}>
           {!investmentsLoaded ? null : investments.length ? (
             <>
-              <div className="detail-card-toolbar">
-                <span className="dossier-label">Investors</span>
+              <div className={detail.toolbar}>
+                <span className={detail.dossierLabel}>Investors</span>
                 <button type="button" className="link-button" onClick={() => setInvestorModal(true)}>+ Add Investor</button>
               </div>
-              <table className="investor-table">
+              <table className={detail.investorTable}>
                 <thead>
                   <tr>
                     <th>Investor</th>
@@ -686,7 +691,7 @@ export default function OperatingCompanyDetail({
                     <th>Date</th>
                     <th>Type</th>
                     <th>Status</th>
-                    <th className="actions-col"><span className="visually-hidden">Actions</span></th>
+                    <th className={detail.actionsCol}><span className="visually-hidden">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -697,10 +702,10 @@ export default function OperatingCompanyDetail({
                       <td>{formatMonthYear(item.invested_at) ?? "Not on file"}</td>
                       <td>{item.investment_type ?? "Not on file"}</td>
                       <td>{item.status ? COMMITMENT_STATUS_LABELS[item.status] : "Not on file"}</td>
-                      <td className="actions-col">
-                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openInvestmentMenuId === item.id} onToggle={() => setOpenInvestmentMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInvestmentMenuId(null)} menuClassName="activity-row-menu">
+                      <td className={detail.actionsCol}>
+                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openInvestmentMenuId === item.id} onToggle={() => setOpenInvestmentMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInvestmentMenuId(null)} menuClassName={detail.activityRowMenu}>
                           <button type="button" onClick={() => { setOpenInvestmentMenuId(null); setEditingInvestment(item); }}><Sym name="edit" size={14} /> Edit</button>
-                          <button type="button" className="danger-item" onClick={() => { setOpenInvestmentMenuId(null); setPendingDeleteInvestment(item); }}><Sym name="delete" size={14} /> Remove</button>
+                          <MenuItem danger onClick={() => { setOpenInvestmentMenuId(null); setPendingDeleteInvestment(item); }}><Sym name="delete" size={14} /> Remove</MenuItem>
                         </Dropdown>
                       </td>
                     </tr>
@@ -709,9 +714,9 @@ export default function OperatingCompanyDetail({
               </table>
             </>
           ) : (
-            <div className="detail-empty-state">
-              <p className="detail-empty-title">No investors yet</p>
-              <p className="detail-empty-body">Record investors that have invested in this operating company.</p>
+            <div className={detail.emptyState}>
+              <p className={detail.emptyTitle}>No investors yet</p>
+              <p className={detail.emptyBody}>Record investors that have invested in this operating company.</p>
               <button type="button" className="dark-action" onClick={() => setInvestorModal(true)}><Sym name="person_add" size={15} /> Add Investor</button>
             </div>
           )}
@@ -719,27 +724,27 @@ export default function OperatingCompanyDetail({
       )}
 
       {activeTab === "Activity" && (
-        <div className="detail-card">
+        <div className={detail.card}>
           {!interactionsLoaded ? null : interactions.length ? (
-            <ul className="activity-stream">
+            <ul className={detail.activityStream}>
               {interactions.map((item) => {
                 const tone = item.interaction_type === "meeting" ? "teal" : item.interaction_type === "note" ? "purple" : "gray";
                 return (
                   <li key={item.id}>
-                    <span className={`activity-dot ${tone}`} />
+                    <span className={cx(detail.activityDot, detail[tone])} />
                     <div>
-                      <div className="activity-stream-head">
-                        <b className="activity-type-label">
+                      <div className={detail.activityStreamHead}>
+                        <b className={detail.activityTypeLabel}>
                           <Sym name={INTERACTION_ICON[item.interaction_type]} size={13} />
                           {titleCase(item.interaction_type)}
                           {" · "}
-                          <button type="button" className="relationship-card-title is-strong" onClick={() => onOpenPerson(item.person_id)}>{item.person_name}</button>
+                          <button type="button" className={cx(detail.relationshipCardTitle, detail.strong)} onClick={() => onOpenPerson(item.person_id)}>{item.person_name}</button>
                         </b>
-                        <span className="activity-stream-actions">
+                        <span className={detail.activityStreamActions}>
                           <span>{relativeTime(item.occurred_at)}</span>
-                          <Dropdown label={<Sym name="more_horiz" size={14} />} open={openInteractionMenuId === item.id} onToggle={() => setOpenInteractionMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInteractionMenuId(null)} menuClassName="activity-row-menu">
+                          <Dropdown variant="inline" label={<Sym name="more_horiz" size={14} />} open={openInteractionMenuId === item.id} onToggle={() => setOpenInteractionMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInteractionMenuId(null)} menuClassName={detail.activityRowMenu}>
                             <button type="button" onClick={() => { setOpenInteractionMenuId(null); setEditingInteraction(item); }}><Sym name="edit" size={14} /> Edit</button>
-                            <button type="button" className="danger-item" onClick={() => { setOpenInteractionMenuId(null); setPendingDeleteInteraction(item); }}><Sym name="delete" size={14} /> Delete</button>
+                            <MenuItem danger onClick={() => { setOpenInteractionMenuId(null); setPendingDeleteInteraction(item); }}><Sym name="delete" size={14} /> Delete</MenuItem>
                           </Dropdown>
                         </span>
                       </div>
@@ -751,9 +756,9 @@ export default function OperatingCompanyDetail({
               })}
             </ul>
           ) : (
-            <div className="detail-empty-state">
-              <p className="detail-empty-title">No activity yet</p>
-              <p className="detail-empty-body">Calls, meetings, and notes logged about this company will appear here.</p>
+            <div className={detail.emptyState}>
+              <p className={detail.emptyTitle}>No activity yet</p>
+              <p className={detail.emptyBody}>Calls, meetings, and notes logged about this company will appear here.</p>
               <button type="button" className="dark-action" onClick={() => setInteractionModal(true)}><Sym name="phone_in_talk" size={15} /> Log Interaction</button>
             </div>
           )}
@@ -782,20 +787,9 @@ export default function OperatingCompanyDetail({
         />
       )}
       {pendingDeleteOwnership && (
-        <div className="modal-backdrop" onMouseDown={() => setPendingDeleteOwnership(null)}>
-          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="modal-title">
-              <div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div>
-              <button onClick={() => setPendingDeleteOwnership(null)} aria-label="Close">×</button>
-            </div>
-            <p>Delete this ownership stake? This cannot be undone.</p>
-            {deleteOwnershipError && <p className="form-error">{deleteOwnershipError}</p>}
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={() => setPendingDeleteOwnership(null)}>Cancel</button>
-              <button type="button" className="danger-action confirm-delete" onClick={confirmDeleteOwnership}>Delete</button>
-            </div>
-          </section>
-        </div>
+        <ConfirmDialog error={deleteOwnershipError} onCancel={() => setPendingDeleteOwnership(null)} onConfirm={confirmDeleteOwnership}>
+          Delete this ownership stake? This cannot be undone.
+        </ConfirmDialog>
       )}
 
       {editingRole && (
@@ -816,20 +810,9 @@ export default function OperatingCompanyDetail({
         />
       )}
       {pendingRemoveRole && (
-        <div className="modal-backdrop" onMouseDown={() => setPendingRemoveRole(null)}>
-          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="modal-title">
-              <div><span>DELETE BOARD SEAT</span><h2>Delete this seat record?</h2></div>
-              <button onClick={() => setPendingRemoveRole(null)} aria-label="Close">×</button>
-            </div>
-            <p>This permanently deletes {pendingRemoveRole.person_name}&apos;s board seat record at {company.name}, including its history. Use End Seat instead when they simply left the board. The person&apos;s own record is unaffected.</p>
-            {removeRoleError && <p className="form-error">{removeRoleError}</p>}
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={() => setPendingRemoveRole(null)}>Cancel</button>
-              <button type="button" className="danger-action confirm-delete" onClick={confirmRemoveRole}>Delete</button>
-            </div>
-          </section>
-        </div>
+        <ConfirmDialog eyebrow="DELETE BOARD SEAT" title="Delete this seat record?" error={removeRoleError} onCancel={() => setPendingRemoveRole(null)} onConfirm={confirmRemoveRole}>
+          This permanently deletes {pendingRemoveRole.person_name}&apos;s board seat record at {company.name}, including its history. Use End Seat instead when they simply left the board. The person&apos;s own record is unaffected.
+        </ConfirmDialog>
       )}
       {editingAcquisitionDate && (
         <EditAcquisitionDateModal
@@ -861,20 +844,9 @@ export default function OperatingCompanyDetail({
         />
       )}
       {confirmingUndoAcquisition && (
-        <div className="modal-backdrop" onMouseDown={() => setConfirmingUndoAcquisition(false)}>
-          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="undo-acq-title" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="modal-title">
-              <div><span>UNDO ACQUISITION</span><h2 id="undo-acq-title">Undo this acquisition?</h2></div>
-              <button type="button" onClick={() => setConfirmingUndoAcquisition(false)} aria-label="Close">×</button>
-            </div>
-            <p>{company.name} stops being recorded as acquired by {company.parent_organization_name}. Searchers the acquisition turned into operators go back to searching, and the fund returns to Searching if this was its only company. The company and its other records stay.</p>
-            {undoAcquisitionError && <p className="form-error">{undoAcquisitionError}</p>}
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={() => setConfirmingUndoAcquisition(false)}>Cancel</button>
-              <button type="button" className="danger-action confirm-delete" onClick={confirmUndoAcquisition}>Undo acquisition</button>
-            </div>
-          </section>
-        </div>
+        <ConfirmDialog eyebrow="UNDO ACQUISITION" title="Undo this acquisition?" error={undoAcquisitionError} confirmLabel="Undo acquisition" onCancel={() => setConfirmingUndoAcquisition(false)} onConfirm={confirmUndoAcquisition}>
+          {company.name} stops being recorded as acquired by {company.parent_organization_name}. Searchers the acquisition turned into operators go back to searching, and the fund returns to Searching if this was its only company. The company and its other records stay.
+        </ConfirmDialog>
       )}
       {endingOperator && (
         <EndOperatorRoleModal
@@ -912,20 +884,9 @@ export default function OperatingCompanyDetail({
         />
       )}
       {pendingDeleteInvestment && (
-        <div className="modal-backdrop" onMouseDown={() => setPendingDeleteInvestment(null)}>
-          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="modal-title">
-              <div><span>REMOVE INVESTOR</span><h2>Remove from this company?</h2></div>
-              <button onClick={() => setPendingDeleteInvestment(null)} aria-label="Close">×</button>
-            </div>
-            <p>This removes {pendingDeleteInvestment.investor_organization_name}&apos;s investment record from {company.name} only. This cannot be undone.</p>
-            {deleteInvestmentError && <p className="form-error">{deleteInvestmentError}</p>}
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={() => setPendingDeleteInvestment(null)}>Cancel</button>
-              <button type="button" className="danger-action confirm-delete" onClick={confirmDeleteInvestment}>Remove</button>
-            </div>
-          </section>
-        </div>
+        <ConfirmDialog eyebrow="REMOVE INVESTOR" title="Remove from this company?" error={deleteInvestmentError} confirmLabel="Remove" onCancel={() => setPendingDeleteInvestment(null)} onConfirm={confirmDeleteInvestment}>
+          This removes {pendingDeleteInvestment.investor_organization_name}&apos;s investment record from {company.name} only. This cannot be undone.
+        </ConfirmDialog>
       )}
 
       {interactionModal && (
@@ -948,20 +909,9 @@ export default function OperatingCompanyDetail({
         />
       )}
       {pendingDeleteInteraction && (
-        <div className="modal-backdrop" onMouseDown={() => setPendingDeleteInteraction(null)}>
-          <section className="stitch-modal confirm-modal" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="modal-title">
-              <div><span>CONFIRM DELETE</span><h2>Are you sure?</h2></div>
-              <button onClick={() => setPendingDeleteInteraction(null)} aria-label="Close">×</button>
-            </div>
-            <p>Delete this logged interaction? This cannot be undone.</p>
-            {deleteInteractionError && <p className="form-error">{deleteInteractionError}</p>}
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={() => setPendingDeleteInteraction(null)}>Cancel</button>
-              <button type="button" className="danger-action confirm-delete" onClick={confirmDeleteInteraction}>Delete</button>
-            </div>
-          </section>
-        </div>
+        <ConfirmDialog error={deleteInteractionError} onCancel={() => setPendingDeleteInteraction(null)} onConfirm={confirmDeleteInteraction}>
+          Delete this logged interaction? This cannot be undone.
+        </ConfirmDialog>
       )}
     </div>
   );

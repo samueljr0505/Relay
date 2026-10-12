@@ -1,6 +1,9 @@
 "use client";
 
+import { Modal, ModalHeader } from "@/components/ui/modal";
 import { TeamMember } from "@/features/people/types";
+
+import styles from "./acting-member-prompt.module.css";
 
 /** Asks who is using the CRM the first time, so everything they record — acquisitions, exits,
  * lifecycle moves, activities — carries a real "logged by" instead of none. There's no login, so
@@ -14,20 +17,16 @@ export default function ActingMemberPrompt({
   onChoose: (teamMemberId: string) => void;
 }) {
   return (
-    <div className="modal-backdrop">
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="acting-prompt-title">
-        <div className="modal-title">
-          <div><h2 id="acting-prompt-title">Who&apos;s using the CRM?</h2></div>
-        </div>
-        <p className="modal-lede">Pick your name so the changes you record are logged under you. You can switch any time from the avatar in the top right.</p>
-        <ul className="choice-list">
-          {teamMembers.map((member) => (
-            <li key={member.id}>
-              <button type="button" className="choice-button" onClick={() => onChoose(member.id)}>{member.name}</button>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+    <Modal size="dialog" labelledBy="acting-prompt-title" onClose={() => undefined}>
+      <ModalHeader id="acting-prompt-title" title="Who's using the CRM?" />
+      <p className={styles.lede}>Pick your name so the changes you record are logged under you. You can switch any time from the avatar in the top right.</p>
+      <ul className={styles.choiceList}>
+        {teamMembers.map((member) => (
+          <li key={member.id}>
+            <button type="button" className={styles.choiceButton} onClick={() => onChoose(member.id)}>{member.name}</button>
+          </li>
+        ))}
+      </ul>
+    </Modal>
   );
 }

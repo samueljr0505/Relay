@@ -1,0 +1,681 @@
+/* App shell (top bar, sidebar, content area) and the People / Search Funds / Operating Companies
+   list views. Selectors keep the specificity they had in the old global stylesheet, so the
+   cascade between them is unchanged. */
+
+.app {
+  background: #f8faff;
+  min-height: 100vh;
+}
+
+/* Top bar */
+.topbar {
+  align-items: center;
+  background: #fff;
+  border-bottom: 1px solid #dce3ec;
+  border-top: 4px solid #172035;
+  display: flex;
+  gap: 10px;
+  height: 54px;
+  padding: 0 12px;
+}
+
+.topIcon {
+  background: transparent;
+  border: 0;
+  color: #606b7c;
+  padding: 4px;
+}
+
+.topbar .topIcon {
+  margin-left: auto;
+}
+
+.userDot {
+  align-items: center;
+  background: #657589;
+  border-radius: 50%;
+  color: white;
+  display: flex;
+  font-size: 9px;
+  height: 25px;
+  justify-content: center;
+  width: 25px;
+}
+
+.actingAsMenu {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* Sidebar */
+.sidebar {
+  background: #fff;
+  border-right: 1px solid #dce3ec;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  left: 0;
+  position: fixed;
+  top: 54px;
+  transition: width 0.18s ease;
+  width: 264px;
+}
+
+.sidebarToggle {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #dce3ec;
+  border-radius: 50%;
+  color: #606b7c;
+  display: flex;
+  height: 22px;
+  justify-content: center;
+  position: absolute;
+  right: -11px;
+  top: 16px;
+  width: 22px;
+  z-index: 1;
+}
+
+.sidebar.collapsed {
+  width: 64px;
+}
+
+.sidebar.collapsed .sidebarToggle :global(.icon) {
+  transform: rotate(180deg);
+}
+
+.sideLabel {
+  color: #757b86;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin: 14px 12px 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.sideLink {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+  color: #3f4654;
+  display: flex;
+  font-size: 14px;
+  gap: 9px;
+  height: 40px;
+  padding: 0 13px;
+  text-align: left;
+  width: 100%;
+}
+
+.sideLink :global(.icon) {
+  color: #6e7683;
+  flex: 0 0 auto;
+}
+
+.sideLink.active {
+  background: #dfeafe;
+  border-left-color: #4b41ed;
+  color: #16243c;
+  font-weight: 700;
+}
+
+.sideLink.active :global(.icon) {
+  color: #4b41ed;
+}
+
+.sideFooter {
+  align-items: center;
+  border-top: 1px solid #edf0f5;
+  color: #6f7785;
+  display: flex;
+  font-size: 12px;
+  gap: 8px;
+  margin-top: auto;
+  padding: 14px;
+}
+
+.sideFooter kbd {
+  margin-left: auto;
+}
+
+.sidebar.collapsed .sideLabel {
+  visibility: hidden;
+}
+
+.sidebar.collapsed .sideLink {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar.collapsed .sideLink span {
+  display: none;
+}
+
+.sidebar.collapsed .sideFooter {
+  justify-content: center;
+  padding: 14px 0;
+}
+
+.sidebar.collapsed .sideFooter span:not(.sideFooterIcon),
+.sidebar.collapsed .sideFooter kbd {
+  display: none;
+}
+
+/* Content area and page header */
+.content {
+  margin-left: 264px;
+  padding: 14px 18px 28px;
+  transition: margin-left 0.18s ease;
+}
+
+.content.sidebarCollapsed {
+  margin-left: 64px;
+}
+
+.contentHead {
+  align-items: flex-start;
+  display: flex;
+  justify-content: space-between;
+}
+
+.contentHead p {
+  color: #697282;
+  font-size: 13px;
+  margin: 5px 0 12px;
+}
+
+.titleLine {
+  align-items: center;
+  display: flex;
+  gap: 9px;
+}
+
+.titleLine h1 {
+  font-size: 25px;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+.recordBadge,
+.liveBadge {
+  background: #e3ebfa;
+  border-radius: 10px;
+  color: #293953;
+  font-size: 11px;
+  padding: 4px 8px;
+}
+
+.liveBadge {
+  background: #dfdbff;
+  color: #443bd0;
+}
+
+.liveBadge i {
+  background: #5648e8;
+  border-radius: 50%;
+  display: inline-block;
+  height: 6px;
+  margin-right: 5px;
+  width: 6px;
+}
+
+.headActions {
+  display: flex;
+  gap: 5px;
+  padding-top: 6px;
+}
+
+/* View tabs ("All", "Prospects", …) */
+.tabsBand {
+  align-items: center;
+  background: var(--surface-low);
+  border-radius: 6px;
+  display: flex;
+  gap: 3px;
+  min-height: 38px;
+  overflow-x: auto;
+  padding: 3px;
+}
+
+.tabsBand button {
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: var(--outline);
+  font-size: 13px;
+  height: 32px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.tabsBand button span {
+  background: var(--surface);
+  border-radius: 4px;
+  color: var(--outline);
+  font-size: 11px;
+  margin-left: 7px;
+  padding: 2px 6px;
+}
+
+.tabsBand button.selected {
+  background: #fff;
+  box-shadow: 0 1px 2px #0b1c301a;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.tabsBand button.selected span {
+  background: var(--surface-high);
+  color: #45464d;
+}
+
+/* Search box and filter/column menus */
+.controlRow {
+  align-items: center;
+  display: flex;
+  gap: 7px;
+  margin: 10px 0 8px;
+}
+
+.tableSearch {
+  align-items: center;
+  background: #fff;
+  box-shadow: 0 1px 2px #0b1c301a;
+  color: var(--outline);
+  display: flex;
+  gap: 8px;
+  height: 35px;
+  max-width: 540px;
+  padding: 0 10px;
+  width: 40%;
+}
+
+.tableSearch input {
+  background: transparent;
+  border: 0;
+  flex: 1;
+  min-width: 0;
+  outline: 0;
+}
+
+.columnMenu {
+  min-width: 232px;
+}
+
+.columnMenu input {
+  accent-color: #4b43dd;
+}
+
+.columnMenu label:has(input:disabled) {
+  color: #7d8696;
+}
+
+.columnMenu small {
+  color: #97a0b0;
+  font-size: 10px;
+  margin-left: auto;
+}
+
+.filterMenu {
+  min-width: 260px;
+  padding: 10px 12px 12px;
+}
+
+.filterMenu .filterHeading {
+  margin: 0 0 8px;
+}
+
+.filterMenu .filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.filterMenu .filterField span {
+  color: #4e5868;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.filterMenu .filterField select {
+  background: #fff;
+  border: 1px solid #d5deeb;
+  border-radius: 4px;
+  font-size: 12px;
+  height: 32px;
+  padding: 0 8px;
+  width: 100%;
+}
+
+.filterMenu .filterClear {
+  border-top: 1px solid #eef2fa;
+  color: #4b43dd;
+  justify-content: center;
+  margin-top: 2px;
+  padding-top: 10px;
+  width: 100%;
+}
+
+.filterMenu .filterClear:disabled {
+  color: #9aa3b2;
+  cursor: default;
+}
+
+/* Data table */
+.dataCard {
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 1px 3px #0b1c301a;
+  overflow: hidden;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.dataCard table {
+  border-collapse: collapse;
+  min-width: 1390px;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.dataCard th,
+.dataCard td {
+  border-bottom: 1px solid #eef2fa;
+  color: #1c2940;
+  font-size: 12px;
+  height: 55px;
+  overflow: hidden;
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.dataCard th {
+  background: var(--surface-low);
+  color: var(--outline);
+  font-size: 11px;
+  font-weight: 700;
+  height: 47px;
+  letter-spacing: 0.06em;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+  white-space: normal;
+}
+
+.dataCard th:not(:first-child),
+.dataCard td:not(:first-child) {
+  min-width: 115px;
+}
+
+.dataCard.people th[data-col="name"] {
+  width: 200px;
+}
+
+.dataCard.people th[data-col="email"] {
+  width: 225px;
+}
+
+.dataCard.companies th:nth-child(2) {
+  width: 230px;
+}
+
+.dataCard.funds th:nth-child(2) {
+  width: 205px;
+}
+
+.dataCard tbody tr {
+  background: #fff;
+}
+
+.dataCard tbody tr:hover {
+  background: #f6f8fd;
+}
+
+.checkCol {
+  padding-left: 14px !important;
+  width: 40px !important;
+}
+
+.checkbox {
+  border: 1px solid #8994a5;
+  border-radius: 3px;
+  display: block;
+  height: 15px;
+  width: 15px;
+}
+
+.tableCheckbox {
+  accent-color: #4b43dd;
+  height: 15px;
+  width: 15px;
+}
+
+.primaryCell {
+  color: var(--purple) !important;
+  position: relative;
+}
+
+.primaryCell strong {
+  color: var(--purple);
+  display: inline-block;
+  font-weight: 600;
+  max-width: calc(100% - 42px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.primaryCell > :global(.icon) {
+  color: #9ca4b2;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.primaryCell small {
+  color: #8d94a1;
+  display: block;
+  font-size: 10px;
+  margin-left: 38px;
+  margin-top: 1px;
+}
+
+.primaryCell.clickable {
+  cursor: pointer;
+}
+
+.primaryCell.clickable:hover strong {
+  text-decoration: underline;
+}
+
+.personAvatar {
+  align-items: center;
+  border-radius: 50%;
+  color: #fff;
+  display: inline-flex;
+  font-size: 9px;
+  font-weight: 700;
+  height: 29px;
+  justify-content: center;
+  margin-right: 8px;
+  vertical-align: middle;
+  width: 29px;
+}
+
+.cellLine {
+  display: block;
+  line-height: 18px;
+}
+
+.cellLine.placeholder {
+  color: var(--outline);
+  font-style: italic;
+}
+
+.accentCell {
+  color: var(--purple) !important;
+}
+
+.dataCard.companies td:nth-child(6) .cellLine {
+  background: var(--surface-high);
+  border-radius: 3px;
+  display: inline-block;
+  margin: 1px 2px;
+  padding: 2px 6px;
+}
+
+.dataCard.funds td[data-col="searcher-s-"] .cellLine {
+  background: var(--surface);
+  display: inline-block;
+  padding: 3px 8px;
+}
+
+.scoreValue {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.scoreValue.accent {
+  color: var(--purple);
+}
+
+.scoreSuffix {
+  color: var(--outline);
+  font-size: 11px;
+  margin-left: 2px;
+}
+
+.sortArrow {
+  background: transparent;
+  border: 0;
+  color: #9aa3b2;
+  cursor: pointer;
+  font-size: 12px;
+  margin-left: 5px;
+  padding: 0;
+  vertical-align: middle;
+}
+
+.sortArrow:hover {
+  color: #4b41ed;
+}
+
+.sortArrow.active {
+  color: #4b41ed;
+}
+
+/* Sticky row-actions column (the header cell keeps the table header's background). */
+.actionsCol,
+.actionsCell {
+  padding-right: 14px !important;
+  position: sticky;
+  right: 0;
+  text-align: right;
+  width: 132px !important;
+}
+
+.actionsCol {
+  background: #edf2fc;
+  box-shadow: inset 1px 0 0 #dde5f1;
+  z-index: 2;
+}
+
+.actionsCell {
+  background: inherit;
+  box-shadow: inset 1px 0 0 #e8edf4;
+  z-index: 1;
+}
+
+.dataCard.people .actionsCol,
+.dataCard.people .actionsCell {
+  width: 56px !important;
+}
+
+.rowMenuDots {
+  color: var(--outline);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.actionsCell button:hover .rowMenuDots {
+  color: var(--ink);
+}
+
+.rowActionsMenu {
+  min-width: 150px;
+}
+
+/* Footer: range, page size, pager */
+.dataFooter {
+  align-items: center;
+  background: var(--surface-low);
+  color: var(--outline);
+  display: flex;
+  font-size: 12px;
+  min-height: 45px;
+  padding: 0 16px;
+}
+
+.dataFooter > span + span,
+.dataFooter > span + .perPage {
+  border-left: 1px solid #dde5f2;
+  margin-left: 15px;
+  padding-left: 15px;
+}
+
+.perPage select {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  margin-left: 4px;
+}
+
+.perPage select:disabled {
+  color: var(--outline);
+  cursor: default;
+}
+
+.pager {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.pager button {
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  height: 30px;
+  min-width: 28px;
+}
+
+.pager .current {
+  background: var(--purple);
+  color: #fff;
+}
+
+@media (max-width: 1250px) {
+  .content {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .headActions :global(.light-action) {
+    display: none;
+  }
+}

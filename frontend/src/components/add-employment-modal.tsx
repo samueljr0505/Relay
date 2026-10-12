@@ -3,8 +3,11 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { Field, Section } from "@/components/person-form-shared";
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createEmployment, updateEmployment } from "@/features/people/api";
 import { Employment } from "@/features/people/types";
+import { cx } from "@/lib/cx";
 
 type EmploymentModalProps = {
   personId: string;
@@ -58,41 +61,33 @@ export default function EmploymentModal({ personId, employment, onClose, onSaved
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="employment-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="employment-title">{isEditing ? "Edit Employment" : "Add Employment"}</h2><p className="modal-subtitle">A job outside the ETA lifecycle</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <Section title="Details">
-              <Field label="Employer" htmlFor="emp-name" required>
-                <input id="emp-name" ref={nameRef} value={employerName} onChange={(event) => setEmployerName(event.target.value)} placeholder="e.g. McKinsey & Company" required />
+    <Modal size="wide" labelledBy="employment-title" onClose={onClose}>
+      <ModalHeader id="employment-title" title={isEditing ? "Edit Employment" : "Add Employment"} subtitle="A job outside the ETA lifecycle" onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <Section title="Details">
+            <Field label="Employer" htmlFor="emp-name" required>
+              <input id="emp-name" ref={nameRef} value={employerName} onChange={(event) => setEmployerName(event.target.value)} placeholder="e.g. McKinsey & Company" required />
+            </Field>
+            <Field label="Title" htmlFor="emp-title">
+              <input id="emp-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Associate" />
+            </Field>
+            <div className={cx(form.grid, form.two)}>
+              <Field label="Start Date" htmlFor="emp-start">
+                <input id="emp-start" type="date" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} />
               </Field>
-              <Field label="Title" htmlFor="emp-title">
-                <input id="emp-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Associate" />
+              <Field label="End Date" htmlFor="emp-end">
+                <input id="emp-end" type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} />
               </Field>
-              <div className="form-grid two">
-                <Field label="Start Date" htmlFor="emp-start">
-                  <input id="emp-start" type="date" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} />
-                </Field>
-                <Field label="End Date" htmlFor="emp-end">
-                  <input id="emp-end" type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} />
-                </Field>
-              </div>
-            </Section>
-            {submitError && <p className="form-error">{submitError}</p>}
-          </div>
-          <div className="add-person-footer">
-            <span className="footer-note">ⓘ Shows up in Employment History right away.</span>
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting || !employerName.trim()}>{submitting ? "Saving…" : isEditing ? "Save Changes" : "Add Employment"}</button>
             </div>
-          </div>
-        </form>
-      </section>
-    </div>
+          </Section>
+          {submitError && <p className={form.formError}>{submitError}</p>}
+        </ModalBody>
+        <ModalFooter note="ⓘ Shows up in Employment History right away.">
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting || !employerName.trim()}>{submitting ? "Saving…" : isEditing ? "Save Changes" : "Add Employment"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

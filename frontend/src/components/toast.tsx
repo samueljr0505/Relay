@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 
+import { cx } from "@/lib/cx";
+
+import styles from "./toast.module.css";
+
 type ToastMessage = { id: number; text: string; tone: "default" | "error" };
 
 let toasts: ToastMessage[] = [];
@@ -34,8 +38,8 @@ export function ToastHost() {
 
   if (!items.length) return null;
   return (
-    <div className="toast-stack">
-      {items.map((toast) => <div key={toast.id} className={`toast ${toast.tone === "error" ? "error" : ""}`}>{toast.text}</div>)}
+    <div className={styles.stack}>
+      {items.map((toast) => <div key={toast.id} className={cx(styles.toast, toast.tone === "error" && styles.error)}>{toast.text}</div>)}
     </div>
   );
 }

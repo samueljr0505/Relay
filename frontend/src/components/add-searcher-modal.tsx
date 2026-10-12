@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalHeader, ModalNote } from "@/components/ui/modal";
 import { fetchPeople, transitionLifecycle } from "@/features/people/api";
 import { PersonRecord } from "@/features/people/types";
 import { useActingTeamMember } from "@/features/people/view-preferences";
@@ -80,49 +82,41 @@ export default function AddSearcherModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide compact" role="dialog" aria-modal="true" aria-labelledby="add-searcher-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="add-searcher-title">Add Searcher</h2><p className="modal-subtitle">Link an existing person to {fund.name} as a searcher</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
+    <Modal size="compact" labelledBy="add-searcher-title" onClose={onClose}>
+      <ModalHeader id="add-searcher-title" title="Add Searcher" subtitle={<>Link an existing person to {fund.name} as a searcher</>} onClose={onClose} />
+      <ModalBody>
+        <div className={form.field}>
+          <label htmlFor="as-search">Search People</label>
+          <input id="as-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name…" />
         </div>
-        <div className="add-person-body">
-          <div className="form-field">
-            <label htmlFor="as-search">Search People</label>
-            <input id="as-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name…" />
-          </div>
-          {error && <p className="form-error">{error}</p>}
-          <div className="add-searcher-results">
-            {searching && <p className="footer-note">Searching…</p>}
-            {!searching && query.trim() && results.length === 0 && <p className="footer-note">No matches.</p>}
-            {results.map((person) => {
-              const alreadyLinked = existingSearcherIds.has(person.id);
-              return (
-                <div className="add-searcher-row" key={person.id}>
-                  <div>
-                    <strong>{person.first_name} {person.last_name}</strong>
-                    <span className="footer-note"> · {person.lifecycle_stage ? STAGE_LABEL[person.lifecycle_stage] : "Unknown"}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="light-action"
-                    disabled={alreadyLinked || submittingId === person.id}
-                    onClick={() => handleAdd(person)}
-                  >
-                    {alreadyLinked ? "Already linked" : submittingId === person.id ? "Adding…" : "Add"}
-                  </button>
+        {error && <p className={form.formError}>{error}</p>}
+        <div className={form.searchResults}>
+          {searching && <ModalNote>Searching…</ModalNote>}
+          {!searching && query.trim() && results.length === 0 && <ModalNote>No matches.</ModalNote>}
+          {results.map((person) => {
+            const alreadyLinked = existingSearcherIds.has(person.id);
+            return (
+              <div className={form.searchRow} key={person.id}>
+                <div>
+                  <strong>{person.first_name} {person.last_name}</strong>
+                  <ModalNote as="span"> · {person.lifecycle_stage ? STAGE_LABEL[person.lifecycle_stage] : "Unknown"}</ModalNote>
                 </div>
-              );
-            })}
-          </div>
+                <button
+                  type="button"
+                  className="light-action"
+                  disabled={alreadyLinked || submittingId === person.id}
+                  onClick={() => handleAdd(person)}
+                >
+                  {alreadyLinked ? "Already linked" : submittingId === person.id ? "Adding…" : "Add"}
+                </button>
+              </div>
+            );
+          })}
         </div>
-        <div className="add-person-footer">
-          <span className="footer-note">Can&apos;t find them? <button type="button" className="link-button" onClick={onCreateNew}>+ Create New Person</button></span>
-          <div className="modal-buttons">
-            <button type="button" className="light-action" onClick={onClose}>Close</button>
-          </div>
-        </div>
-      </section>
-    </div>
+      </ModalBody>
+      <ModalFooter note={<>Can&apos;t find them? <button type="button" className="link-button" onClick={onCreateNew}>+ Create New Person</button></>}>
+        <button type="button" className="light-action" onClick={onClose}>Close</button>
+      </ModalFooter>
+    </Modal>
   );
 }

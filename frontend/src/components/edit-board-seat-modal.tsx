@@ -2,7 +2,10 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { OrganizationRoleRecord, updateOrganizationRole } from "@/features/organizations/api";
+import { cx } from "@/lib/cx";
 
 export default function EditBoardSeatModal({
   role,
@@ -49,39 +52,32 @@ export default function EditBoardSeatModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal wide" role="dialog" aria-modal="true" aria-labelledby="edit-board-seat-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="edit-board-seat-title">Edit Board Seat</h2><p className="modal-subtitle">{role.person_name} at {companyName}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <div className="form-grid two">
-              <div className="form-field span-2">
-                <label htmlFor="ebs-title">Title</label>
-                <input id="ebs-title" type="text" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Chair, Independent Director" />
-              </div>
-              <div className="form-field">
-                <label htmlFor="ebs-start">Seat Started</label>
-                <input id="ebs-start" type="date" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
-              </div>
-              <div className="form-field">
-                <label htmlFor="ebs-end">Seat Ended</label>
-                <input id="ebs-end" type="date" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} />
-              </div>
+    <Modal size="wide" labelledBy="edit-board-seat-title" onClose={onClose}>
+      <ModalHeader id="edit-board-seat-title" title="Edit Board Seat" subtitle={<>{role.person_name} at {companyName}</>} onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <div className={cx(form.grid, form.two)}>
+            <div className={cx(form.field, form.span2)}>
+              <label htmlFor="ebs-title">Title</label>
+              <input id="ebs-title" type="text" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Chair, Independent Director" />
             </div>
-            <p className="field-hint">An end date retires the seat into Board History — the record is kept. Clear it to put them back on the board.</p>
-            {error && <p className="form-error">{error}</p>}
-          </div>
-          <div className="add-person-footer">
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Save changes"}</button>
+            <div className={form.field}>
+              <label htmlFor="ebs-start">Seat Started</label>
+              <input id="ebs-start" type="date" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
+            </div>
+            <div className={form.field}>
+              <label htmlFor="ebs-end">Seat Ended</label>
+              <input id="ebs-end" type="date" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} />
             </div>
           </div>
-        </form>
-      </section>
-    </div>
+          <p className={form.fieldHint}>An end date retires the seat into Board History — the record is kept. Clear it to put them back on the board.</p>
+          {error && <p className={form.formError}>{error}</p>}
+        </ModalBody>
+        <ModalFooter>
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Save changes"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

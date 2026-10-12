@@ -1,0 +1,50 @@
+/* Endurance lead picker: chips for chosen team members plus an "+ Add lead" menu. */
+.leadsPicker {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #d5deeb;
+  border-radius: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 38px;
+  padding: 5px;
+}
+
+.leadChip {
+  align-items: center;
+  background: var(--surface-low);
+  border-radius: 4px;
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 5px;
+  padding: 3px 6px 3px 3px;
+}
+
+.leadChip button {
+  background: transparent;
+  border: 0;
+  color: var(--outline);
+  font-size: 13px;
+  line-height: 1;
+  padding: 0;
+}
+
+.leadChip button:hover {
+  color: #a04c3e;
+}
+
+.leadAvatar {
+  align-items: center;
+  background: var(--lavender);
+  border-radius: 50%;
+  color: var(--lavender-ink);
+  display: flex;
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 700;
+  height: 18px;
+  justify-content: center;
+  width: 18px;
+}

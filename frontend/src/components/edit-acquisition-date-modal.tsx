@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { updateAcquisitionDate } from "@/features/operating-companies/api";
 import { localIsoDate } from "@/features/people/lifecycle";
 import { useActingTeamMember } from "@/features/people/view-preferences";
@@ -55,29 +57,22 @@ export default function EditAcquisitionDateModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="edit-acq-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="edit-acq-title">{currentDate ? "Correct Acquisition Date" : "Set Acquisition Date"}</h2><p className="modal-subtitle">{companyName}{fundName ? ` · acquired by ${fundName}` : ""}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <div className="form-field">
-              <label htmlFor="ead-date">Acquired On</label>
-              <input id="ead-date" type="date" value={acquiredOn} max={localIsoDate()} onChange={(event) => setAcquiredOn(event.target.value)} />
-            </div>
-            <p className="field-hint">This also updates the fund&apos;s search end date and the dates on the searchers&apos; move to operator, wherever those were empty or held the old date.</p>
-            {error && <p className="form-error">{error}</p>}
+    <Modal size="compact" labelledBy="edit-acq-title" onClose={onClose}>
+      <ModalHeader id="edit-acq-title" title={currentDate ? "Correct Acquisition Date" : "Set Acquisition Date"} subtitle={`${companyName}${fundName ? ` · acquired by ${fundName}` : ""}`} onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <div className={form.field}>
+            <label htmlFor="ead-date">Acquired On</label>
+            <input id="ead-date" type="date" value={acquiredOn} max={localIsoDate()} onChange={(event) => setAcquiredOn(event.target.value)} />
           </div>
-          <div className="add-person-footer">
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Save date"}</button>
-            </div>
-          </div>
-        </form>
-      </section>
-    </div>
+          <p className={form.fieldHint}>This also updates the fund&apos;s search end date and the dates on the searchers&apos; move to operator, wherever those were empty or held the old date.</p>
+          {error && <p className={form.formError}>{error}</p>}
+        </ModalBody>
+        <ModalFooter>
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Save date"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

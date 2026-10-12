@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
+import form from "@/components/ui/form.module.css";
+import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { exitOperatingCompany } from "@/features/operating-companies/api";
 import { localIsoDate } from "@/features/people/lifecycle";
 import { useActingTeamMember } from "@/features/people/view-preferences";
@@ -62,40 +64,33 @@ export default function ExitCompanyModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="stitch-modal" role="dialog" aria-modal="true" aria-labelledby="exit-company-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-title">
-          <div><h2 id="exit-company-title">Mark as Exited</h2><p className="modal-subtitle">{companyName}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="add-person-form">
-          <div className="add-person-body">
-            <div className="form-field">
-              <label htmlFor="ec-date">Exited On</label>
-              <input id="ec-date" type="date" value={exitedOn} max={localIsoDate()} onChange={(event) => setExitedOn(event.target.value)} />
-              <span className="field-hint">Clear the date if it isn&apos;t known.</span>
-            </div>
-            <div className="checkbox-group">
-              <label className="checkbox-option">
-                <input type="checkbox" checked={endOperators} disabled={operatorCount === 0} onChange={(event) => setEndOperators(event.target.checked)} />
-                <span>{operatorCount === 0 ? "No current operators to end" : `End ${operatorCount} current operator${operatorCount === 1 ? "" : "s"} — they become Former Operators`}</span>
-              </label>
-              <label className="checkbox-option">
-                <input type="checkbox" checked={seatsEnabled && endBoardSeats} disabled={!seatsEnabled} onChange={(event) => setEndBoardSeats(event.target.checked)} />
-                <span>{boardSeatCount === 0 ? "No open board seats to end" : !hasDate ? "Enter an exit date to end board seats" : `End ${boardSeatCount} open board seat${boardSeatCount === 1 ? "" : "s"} — kept in Board History`}</span>
-              </label>
-            </div>
-            <p className="field-hint">Nothing is deleted. You can reactivate the company later; people and seats ended here keep their history.</p>
-            {error && <p className="form-error">{error}</p>}
+    <Modal size="compact" labelledBy="exit-company-title" onClose={onClose}>
+      <ModalHeader id="exit-company-title" title="Mark as Exited" subtitle={companyName} onClose={onClose} />
+      <ModalForm onSubmit={handleSubmit}>
+        <ModalBody>
+          <div className={form.field}>
+            <label htmlFor="ec-date">Exited On</label>
+            <input id="ec-date" type="date" value={exitedOn} max={localIsoDate()} onChange={(event) => setExitedOn(event.target.value)} />
+            <span className={form.fieldHint}>Clear the date if it isn&apos;t known.</span>
           </div>
-          <div className="add-person-footer">
-            <div className="modal-buttons">
-              <button type="button" className="light-action" onClick={onClose}>Cancel</button>
-              <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Mark as Exited"}</button>
-            </div>
+          <div className={form.checkboxGroup}>
+            <label className={form.checkboxOption}>
+              <input type="checkbox" checked={endOperators} disabled={operatorCount === 0} onChange={(event) => setEndOperators(event.target.checked)} />
+              <span>{operatorCount === 0 ? "No current operators to end" : `End ${operatorCount} current operator${operatorCount === 1 ? "" : "s"} — they become Former Operators`}</span>
+            </label>
+            <label className={form.checkboxOption}>
+              <input type="checkbox" checked={seatsEnabled && endBoardSeats} disabled={!seatsEnabled} onChange={(event) => setEndBoardSeats(event.target.checked)} />
+              <span>{boardSeatCount === 0 ? "No open board seats to end" : !hasDate ? "Enter an exit date to end board seats" : `End ${boardSeatCount} open board seat${boardSeatCount === 1 ? "" : "s"} — kept in Board History`}</span>
+            </label>
           </div>
-        </form>
-      </section>
-    </div>
+          <p className={form.fieldHint}>Nothing is deleted. You can reactivate the company later; people and seats ended here keep their history.</p>
+          {error && <p className={form.formError}>{error}</p>}
+        </ModalBody>
+        <ModalFooter>
+          <button type="button" className="light-action" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dark-action" disabled={submitting}>{submitting ? "Saving…" : "Mark as Exited"}</button>
+        </ModalFooter>
+      </ModalForm>
+    </Modal>
   );
 }

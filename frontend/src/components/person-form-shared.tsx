@@ -2,7 +2,10 @@
 
 import { ReactNode, useState } from "react";
 
-import Dropdown from "@/components/dropdown";
+import Dropdown, { MenuHeading } from "@/components/dropdown";
+import form from "@/components/ui/form.module.css";
+
+import styles from "./person-form-shared.module.css";
 
 export const MBA_SCHOOLS = ["Stanford GSB", "Harvard Business School", "Wharton", "Kellogg (Northwestern)", "Booth (Chicago)", "Columbia Business School", "MIT Sloan", "Tuck (Dartmouth)"];
 export const COUNTRIES = ["United States", "United Kingdom", "Canada", "Germany", "France", "Spain"];
@@ -31,8 +34,8 @@ export function isValidLinkedIn(raw: string): boolean {
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="form-section">
-      <div className="form-section-head"><span>{title}</span><i /></div>
+    <div className={form.section}>
+      <div className={form.sectionHead}><span>{title}</span><i /></div>
       {children}
     </div>
   );
@@ -40,10 +43,10 @@ export function Section({ title, children }: { title: string; children: ReactNod
 
 export function Field({ label, htmlFor, required, error, children }: { label: string; htmlFor: string; required?: boolean; error?: string; children: ReactNode }) {
   return (
-    <div className="form-field">
-      <label htmlFor={htmlFor}>{label}{required && <span className="required-mark">*</span>}</label>
+    <div className={form.field}>
+      <label htmlFor={htmlFor}>{label}{required && <span className={form.requiredMark}>*</span>}</label>
       {children}
-      {error && <p className="field-error">{error}</p>}
+      {error && <p className={form.fieldError}>{error}</p>}
     </div>
   );
 }
@@ -52,22 +55,22 @@ export function LeadsPicker({ id, selected, onToggle }: { id: string; selected: 
   const [open, setOpen] = useState(false);
   const available = ENDURANCE_ROSTER.filter((lead) => !selected.includes(lead.name));
   return (
-    <div className="leads-picker" id={id}>
+    <div className={styles.leadsPicker} id={id}>
       {selected.map((name) => {
         const lead = ENDURANCE_ROSTER.find((entry) => entry.name === name);
         return (
-          <span className="lead-chip" key={name}>
-            <span className="lead-avatar">{lead?.initials ?? name.slice(0, 2).toUpperCase()}</span>
+          <span className={styles.leadChip} key={name}>
+            <span className={styles.leadAvatar}>{lead?.initials ?? name.slice(0, 2).toUpperCase()}</span>
             {name}
             <button type="button" onClick={() => onToggle(name)} aria-label={`Remove ${name}`}>×</button>
           </span>
         );
       })}
-      <Dropdown open={open} onToggle={() => setOpen((current) => !current)} onDismiss={() => setOpen(false)} label={<>+ Add lead</>}>
-        {available.length === 0 && <p className="menu-heading">Everyone is already added.</p>}
+      <Dropdown variant="link" open={open} onToggle={() => setOpen((current) => !current)} onDismiss={() => setOpen(false)} label={<>+ Add lead</>}>
+        {available.length === 0 && <MenuHeading>Everyone is already added.</MenuHeading>}
         {available.map((lead) => (
           <button type="button" key={lead.name} onClick={() => { onToggle(lead.name); setOpen(false); }}>
-            <span className="lead-avatar">{lead.initials}</span>{lead.name}
+            <span className={styles.leadAvatar}>{lead.initials}</span>{lead.name}
           </button>
         ))}
       </Dropdown>

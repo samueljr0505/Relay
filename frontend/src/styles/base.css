@@ -1,0 +1,68 @@
+/* Element defaults and the few utilities every component may use. Component styles live in each
+   component's own `*.module.css`, not here. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: #f8faff;
+  color: var(--ink);
+  font-family: var(--font-inter), Arial, Helvetica, sans-serif;
+  margin: 0;
+  min-width: 1120px;
+}
+
+@media (max-width: 1250px) {
+  body {
+    min-width: 0;
+  }
+}
+
+button,
+input {
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Inline SVG icons (see the `Icon` components). */
+.icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+
+/* Material Symbols ligature icons (see the `Sym` components). */
+.icon-sym {
+  font-family: "Material Symbols Outlined";
+  font-weight: normal;
+  font-style: normal;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20;
+  line-height: 1;
+  vertical-align: middle;
+  display: inline-block;
+}
+
+/* Hidden visually but still announced by screen readers. */
+.visually-hidden {
+  border: 0;
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}

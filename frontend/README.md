@@ -20,6 +20,31 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Styling
+
+Component styles live in a CSS Module next to the component (`person-detail.tsx` → `person-detail.module.css`). Global CSS is limited to what genuinely applies everywhere:
+
+| File | What belongs there |
+|---|---|
+| `src/app/globals.css` | Imports only: Tailwind and the files below |
+| `src/styles/tokens.css` | Design tokens (`--ink`, `--purple`, …) |
+| `src/styles/base.css` | Element defaults and app-wide utilities (`.icon`, `.icon-sym`, `.visually-hidden`) |
+| `src/styles/actions.css` | Shared button/link looks (`light-action`, `dark-action`, `danger-action`, `link-button`, `linkedin-link`) |
+
+Shared building blocks are components, not class names to copy:
+
+- `components/ui/modal.tsx`: `Modal`, `ModalHeader`, `ModalForm`, `ModalBody`, `ModalFooter`, `ModalButtons`, `ModalNote`
+- `components/ui/confirm-dialog.tsx`: "Are you sure?" dialogs
+- `components/ui/form.module.css`: form grids, fields, hints, errors (`import form from "@/components/ui/form.module.css"`)
+- `components/ui/stage-pill.tsx`, `components/dropdown.tsx` (`variant`, `MenuItem`, `MenuHeading`)
+- `components/detail/detail.module.css`: layout shared by the three detail pages
+
+Rules that keep styles independent of load order (Next.js may order CSS chunks differently in production):
+
+- Don't style another component's internals from outside. Add a prop (e.g. `Dropdown`'s `variant`) instead.
+- When a component must override a shared default, win on specificity, not on file order. Container defaults in `:where()` (see `modal.module.css`) make that easy.
+- Combine classes with `cx()` from `@/lib/cx`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
