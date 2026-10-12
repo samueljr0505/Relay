@@ -13,6 +13,9 @@
   border: 1px solid #dfe5ee;
   border-radius: 5px;
   box-shadow: 0 22px 70px #19284633;
+  max-height: calc(100dvh - 2 * var(--space-4));
+  max-width: calc(100vw - 2 * var(--space-4));
+  overflow-y: auto;
   padding: 24px;
   width: 420px;
 }

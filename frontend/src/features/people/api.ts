@@ -157,6 +157,8 @@ export type LifecycleTransitionPayload = {
   prospect_score?: number | null;
   /** YYYY-MM-DD in the user's local calendar. */
   effective_on?: string | null;
+  /** The date genuinely isn't known: record the move undated instead of defaulting to today. */
+  date_unknown?: boolean;
   note?: string | null;
   /** Whichever Team Member the CRM is "acting as" — there's no login system to pull this from. */
   actor_id?: string | null;

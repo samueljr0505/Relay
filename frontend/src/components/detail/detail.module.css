@@ -678,3 +678,73 @@ button.relationshipCardTitle:hover {
     display: none;
   }
 }
+
+/* Operating company page: breadcrumb, single-column grids and inline action rows. */
+.breadcrumbLink {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--purple);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: var(--space-1);
+  padding: 0;
+}
+
+.breadcrumbLink:hover {
+  text-decoration: underline;
+}
+
+.breadcrumbCurrent {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.summaryGrid.single,
+.dossierRows.single {
+  grid-template-columns: 1fr;
+}
+
+.pushEnd {
+  margin-left: auto;
+}
+
+.cardHead.spaced {
+  margin-top: 18px;
+}
+
+.hintSpaced {
+  margin-bottom: var(--space-3);
+}
+
+.toolbar {
+  align-items: center;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.inlineActions {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+button.relationshipCardTitle.inline {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+button.relationshipCardTitle.strong {
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.activityTypeLabel {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+}

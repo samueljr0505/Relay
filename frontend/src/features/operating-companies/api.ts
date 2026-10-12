@@ -96,3 +96,55 @@ export async function createOperatingCompany(payload: OperatingCompanyCreatePayl
   }
   return response.json();
 }
+
+async function sendEvent(path: string, init: RequestInit, fallback: string): Promise<OrganizationRecord> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}${path}`, init);
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => null))?.detail;
+    throw new Error(typeof detail === "string" ? detail : fallback);
+  }
+  return response.json();
+}
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+/** Records or corrects the date the company was acquired; carries through to the fund and operators. */
+export function updateAcquisitionDate(organizationId: string, acquiredOn: string, actorId: string | null): Promise<OrganizationRecord> {
+  return sendEvent(
+    `/api/operating-companies/${organizationId}/acquisition`,
+    { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ acquired_on: acquiredOn, actor_id: actorId }) },
+    "Could not save the acquisition date.",
+  );
+}
+
+/** Undoes a mistaken acquisition: searchers it promoted go back to searching and the fund is unlinked. */
+export function undoAcquisition(organizationId: string, actorId: string | null): Promise<OrganizationRecord> {
+  const query = actorId ? `?actor_id=${encodeURIComponent(actorId)}` : "";
+  return sendEvent(`/api/operating-companies/${organizationId}/acquisition${query}`, { method: "DELETE" }, "Could not undo this acquisition.");
+}
+
+export type ExitPayload = {
+  /** Empty when the exit date isn't known. */
+  exited_on: string | null;
+  end_operators: boolean;
+  end_board_seats: boolean;
+  actor_id: string | null;
+};
+
+/** Marks the company Exited, optionally ending its operators and board seats in the same step. */
+export function exitOperatingCompany(organizationId: string, payload: ExitPayload): Promise<OrganizationRecord> {
+  return sendEvent(
+    `/api/operating-companies/${organizationId}/exit`,
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(payload) },
+    "Could not mark this company as exited.",
+  );
+}
+
+export function reactivateOperatingCompany(organizationId: string): Promise<OrganizationRecord> {
+  return sendEvent(`/api/operating-companies/${organizationId}/reactivate`, { method: "POST" }, "Could not reactivate this company.");
+}

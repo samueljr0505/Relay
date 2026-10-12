@@ -61,6 +61,8 @@ class OrganizationRead(BaseModel):
     # Set only by the acquisition workflow (see `link_operating_company`), never directly editable
     # here — not included in OrganizationCreate/Update.
     acquired_on: date | None
+    # Set only by the exit workflow; empty while active or when the date is unknown.
+    exited_on: date | None
     created_at: datetime
     updated_at: datetime
 

@@ -336,6 +336,16 @@ class Organization(TimestampMixin, Base):
             "acquired_on IS NULL OR parent_organization_id IS NOT NULL",
             name="ck_organizations_acquired_on_requires_parent",
         ),
+        # An exit date only means something for an organization that has exited, and cannot
+        # precede the acquisition it follows.
+        CheckConstraint(
+            "exited_on IS NULL OR status = 'exited'",
+            name="ck_organizations_exited_on_requires_exited_status",
+        ),
+        CheckConstraint(
+            "acquired_on IS NULL OR exited_on IS NULL OR exited_on >= acquired_on",
+            name="ck_organizations_exited_after_acquired",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -363,6 +373,9 @@ class Organization(TimestampMixin, Base):
     # that acquired it — see `link_operating_company`/`unlink_operating_company`. Meaningless for
     # any organization without a `parent_organization_id`.
     acquired_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # When an operating company exited, if known. Only ever set alongside status "exited" — see
+    # `exit_operating_company`. Unknown stays NULL rather than being guessed.
+    exited_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     @property
     def headquarters_display(self) -> str | None:

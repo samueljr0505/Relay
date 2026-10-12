@@ -276,3 +276,33 @@
     grid-column: 1 / -1;
   }
 }
+
+.checkboxGroup {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* `.checkboxGroup .checkboxOption` outranks the modal's `:where(label)` / `:where(input)` defaults. */
+.checkboxGroup .checkboxOption {
+  align-items: flex-start;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  font-weight: 400;
+  gap: var(--space-2);
+}
+
+.checkboxGroup .checkboxOption input {
+  accent-color: var(--purple);
+  flex: 0 0 auto;
+  height: auto;
+  margin: 2px 0 0;
+  padding: 0;
+  width: auto;
+}
+
+.checkboxGroup .checkboxOption:has(input:disabled) {
+  color: var(--outline);
+  cursor: default;
+}

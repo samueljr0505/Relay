@@ -66,3 +66,7 @@
 .linkedin-link:hover {
   text-decoration: underline;
 }
+
+.link-button--danger {
+  color: var(--danger-ink);
+}

@@ -46,7 +46,8 @@ type ModalHeaderProps = {
   subtitle?: ReactNode;
   /** Small uppercase label above the title, e.g. "CONFIRM DELETE". */
   eyebrow?: ReactNode;
-  onClose: () => void;
+  /** Omit for a dialog that must be answered, which then shows no close button. */
+  onClose?: () => void;
   closeDisabled?: boolean;
 };
 
@@ -58,7 +59,7 @@ export function ModalHeader({ id, title, subtitle, eyebrow, onClose, closeDisabl
         <h2 id={id}>{title}</h2>
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
       </div>
-      <button type="button" onClick={onClose} aria-label="Close" disabled={closeDisabled}>×</button>
+      {onClose && <button type="button" onClick={onClose} aria-label="Close" disabled={closeDisabled}>×</button>}
     </div>
   );
 }

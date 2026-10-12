@@ -29,6 +29,7 @@ class OperatingCompanyListItem(BaseModel):
     parent_organization_id: UUID | None
     parent_organization_name: str | None
     acquired_on: date | None
+    exited_on: date | None
     operators: list[OperatorRead]
     investor_count: int
     # Distinct investor names. The list shows only the count, but search and filters match on these.
@@ -58,6 +59,24 @@ class OperatingCompanyCreate(BaseModel):
     # The close date, if known. Left empty it stays unknown — never defaulted to today.
     acquired_on: date | None = None
     # The CRM user recording it, for the acquisition's activity record.
+    actor_id: UUID | None = None
+
+
+class AcquisitionDateUpdate(BaseModel):
+    """Records or corrects the date a company was acquired."""
+
+    acquired_on: date
+    actor_id: UUID | None = None
+
+
+class OperatingCompanyExitRequest(BaseModel):
+    """Marks a company Exited. `exited_on` may be left empty when it isn't known."""
+
+    exited_on: date | None = None
+    # Also end the company's current operators (they become Former Operators)...
+    end_operators: bool = False
+    # ...and its open board seats (needs an exit date).
+    end_board_seats: bool = False
     actor_id: UUID | None = None
 
 

@@ -19,6 +19,15 @@
   --lavender-dim: #c3c0ff;
   --lavender-ink: #0f0069;
   --lavender-ink-dim: #3323cc;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --danger-ink: #a04c3e;
+  --danger-surface: #fff0ed;
+  --danger-line: #f0c5bb;
+  --focus-ring: 0 0 0 3px #4b42e71c;
+  --radius-sm: 3px;
 }
 
 @theme inline {
