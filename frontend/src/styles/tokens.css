@@ -28,6 +28,11 @@
   --danger-line: #f0c5bb;
   --focus-ring: 0 0 0 3px #4b42e71c;
   --radius-sm: 3px;
+  /* Layers for everything positioned on <body>, lowest to highest. A dropdown menu is portaled to
+     <body> (see dropdown.tsx), so it must sit above a modal it was opened from. */
+  --z-modal: 10;
+  --z-popover: 20;
+  --z-toast: 100;
 }
 
 @theme inline {
