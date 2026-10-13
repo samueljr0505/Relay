@@ -164,3 +164,31 @@ async def test_unknown_opportunity_or_search_fund_is_a_404(client: AsyncClient) 
         await client.patch(f"/api/opportunities/{MISSING_ID}", json={"notes": "x"})
     ).status_code == 404
     assert (await client.delete(f"/api/opportunities/{MISSING_ID}")).status_code == 404
+
+
+async def test_a_past_pursuit_of_an_already_acquired_company_can_be_recorded(
+    client: AsyncClient,
+) -> None:
+    winner = await create_org(client, "Summit", "search_fund")
+    passed = await create_org(client, "Harbor", "search_fund")
+    company = (
+        await client.post(
+            "/api/operating-companies",
+            json={"name": "ABC Fire", "search_fund_id": winner["id"], "acquired_on": "2025-09-01"},
+        )
+    ).json()
+
+    recorded = await client.post(
+        f"/api/search-funds/{passed['id']}/opportunities",
+        json={"target_company_id": company["id"], "stage": "passed", "notes": "Priced too high"},
+    )
+    assert recorded.status_code == 201, recorded.text
+
+    pipeline = await client.get(f"/api/operating-companies/{company['id']}/opportunities")
+    assert pipeline.status_code == 200, pipeline.text
+    assert [(row["search_fund_name"], row["stage"]) for row in pipeline.json()] == [
+        ("Harbor", "passed")
+    ]
+    # Recording the pursuit changes nothing about who actually owns the company.
+    unchanged = (await client.get(f"/api/organizations/{company['id']}")).json()
+    assert unchanged["parent_organization_id"] == winner["id"]

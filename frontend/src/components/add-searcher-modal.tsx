@@ -86,8 +86,8 @@ export default function AddSearcherModal({
       <ModalHeader id="add-searcher-title" title="Add Searcher" subtitle={<>Link an existing person to {fund.name} as a searcher</>} onClose={onClose} />
       <ModalBody>
         <div className={form.field}>
-          <label htmlFor="as-search">Search People</label>
-          <input id="as-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name…" />
+          <label htmlFor="as-search">Person</label>
+          <input id="as-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search people..." />
         </div>
         {error && <p className={form.formError}>{error}</p>}
         <div className={form.searchResults}>

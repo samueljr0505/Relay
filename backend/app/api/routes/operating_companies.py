@@ -261,12 +261,16 @@ async def update_acquisition_date(
 async def undo_company_acquisition(
     organization_id: UUID,
     actor_id: UUID | None = None,
+    remove_ownership: bool = False,
     session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     """Undoes a mistaken acquisition: searchers it promoted return to searching, the company is
-    unlinked, and the fund goes back to Searching if it was its only company."""
+    unlinked, and the fund goes back to Searching if it was its only company. The fund's recorded
+    ownership stake is kept unless `remove_ownership` is true."""
     company = await require_operating_company(organization_id, session)
-    return await commit_event(session, company, undo_acquisition, actor_id)
+    return await commit_event(
+        session, company, undo_acquisition, actor_id, remove_ownership=remove_ownership
+    )
 
 
 @router.post("/operating-companies/{organization_id}/exit", response_model=OrganizationRead)
