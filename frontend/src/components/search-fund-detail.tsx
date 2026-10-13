@@ -779,8 +779,12 @@ export default function SearchFundDetail({
                         <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}>
                           <Sym name={INTERACTION_ICON[item.interaction_type]} size={13} />
                           {titleCase(item.interaction_type)}
-                          {" · "}
-                          <button type="button" className={detail.relationshipCardTitle} style={{ fontSize: "inherit", fontWeight: 700 }} onClick={() => onOpenPerson(item.person_id)}>{item.person_name}</button>
+                          {item.person_id && (
+                            <>
+                              {" · "}
+                              <button type="button" className={detail.relationshipCardTitle} style={{ fontSize: "inherit", fontWeight: 700 }} onClick={() => onOpenPerson(item.person_id!)}>{item.person_name}</button>
+                            </>
+                          )}
                         </b>
                         <span className={detail.activityStreamActions}>
                           <span>{relativeTime(item.occurred_at)}</span>

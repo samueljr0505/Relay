@@ -4,14 +4,16 @@ import { useEffect, useRef, useState } from "react";
 
 import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader, ModalNote } from "@/components/ui/modal";
-import { fetchPeople, transitionLifecycle } from "@/features/people/api";
+import { addOperator } from "@/features/operating-companies/api";
+import { fetchPeople } from "@/features/people/api";
 import { localIsoDate } from "@/features/people/lifecycle";
 import { PersonRecord } from "@/features/people/types";
 import { useActingTeamMember } from "@/features/people/view-preferences";
 import { cx } from "@/lib/cx";
 
-/** Makes an existing person an operator of the company, using the same lifecycle transition as
- * everywhere else. If they are a searcher, this is also what records their fund's acquisition. */
+/** Makes an existing person an operator of the company. That only records the operator
+ * relationship. A searcher is the exception worth a decision: their fund hasn't acquired the
+ * company yet, so adding them is refused until the acquisition is explicitly confirmed here. */
 export default function AddOperatorModal({
   companyId,
   companyName,
@@ -33,6 +35,7 @@ export default function AddOperatorModal({
   const [searching, setSearching] = useState(false);
   const [startedOn, setStartedOn] = useState("");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const existingIds = new Set(currentOperatorIds);
 
@@ -64,15 +67,14 @@ export default function AddOperatorModal({
     return () => { cancelled = true; controller.abort(); };
   }, [query]);
 
-  async function handleAdd(person: PersonRecord) {
+  async function handleAdd(person: PersonRecord, recordAcquisition: boolean) {
     setSubmittingId(person.id);
     setError("");
     try {
-      await transitionLifecycle(person.id, {
-        stage: "operator",
-        organization_id: companyId,
-        effective_on: startedOn || null,
-        date_unknown: !startedOn,
+      await addOperator(companyId, {
+        person_id: person.id,
+        started_on: startedOn || null,
+        record_acquisition: recordAcquisition,
         actor_id: actingTeamMemberId,
       });
       onAdded();
@@ -95,8 +97,8 @@ export default function AddOperatorModal({
               <span className={form.fieldHint}>Leave blank if the start date isn&apos;t known.</span>
             </div>
             <div className={form.field}>
-              <label htmlFor="ao-search">Search People</label>
-              <input id="ao-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name…" />
+              <label htmlFor="ao-search">Person</label>
+              <input id="ao-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search people..." />
             </div>
           </div>
           {error && <p className={form.formError}>{error}</p>}
@@ -105,18 +107,39 @@ export default function AddOperatorModal({
             {!searching && query.trim() && results.length === 0 && <ModalNote>No matches.</ModalNote>}
             {results.map((person) => {
               const alreadyOperating = existingIds.has(person.id);
+              const isSearcher = person.lifecycle_stage === "searcher";
+              const fundName = person.lifecycle.find((period) => period.is_current)?.organization_name ?? "their search fund";
               return (
-                <div className={form.searchRow} key={person.id}>
-                  <strong>{person.first_name} {person.last_name}</strong>
-                  <button type="button" className="light-action" disabled={alreadyOperating || submittingId === person.id} onClick={() => handleAdd(person)}>
-                    {alreadyOperating ? "Already an operator" : submittingId === person.id ? "Adding…" : "Add"}
-                  </button>
+                <div key={person.id}>
+                  <div className={form.searchRow}>
+                    <strong>{person.first_name} {person.last_name}</strong>
+                    <button
+                      type="button"
+                      className="light-action"
+                      disabled={alreadyOperating || submittingId === person.id}
+                      onClick={() => (isSearcher ? setConfirmingId(person.id) : handleAdd(person, false))}
+                    >
+                      {alreadyOperating ? "Already an operator" : submittingId === person.id ? "Adding…" : "Add"}
+                    </button>
+                  </div>
+                  {confirmingId === person.id && !alreadyOperating && (
+                    <div className={form.confirmPanel}>
+                      <p>
+                        {person.first_name} is a searcher at {fundName}. Adding them as an operator of {companyName} also records {fundName}&apos;s
+                        acquisition of {companyName}{startedOn ? ` on ${startedOn}` : " (date unknown)"}.
+                      </p>
+                      <div className={form.confirmActions}>
+                        <button type="button" className="light-action" onClick={() => setConfirmingId(null)}>Cancel</button>
+                        <button type="button" className="dark-action" disabled={submittingId === person.id} onClick={() => handleAdd(person, true)}>Record acquisition and add</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
         </ModalBody>
-        <ModalFooter note="ⓘ If they're a searcher, this records their fund's acquisition of the company too.">
+        <ModalFooter note="ⓘ This records the operator relationship only. A searcher's fund acquisition is recorded separately and needs your confirmation.">
           <button type="button" className="light-action" onClick={onClose}>Close</button>
         </ModalFooter>
       </ModalForm>

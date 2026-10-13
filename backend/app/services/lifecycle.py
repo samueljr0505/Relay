@@ -91,6 +91,9 @@ class Transition:
     # The date genuinely isn't known (an acquisition recorded without one): leave the period
     # dates empty rather than defaulting them to today.
     date_unknown: bool = False
+    # Set only when the move is one searcher being promoted as part of an acquisition that is being
+    # recorded right now, so it is logged as part of that acquisition.
+    part_of_acquisition: bool = False
 
 
 async def _load_organizations(
@@ -190,6 +193,7 @@ async def _promote_fellow_searchers(
                 effective_on=effective_on,
                 actor_id=actor_id,
                 date_unknown=effective_on is None,
+                part_of_acquisition=True,
             ),
         )
 
@@ -202,7 +206,7 @@ async def link_operating_company(
     *,
     exclude_person_id: UUID | None = None,
     actor_id: UUID | None = None,
-) -> None:
+) -> bool:
     """Makes `operating_company` a child of the search fund, marks the fund Acquired, and moves
     every other current searcher at that fund to Operator there too (see
     `_promote_fellow_searchers`). Does not commit.
@@ -216,9 +220,11 @@ async def link_operating_company(
     `effective_on` is the deal close date when it is known. When it isn't, it stays unknown (None)
     everywhere it would have been recorded — the company's `acquired_on`, the fund's
     `search_end_date`, and the promoted searchers' period dates — instead of being faked as today.
+
+    Returns whether an acquisition was actually recorded (False when the pair was already linked).
     """
     if operating_company.parent_organization_id == search_fund_id:
-        return
+        return False
     if operating_company.parent_organization_id is not None:
         raise LifecycleError(
             f"{operating_company.name} is already linked to another parent organization.",
@@ -242,6 +248,7 @@ async def link_operating_company(
         exclude_person_id=exclude_person_id,
         actor_id=actor_id,
     )
+    return True
 
 
 async def record_acquisition(
@@ -499,7 +506,7 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         and current.organization_id is not None
         and organization is not None
     ):
-        await link_operating_company(
+        recorded = await link_operating_company(
             session,
             current.organization_id,
             organization,
@@ -507,15 +514,16 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
             exclude_person_id=person.id,
             actor_id=move.actor_id,
         )
-        fund = await session.get(Organization, current.organization_id)
-        await log_lifecycle_activity(
-            session,
-            person.id,
-            [fund, organization] if fund is not None else [organization],
-            f"Acquisition recorded: acquired {organization.name}. "
-            f"{person.first_name} {person.last_name} transitioned from Searcher to Operator.",
-            move.actor_id,
-        )
+        if recorded or move.part_of_acquisition:
+            fund = await session.get(Organization, current.organization_id)
+            await log_lifecycle_activity(
+                session,
+                person.id,
+                [fund, organization] if fund is not None else [organization],
+                f"Acquisition recorded: acquired {organization.name}. "
+                f"{person.first_name} {person.last_name} transitioned from Searcher to Operator.",
+                move.actor_id,
+            )
     elif (
         current.stage == Stage.SEARCHER
         and move.stage == Stage.PROSPECT

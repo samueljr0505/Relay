@@ -94,8 +94,8 @@ export default function AddBoardMemberModal({
             <input id="abm-start" type="date" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
           </div>
           <div className={cx(form.field, form.span2)}>
-            <label htmlFor="abm-search">Search People</label>
-            <input id="abm-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name…" />
+            <label htmlFor="abm-search">Person</label>
+            <input id="abm-search" ref={searchRef} type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search people..." />
           </div>
         </div>
         {error && <p className={form.formError}>{error}</p>}

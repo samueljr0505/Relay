@@ -101,6 +101,17 @@ class OperatorPeriodRead(BaseModel):
     is_current: bool
 
 
+class OperatorAddRequest(BaseModel):
+    """Makes an existing person an operator of the company. `started_on` may be left empty when it
+    isn't known. A person who is currently a searcher can only be added with
+    `record_acquisition` set — it is what confirms their fund's acquisition of this company."""
+
+    person_id: UUID
+    started_on: date | None = None
+    record_acquisition: bool = False
+    actor_id: UUID | None = None
+
+
 class OperatorDatesUpdate(BaseModel):
     """Corrects when someone started and/or stopped operating the company. Only keys that are sent
     change: omit one to leave it, send `null` to mark it unknown."""

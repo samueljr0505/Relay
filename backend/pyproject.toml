@@ -37,7 +37,7 @@ select = ["E4", "E7", "E9", "F", "B"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI declares dependencies and parameters as call defaults by design.
-extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]
 
 [tool.ruff.lint.per-file-ignores]
 # conftest must set DATABASE_URL before the app (and its settings) are imported.

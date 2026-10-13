@@ -67,8 +67,9 @@ export type TeamMember = {
 
 export type Interaction = {
   id: string;
-  person_id: string;
-  person_name: string;
+  /** Null for an activity about an organization alone. */
+  person_id: string | null;
+  person_name: string | null;
   /** Every fund or company this activity concerns — one record, shown in each one's feed. */
   organizations: { id: string; name: string }[];
   interaction_type: InteractionType;

@@ -31,7 +31,7 @@ export default function ExitCompanyModal({
   const [exitedOn, setExitedOn] = useState(localIsoDate());
   const hasOperators = operatorCount === null || operatorCount > 0;
   const hasSeats = boardSeatCount === null || boardSeatCount > 0;
-  const [endOperators, setEndOperators] = useState(hasOperators);
+  const [endOperators, setEndOperators] = useState(false);
   const [endBoardSeats, setEndBoardSeats] = useState(hasSeats);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -82,7 +82,7 @@ export default function ExitCompanyModal({
           <div className={form.checkboxGroup}>
             <label className={form.checkboxOption}>
               <input type="checkbox" checked={hasOperators && endOperators} disabled={!hasOperators} onChange={(event) => setEndOperators(event.target.checked)} />
-              <span>{!hasOperators ? "No current operators to end" : operatorCount === null ? "End current operators — they become Former Operators" : `End ${operatorCount} current operator${operatorCount === 1 ? "" : "s"} — they become Former Operators`}</span>
+              <span>{!hasOperators ? "No current operators to end" : operatorCount === null ? "End current operators’ roles — they move to Former Operator" : `End ${operatorCount} current operator role${operatorCount === 1 ? "" : "s"} — they move to Former Operator`}</span>
             </label>
             <label className={form.checkboxOption}>
               <input type="checkbox" checked={seatsEnabled && endBoardSeats} disabled={!seatsEnabled} onChange={(event) => setEndBoardSeats(event.target.checked)} />
@@ -90,6 +90,7 @@ export default function ExitCompanyModal({
             </label>
           </div>
           {companyIds.length > 1 && <p className={form.fieldHint}>All {companyIds.length} companies are marked exited together. If any can&apos;t be (for example one has already exited), none are changed.</p>}
+          <p className={form.fieldHint}>By default operators are left as they are, so they can stay on after the company exits; end an individual role later with End Role. Ending a role keeps it in their history.</p>
           <p className={form.fieldHint}>Nothing is deleted. You can reactivate the company later; people and seats ended here keep their history.</p>
           {error && <p className={form.formError}>{error}</p>}
         </ModalBody>

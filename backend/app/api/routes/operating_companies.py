@@ -37,6 +37,7 @@ from app.schemas.operating_companies import (
     OperatingCompanyBulkSectorRequest,
     OperatingCompanyBulkDeleteResponse,
     OperatingCompanyListItem,
+    OperatorAddRequest,
     OperatorDatesUpdate,
     OperatorPeriodRead,
     OperatorRead,
@@ -47,6 +48,7 @@ from app.services.details import set_organization_industry
 from app.services.lifecycle import LifecycleError, record_acquisition
 from app.services.company_timeline import build_company_timeline
 from app.services.operating_company_events import (
+    add_operator,
     bulk_exit_operating_companies,
     correct_acquisition_date,
     correct_operator_dates,
@@ -337,6 +339,31 @@ async def list_operator_history(
         )
         for period_id, person_id, first_name, last_name, started_on, ended_on, is_current in rows.all()
     ]
+
+
+@router.post(
+    "/operating-companies/{organization_id}/operators",
+    response_model=list[OperatorPeriodRead],
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_company_operator(
+    organization_id: UUID,
+    payload: OperatorAddRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> list[OperatorPeriodRead]:
+    """Adds an existing person as an operator. Only that relationship is recorded; a searcher is
+    refused unless the request explicitly confirms the acquisition it implies."""
+    company = await require_operating_company(organization_id, session)
+    await commit_event(
+        session,
+        company,
+        add_operator,
+        payload.person_id,
+        payload.started_on,
+        record_acquisition=payload.record_acquisition,
+        actor_id=payload.actor_id,
+    )
+    return await list_operator_history(organization_id, session)
 
 
 @router.patch(

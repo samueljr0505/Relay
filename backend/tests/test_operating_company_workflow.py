@@ -892,3 +892,351 @@ async def test_a_sector_outside_the_list_is_always_rejected(client: AsyncClient)
     # Search funds' target industries stay free text; only operating companies are controlled.
     fund = await create_org(client, "Summit", "search_fund", industry="Anything Goes")
     assert fund["industry"] == "Anything Goes"
+
+
+# ---------------------------------------------------------------- Add Operator semantics
+
+
+async def operators_path(company_id: str) -> str:
+    return f"/api/operating-companies/{company_id}/operators"
+
+
+async def test_adding_an_operator_does_not_silently_record_an_acquisition(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client)
+
+    refused = await client.post(
+        await operators_path(company["id"]),
+        json={"person_id": searcher["id"], "started_on": "2025-09-01"},
+    )
+    assert refused.status_code == 409
+    assert "Record Acquisition" in refused.json()["detail"]
+
+    # Nothing changed: no acquisition, no promotion, no activity.
+    assert (await company_row(client, company["id"]))["parent_organization_id"] is None
+    assert (await fund_state(client, fund["id"]))["phase"] != "acquired"
+    assert await current_stage(client, searcher["id"]) == "searcher"
+    assert (await client.get(f"/api/organizations/{company['id']}/interactions")).json() == []
+
+
+async def test_a_prospect_becomes_an_operator_without_any_acquisition(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    await create_searcher(client, fund["id"])
+    company = await add_company(client)
+    prospect = (
+        await client.post(
+            "/api/people",
+            json={"first_name": "Pat", "last_name": "Rospect", "lifecycle": {"stage": "prospect"}},
+        )
+    ).json()
+
+    added = await client.post(
+        await operators_path(company["id"]),
+        json={"person_id": prospect["id"], "started_on": None},
+    )
+    assert added.status_code == 201, added.text
+    assert [(h["name"], h["started_on"], h["is_current"]) for h in added.json()] == [
+        ("Pat Rospect", None, True)
+    ]
+    assert await current_stage(client, prospect["id"]) == "operator"
+    assert (await company_row(client, company["id"]))["parent_organization_id"] is None
+    assert (await fund_state(client, fund["id"]))["phase"] != "acquired"
+    assert (await client.get(f"/api/organizations/{company['id']}/interactions")).json() == []
+
+    again = await client.post(
+        await operators_path(company["id"]), json={"person_id": prospect["id"]}
+    )
+    assert again.status_code == 409
+
+
+async def test_an_explicit_record_acquisition_adds_the_searcher_and_records_the_acquisition(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client)
+
+    added = await client.post(
+        await operators_path(company["id"]),
+        json={"person_id": searcher["id"], "started_on": "2025-09-01", "record_acquisition": True},
+    )
+    assert added.status_code == 201, added.text
+    row = await company_row(client, company["id"])
+    assert row["parent_organization_id"] == fund["id"] and row["acquired_on"] == "2025-09-01"
+    assert (await fund_state(client, fund["id"]))["phase"] == "acquired"
+    assert await current_stage(client, searcher["id"]) == "operator"
+    feed = (await client.get(f"/api/organizations/{company['id']}/interactions")).json()
+    assert [i["summary"] for i in feed if "Acquisition recorded" in (i["summary"] or "")]
+
+
+async def test_a_searcher_cannot_be_added_to_a_company_another_fund_acquired(
+    client: AsyncClient,
+) -> None:
+    owner = await create_org(client, "Owner Fund", "search_fund")
+    other = await create_org(client, "Other Fund", "search_fund")
+    await create_searcher(client, owner["id"], "Ann")
+    outsider = await create_searcher(client, other["id"], "Bo")
+    company = await add_company(client, search_fund_id=owner["id"], acquired_on="2025-09-01")
+
+    refused = await client.post(
+        await operators_path(company["id"]),
+        json={"person_id": outsider["id"], "record_acquisition": True},
+    )
+    assert refused.status_code == 409
+    assert await current_stage(client, outsider["id"]) == "searcher"
+    assert (await company_row(client, company["id"]))["parent_organization_id"] == owner["id"]
+
+
+async def test_the_fund_side_acquisition_workflow_still_records_the_acquisition(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client)
+
+    attach = await client.post(
+        f"/api/search-funds/{fund['id']}/portfolio-companies",
+        json={"operating_company_id": company["id"], "effective_on": "2025-09-01"},
+    )
+    assert attach.status_code == 201, attach.text
+    assert (await company_row(client, company["id"]))["parent_organization_id"] == fund["id"]
+    assert (await fund_state(client, fund["id"]))["phase"] == "acquired"
+    assert await current_stage(client, searcher["id"]) == "operator"
+
+
+# ---------------------------------------------------------------- operators and lifecycle
+
+
+async def test_company_exit_leaves_a_person_lifecycle_alone_unless_roles_are_ended(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    before = await person_periods(client, searcher["id"])
+
+    assert (await exit_company(client, company["id"], exited_on="2026-03-01")).status_code == 200
+    assert (await company_row(client, company["id"]))["status"] == "exited"
+    # The default is not to end anyone: the person stays a current operator, history untouched.
+    assert await current_stage(client, searcher["id"]) == "operator"
+    assert await person_periods(client, searcher["id"]) == before
+    assert len((await company_row(client, company["id"]))["operators"]) == 1
+
+
+async def test_ending_operators_on_exit_keeps_every_period_in_their_history(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+
+    await exit_company(client, company["id"], exited_on="2026-03-01", end_operators=True)
+
+    periods = await person_periods(client, searcher["id"])
+    assert [p["stage"] for p in periods] == [
+        "prospect",
+        "searcher",
+        "operator",
+        "exited_operator",
+    ]
+    operator = next(p for p in periods if p["stage"] == "operator")
+    assert operator["ended_on"] == "2026-03-01" and operator["organization_id"] == company["id"]
+    history = (await client.get(f"/api/operating-companies/{company['id']}/operators")).json()
+    assert [(h["name"], h["is_current"], h["ended_on"]) for h in history] == [
+        ("Sarah Chen", False, "2026-03-01")
+    ]
+
+
+# ---------------------------------------------------------------- undoing an acquisition
+
+
+async def test_undoing_an_acquisition_reverses_only_what_the_acquisition_created(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+
+    # Things added by people afterwards, none of which the acquisition itself created.
+    director = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "Rector"})
+    ).json()
+    await seat(client, company["id"], director["id"], starts_at="2025-10-01")
+    investor = await create_org(client, "Alpha Capital", "investor")
+    assert (await invest(client, company["id"], investor["id"], amount="1000")).status_code == 201
+    stake = await client.post(
+        f"/api/organizations/{fund['id']}/ownership",
+        json={
+            "owned_organization_id": company["id"],
+            "ownership_percentage": "60",
+            "effective_from": "2025-09-01",
+        },
+    )
+    assert stake.status_code == 201, stake.text
+    prospect = (
+        await client.post(
+            "/api/people",
+            json={"first_name": "Pat", "last_name": "Rospect", "lifecycle": {"stage": "prospect"}},
+        )
+    ).json()
+    assert (
+        await client.post(await operators_path(company["id"]), json={"person_id": prospect["id"]})
+    ).status_code == 201
+    note = await client.post(
+        f"/api/people/{director['id']}/interactions",
+        json={
+            "interaction_type": "note",
+            "summary": "Keep me",
+            "organization_ids": [company["id"]],
+        },
+        headers={"X-Acting-Team-Member": (await client.get("/api/team-members")).json()[0]["id"]},
+    )
+    assert note.status_code == 201, note.text
+
+    undone = await client.delete(f"/api/operating-companies/{company['id']}/acquisition")
+    assert undone.status_code == 200, undone.text
+
+    # What the acquisition created is reversed...
+    assert undone.json()["parent_organization_id"] is None and undone.json()["acquired_on"] is None
+    assert (await fund_state(client, fund["id"]))["phase"] == "searching"
+    assert await current_stage(client, searcher["id"]) == "searcher"
+    # ...and nothing else is touched.
+    row = await company_row(client, company["id"])
+    assert [o["person_id"] for o in row["operators"]] == [prospect["id"]]
+    assert row["board_member_count"] == 1
+    assert row["investor_count"] == 1
+    assert len((await client.get(f"/api/organizations/{company['id']}/roles")).json()) == 1
+    assert (await client.get(f"/api/organizations/{fund['id']}/ownership")).json() != []
+    feed = (await client.get(f"/api/organizations/{company['id']}/interactions")).json()
+    assert any(i["id"] == note.json()["id"] for i in feed)
+    assert (await client.get(f"/api/people/{director['id']}")).status_code == 200
+
+
+async def test_undoing_an_acquisition_that_does_not_exist_is_refused(client: AsyncClient) -> None:
+    company = await add_company(client)
+    refused = await client.delete(f"/api/operating-companies/{company['id']}/acquisition")
+    assert refused.status_code == 409
+
+
+# ---------------------------------------------------------------- unknown investment dates
+
+
+async def test_an_unknown_investment_date_stays_null(client: AsyncClient) -> None:
+    company = await add_company(client)
+    investor = await create_org(client, "Alpha Capital", "investor")
+    created = await invest(client, company["id"], investor["id"], amount="1000")
+    assert created.status_code == 201, created.text
+    assert created.json()["invested_at"] is None
+
+    listed = (await client.get(f"/api/organizations/{company['id']}/investments")).json()
+    assert [i["invested_at"] for i in listed] == [None]
+
+    # The History timeline shows it as an undated event; it never invents a chronology.
+    events = (await client.get(f"/api/operating-companies/{company['id']}/timeline")).json()
+    investments = [e for e in events if e["kind"] == "investment"]
+    assert [e["occurred_on"] for e in investments] == [None]
+
+
+# ---------------------------------------------------------------- activities
+
+
+def acting_header(team: list[dict], index: int = 0) -> dict[str, str]:
+    return {"X-Acting-Team-Member": team[index]["id"]}
+
+
+async def test_an_activity_can_exist_without_a_person(client: AsyncClient) -> None:
+    company = await add_company(client)
+    team = (await client.get("/api/team-members")).json()
+
+    created = await client.post(
+        f"/api/organizations/{company['id']}/interactions",
+        json={"interaction_type": "note", "summary": "Called the front desk"},
+        headers=acting_header(team),
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["person_id"] is None and body["person_name"] is None
+    # The company is attached automatically; nobody had to name it in the payload.
+    assert [o["id"] for o in body["organizations"]] == [company["id"]]
+    feed = (await client.get(f"/api/organizations/{company['id']}/interactions")).json()
+    assert [i["id"] for i in feed] == [body["id"]]
+
+    # It can still be edited and deleted, and cannot be stripped of its only subject.
+    edited = await client.patch(f"/api/interactions/{body['id']}", json={"summary": "Updated"})
+    assert edited.status_code == 200 and edited.json()["person_id"] is None
+    orphaned = await client.patch(f"/api/interactions/{body['id']}", json={"organization_ids": []})
+    assert orphaned.status_code == 422
+    assert (await client.delete(f"/api/interactions/{body['id']}")).status_code == 204
+
+
+async def test_an_activity_with_a_person_and_a_company_is_one_record(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    company = await add_company(client)
+    person = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "Rector"})
+    ).json()
+    team = (await client.get("/api/team-members")).json()
+
+    created = await client.post(
+        f"/api/organizations/{company['id']}/interactions",
+        json={"interaction_type": "meeting", "person_id": person["id"]},
+        headers=acting_header(team),
+    )
+    assert created.status_code == 201, created.text
+    interaction_id = created.json()["id"]
+    assert created.json()["person_id"] == person["id"]
+
+    from_company = (await client.get(f"/api/organizations/{company['id']}/interactions")).json()
+    from_person = (await client.get(f"/api/people/{person['id']}/interactions")).json()
+    assert [i["id"] for i in from_company] == [i["id"] for i in from_person] == [interaction_id]
+    async with session_factory() as session:
+        total = (await session.execute(text("SELECT count(*) FROM interactions"))).scalar_one()
+    assert total == 1
+
+    missing = await client.post(
+        f"/api/organizations/{company['id']}/interactions",
+        json={"interaction_type": "meeting", "person_id": MISSING_ID},
+        headers=acting_header(team),
+    )
+    assert missing.status_code == 404
+
+
+async def test_the_logged_by_user_is_the_acting_user_and_cannot_be_chosen(
+    client: AsyncClient,
+) -> None:
+    company = await add_company(client)
+    team = (await client.get("/api/team-members")).json()
+    path = f"/api/organizations/{company['id']}/interactions"
+
+    mine = await client.post(
+        path, json={"interaction_type": "call"}, headers=acting_header(team, 1)
+    )
+    assert mine.json()["logged_by_id"] == team[1]["id"]
+    assert mine.json()["logged_by_name"] == team[1]["name"]
+
+    # A logger named in the body is ignored: the request's own user wins.
+    impersonated = await client.post(
+        path,
+        json={"interaction_type": "call", "logged_by_id": team[2]["id"]},
+        headers=acting_header(team, 1),
+    )
+    assert impersonated.status_code == 201
+    assert impersonated.json()["logged_by_id"] == team[1]["id"]
+
+    # No acting user, or an unknown one, is refused instead of guessed.
+    assert (await client.post(path, json={"interaction_type": "call"})).status_code == 422
+    unknown = await client.post(
+        path, json={"interaction_type": "call"}, headers={"X-Acting-Team-Member": MISSING_ID}
+    )
+    assert unknown.status_code == 422
+
+    # Editing never reassigns who logged it.
+    edited = await client.patch(
+        f"/api/interactions/{mine.json()['id']}",
+        json={"summary": "x", "logged_by_id": team[2]["id"]},
+    )
+    assert edited.json()["logged_by_id"] == team[1]["id"]

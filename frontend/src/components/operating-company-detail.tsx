@@ -478,7 +478,7 @@ export default function OperatingCompanyDetail({
                   <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Exited On</span><span className={detail.dossierRowValue}>{formatFullDate(company.exited_on) ?? "Not on file"}</span></div>
                 )}
                 <div className={detail.dossierRow}>
-                  <span className={detail.dossierRowLabel} title="The share of this company held by its search fund — separate from each investor's own Ownership %">Fund Ownership</span>
+                  <span className={detail.dossierRowLabel} title="The share of this company held by its search fund — separate from each investor's own Ownership %">Search Fund Ownership</span>
                   <span className={detail.dossierRowValue}>
                     <span className={detail.inlineActions}>
                       {ownership?.ownership_percentage ? `${Number(ownership.ownership_percentage)}%` : "Not on file"}
@@ -706,8 +706,17 @@ export default function OperatingCompanyDetail({
             </>
           ) : (
             <div className={detail.emptyState}>
-              <p className={detail.emptyTitle}>No search fund is pursuing this company</p>
-              <p className={detail.emptyBody}>When a search fund adds {company.name} to its Pipeline as a target, it appears here.</p>
+              {company.parent_organization_id ? (
+                <>
+                  <p className={detail.emptyTitle}>No pipeline history recorded</p>
+                  <p className={detail.emptyBody}>{company.name} has already been acquired. Any Search Fund pursuit records for it, such as earlier targets or offers, appear here once they are recorded.</p>
+                </>
+              ) : (
+                <>
+                  <p className={detail.emptyTitle}>No search fund is pursuing this company</p>
+                  <p className={detail.emptyBody}>When a search fund adds {company.name} to its Pipeline as a target, it appears here.</p>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -775,8 +784,12 @@ export default function OperatingCompanyDetail({
                         <b className={detail.activityTypeLabel}>
                           <Sym name={INTERACTION_ICON[item.interaction_type]} size={13} />
                           {titleCase(item.interaction_type)}
-                          {" · "}
-                          <button type="button" className={cx(detail.relationshipCardTitle, detail.strong)} onClick={() => onOpenPerson(item.person_id)}>{item.person_name}</button>
+                          {item.person_id && (
+                            <>
+                              {" · "}
+                              <button type="button" className={cx(detail.relationshipCardTitle, detail.strong)} onClick={() => onOpenPerson(item.person_id!)}>{item.person_name}</button>
+                            </>
+                          )}
                         </b>
                         <span className={detail.activityStreamActions}>
                           <span>{relativeTime(item.occurred_at)}</span>
@@ -941,6 +954,7 @@ export default function OperatingCompanyDetail({
           people={interactionPeople}
           relatedOrganizations={[{ id: company.organization_id, name: company.name }]}
           defaultOrganizationId={company.organization_id}
+          organizationScoped
           teamMembers={teamMembers}
           onClose={() => setInteractionModal(false)}
           onLogged={(interaction) => { setInteractions((current) => [interaction, ...current].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))); showToast("Interaction logged."); }}
