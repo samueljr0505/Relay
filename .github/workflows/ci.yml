@@ -129,7 +129,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql+asyncpg://crm:crm@localhost:5432/crm_test
+      # Migrations run as the schema owner. The tests connect the API as a restricted login they
+      # create themselves (see backend/tests/conftest.py), so row-level security is exercised.
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://crm:crm@localhost:5432/crm_test
       TEST_DATABASE_URL: postgresql+asyncpg://crm:crm@localhost:5432/crm_test
       PYTHONPATH: .
     steps:

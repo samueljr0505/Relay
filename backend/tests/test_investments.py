@@ -8,9 +8,9 @@ from httpx import AsyncClient
 MISSING_ID = "00000000-0000-0000-0000-000000000000"
 
 
-async def create_org(client: AsyncClient, name: str, organization_type: str) -> dict:
+async def create_org(client: AsyncClient, name: str, organization_type: str, **fields) -> dict:
     response = await client.post(
-        "/api/organizations", json={"name": name, "organization_type": organization_type}
+        "/api/organizations", json={"name": name, "organization_type": organization_type, **fields}
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -100,7 +100,7 @@ async def test_multiple_investors_with_unknown_amounts_do_not_break_the_total(
 async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncClient) -> None:
     fund = await create_org(client, "Vanderbilt Partners", "search_fund")
     other = await create_org(client, "Peterson Partners ETA I", "investor")
-    endurance = await create_org(client, "Endurance Capital Fund II", "investor")
+    endurance = await create_org(client, "Endurance Capital Fund II", "investor", is_home_firm=True)
 
     read_before = await search_fund(client, fund["id"])
     assert read_before["endurance_backed"] is False
@@ -118,12 +118,61 @@ async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncC
     assert read_after["endurance_backed"] is True
 
 
+async def test_backing_follows_the_home_firm_flag_not_the_name(client: AsyncClient) -> None:
+    """Any customer's own firm counts, whatever it's called; a lookalike name alone never does."""
+    fund = await create_org(client, "Vanderbilt Partners", "search_fund")
+    lookalike = await create_org(client, "Endurance Lookalike LLC", "investor")
+    await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": lookalike["id"], "status": "invested"},
+    )
+    read = await search_fund(client, fund["id"])
+    assert read["endurance_backed"] is False
+    assert read["commitment_status"] is None
+
+    own_firm = await create_org(client, "ABC Capital", "investor")
+    assert own_firm["is_home_firm"] is False
+    updated = await client.patch(
+        f"/api/organizations/{own_firm['id']}", json={"is_home_firm": True}
+    )
+    assert updated.status_code == 200, updated.text
+    await client.post(
+        f"/api/organizations/{fund['id']}/investments",
+        json={"investor_organization_id": own_firm["id"], "status": "committed"},
+    )
+    read = await search_fund(client, fund["id"])
+    assert read["endurance_backed"] is True
+    assert read["commitment_status"] == "committed"
+
+
+async def test_only_an_investor_can_be_the_home_firm(client: AsyncClient) -> None:
+    refused = await client.post(
+        "/api/organizations",
+        json={"name": "Summit", "organization_type": "search_fund", "is_home_firm": True},
+    )
+    assert refused.status_code == 422, refused.text
+
+    own_firm = await create_org(client, "ABC Capital", "investor", is_home_firm=True)
+    retyped = await client.patch(
+        f"/api/organizations/{own_firm['id']}", json={"organization_type": "advisor"}
+    )
+    assert retyped.status_code == 422, retyped.text
+    cleared_and_retyped = await client.patch(
+        f"/api/organizations/{own_firm['id']}",
+        json={"organization_type": "advisor", "is_home_firm": False},
+    )
+    assert cleared_and_retyped.status_code == 200, cleared_and_retyped.text
+
+    nulled = await client.patch(f"/api/organizations/{own_firm['id']}", json={"is_home_firm": None})
+    assert nulled.status_code == 422, nulled.text
+
+
 async def test_commitment_status_is_derived_from_endurances_own_investment(
     client: AsyncClient,
 ) -> None:
     fund = await create_org(client, "Vanderbilt Partners", "search_fund")
     other = await create_org(client, "Peterson Partners ETA I", "investor")
-    endurance = await create_org(client, "Endurance Capital Fund II", "investor")
+    endurance = await create_org(client, "Endurance Capital Fund II", "investor", is_home_firm=True)
 
     read_before = await search_fund(client, fund["id"])
     assert read_before["commitment_status"] is None

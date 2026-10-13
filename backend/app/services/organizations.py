@@ -36,6 +36,14 @@ class OrganizationRuleError(Exception):
         self.status_code = status_code
 
 
+def validate_home_firm(*, organization_type: OrganizationType, is_home_firm: bool) -> None:
+    """The workspace's own firm is an investor. Pass the values the organization will end up with."""
+    if is_home_firm and organization_type != OrganizationType.INVESTOR:
+        raise OrganizationRuleError(
+            "Only an investor can be marked as your own firm.", status_code=422
+        )
+
+
 async def validate_parent(
     session: AsyncSession,
     *,

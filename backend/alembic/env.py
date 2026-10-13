@@ -15,9 +15,10 @@ from app.models import entities as _entities  # noqa: F401  (registers every mod
 # access to the values within the .ini file in use.
 config = context.config
 
-# The connection string lives in app settings (and therefore .env), so the
-# database URL is configured in exactly one place for both the app and Alembic.
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# The connection strings live in app settings (and therefore .env). Migrations run as the schema
+# owner, a different login from the API's: the API's login is deliberately unable to change the
+# schema or see past row-level security.
+config.set_main_option("sqlalchemy.url", settings.migration_database_url)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

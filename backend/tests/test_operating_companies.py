@@ -6,9 +6,9 @@ Search Funds list (see test_investments.py's endurance_backed tests for the esta
 from httpx import AsyncClient
 
 
-async def create_org(client: AsyncClient, name: str, organization_type: str) -> dict:
+async def create_org(client: AsyncClient, name: str, organization_type: str, **fields) -> dict:
     response = await client.post(
-        "/api/organizations", json={"name": name, "organization_type": organization_type}
+        "/api/organizations", json={"name": name, "organization_type": organization_type, **fields}
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -104,7 +104,7 @@ async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncC
     )
     assert still_false["endurance_backed"] is False
 
-    endurance = await create_org(client, "Endurance Capital Fund II", "investor")
+    endurance = await create_org(client, "Endurance Capital Fund II", "investor", is_home_firm=True)
     await client.post(
         f"/api/organizations/{company['id']}/investments",
         json={"investor_organization_id": endurance["id"]},

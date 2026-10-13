@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.api.router import api_router
-from app.db.session import engine
+from app.db.session import engine, verify_role_is_confined
 
 
 @asynccontextmanager
@@ -13,6 +13,9 @@ async def lifespan(_: FastAPI):
     # Schema is owned by Alembic: run `alembic upgrade head` before starting.
     # create_all() used to run here, but it only ever creates missing *tables*,
     # never missing columns, so model changes silently skipped existing databases.
+    async with engine.connect() as connection:
+        # Fail fast rather than serve requests on a login that sees every workspace.
+        await verify_role_is_confined(connection)
     yield
     await engine.dispose()
 
