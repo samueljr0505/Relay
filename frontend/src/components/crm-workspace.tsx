@@ -39,7 +39,7 @@ type View = "people" | "funds" | "companies";
 type MenuName = "filter" | "company-filters";
 type IconName = "bell" | "building" | "chevronDown" | "chevronRight" | "clock" | "filter" | "grid" | "home" | "layout" | "link" | "plus" | "search" | "users" | "activity";
 
-type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string; enduranceBacked?: boolean; searchText?: string; sortKeys?: Record<string, string> };
+type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string; backedByHomeFirm?: boolean; searchText?: string; sortKeys?: Record<string, string> };
 type PageConfig = { title: string; count: string; description: string; tabs: string[]; columns: string[]; placeholder: string; action: string };
 
 const configs: Record<View, PageConfig> = {
@@ -58,7 +58,7 @@ const rows: Record<View, Row[]> = {
 const COMPANY_TAB_FILTERS: ((row: Row) => boolean)[] = [
   () => true,
   (row) => row.stage === "active",
-  (row) => Boolean(row.enduranceBacked),
+  (row) => Boolean(row.backedByHomeFirm),
   (row) => row.stage === "exited",
 ];
 
@@ -89,7 +89,7 @@ const FUND_TAB_FILTERS: ((row: Row) => boolean)[] = [
   (row) => row.values[1] === "Acquired",
   (row) => row.values[1] === "Concluded",
   (row) => row.values[4] === "Yes",
-  (row) => row.enduranceBacked === true,
+  (row) => row.backedByHomeFirm === true,
 ];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** Search fund rows only carry a "Mon YYYY" launch date string; turn it into a sortable timestamp. */
@@ -151,7 +151,7 @@ function personRow(person: PersonRecord, searchFundsByOrgId: Map<string, SearchF
       person.linkedin_url ? "Profile" : "—",
       person.lifecycle_stage ? LIFECYCLE_STAGES[person.lifecycle_stage].label.toLowerCase() : "—",
       person.country ?? "—",
-      person.endurance_leads?.length ? person.endurance_leads.join(", ") : "—",
+      person.leads?.length ? person.leads.join(", ") : "—",
       shortDateLabel(person.last_contact_at),
       person.prospect_score === null ? "—" : `${person.prospect_score} / 5`,
       person.lead_source ?? "—",
@@ -178,7 +178,7 @@ function fundRow(fund: SearchFundRecord, index: number): Row {
   return {
     id: fund.organization_id,
     name: fund.name,
-    enduranceBacked: fund.endurance_backed,
+    backedByHomeFirm: fund.backed_by_home_firm,
     // Investor and portfolio-company names are searchable (see filteredRows) without being shown
     // in the table — both columns only ever show a count (see values below).
     searchText: [...fund.investors, ...fund.portfolio_companies.map((company) => company.name)].join(" "),
@@ -203,7 +203,7 @@ function companyRow(company: OperatingCompanyRecord, index: number): Row {
   return {
     id: company.organization_id,
     name: company.name,
-    enduranceBacked: company.endurance_backed,
+    backedByHomeFirm: company.backed_by_home_firm,
     stage: company.status,
     // Sorting "Acquired on" by its text ("Sep 2026") would put it in alphabetical order.
     sortKeys: { "Acquired on": company.acquired_on ?? "" },

@@ -187,18 +187,18 @@ async def test_education_validation(client: AsyncClient) -> None:
 # ---------------------------------------------------------------- leads and lead source
 
 
-async def test_endurance_leads_link_to_the_team_roster(
+async def test_leads_link_to_the_team_roster(
     client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
-    person = await create_person(client, endurance_leads=["Sarah Jenkins", "alex vance"])
-    assert person["endurance_leads"] == ["Alex Vance", "Sarah Jenkins"]
+    person = await create_person(client, leads=["Sarah Jenkins", "alex vance"])
+    assert person["leads"] == ["Alex Vance", "Sarah Jenkins"]
     assert await count(session_factory, "SELECT count(*) FROM person_leads") == 2
 
 
 async def test_an_unknown_lead_is_refused_and_nothing_is_created(client: AsyncClient) -> None:
     response = await client.post(
         "/api/people",
-        json={"first_name": "Sam", "last_name": "Lee", "endurance_leads": ["Nobody Here"]},
+        json={"first_name": "Sam", "last_name": "Lee", "leads": ["Nobody Here"]},
     )
     assert response.status_code == 422
     assert "Nobody Here" in response.text
@@ -206,7 +206,7 @@ async def test_an_unknown_lead_is_refused_and_nothing_is_created(client: AsyncCl
 
 
 async def test_a_person_with_no_leads_reports_none(client: AsyncClient) -> None:
-    assert (await create_person(client))["endurance_leads"] is None
+    assert (await create_person(client))["leads"] is None
 
 
 async def test_a_lead_source_is_stored_once_however_it_is_typed(
@@ -758,7 +758,7 @@ async def test_deleting_a_person_removes_their_child_rows(
         mba_school="Wharton",
         undergrad_school="Duke",
         lead_source="Referral",
-        endurance_leads=["Alex Vance"],
+        leads=["Alex Vance"],
     )
     await client.post(
         f"/api/people/{person['id']}/interactions",
@@ -780,7 +780,7 @@ async def test_deleting_a_person_removes_their_child_rows(
 async def test_bulk_deleting_people_removes_their_child_rows(
     client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
-    person = await create_person(client, mba_school="Wharton", endurance_leads=["Alex Vance"])
+    person = await create_person(client, mba_school="Wharton", leads=["Alex Vance"])
     await client.post(
         f"/api/people/{person['id']}/interactions",
         json={"interaction_type": "call"},
@@ -805,8 +805,8 @@ async def test_patch_can_set_every_detail_field(client: AsyncClient) -> None:
             "undergrad_school": "Duke University",
             "graduation_year": 2018,
             "lead_source": "Conference",
-            "endurance_leads": ["Jordan Reed"],
-            "endurance_backed": True,
+            "leads": ["Jordan Reed"],
+            "backed_by_home_firm": True,
         },
     )
     assert response.status_code == 200, response.text
@@ -814,19 +814,17 @@ async def test_patch_can_set_every_detail_field(client: AsyncClient) -> None:
     assert body["undergrad_school"] == "Duke University"
     assert body["graduation_year"] == 2018
     assert body["lead_source"] == "Conference"
-    assert body["endurance_leads"] == ["Jordan Reed"]
-    assert body["endurance_backed"] is True
+    assert body["leads"] == ["Jordan Reed"]
+    assert body["backed_by_home_firm"] is True
 
 
 async def test_patch_with_an_unknown_lead_is_refused_and_changes_nothing(
     client: AsyncClient,
 ) -> None:
     person = await create_person(client, mba_school="Wharton")
-    response = await client.patch(
-        f"/api/people/{person['id']}", json={"endurance_leads": ["Nobody Here"]}
-    )
+    response = await client.patch(f"/api/people/{person['id']}", json={"leads": ["Nobody Here"]})
     assert response.status_code == 422
     assert "Nobody Here" in response.text
     unchanged = (await client.get(f"/api/people/{person['id']}")).json()
     assert unchanged["mba_school"] == "Wharton"
-    assert unchanged["endurance_leads"] is None
+    assert unchanged["leads"] is None

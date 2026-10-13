@@ -86,8 +86,8 @@ class PersonCreate(BaseModel):
     country: str | None = Field(default=None, max_length=100)
     lifecycle: PersonLifecycleCreate = Field(default_factory=PersonLifecycleCreate)
     lead_source: str | None = Field(default=None, max_length=150)
-    endurance_leads: list[str] | None = None
-    endurance_backed: bool = False
+    leads: list[str] | None = None
+    backed_by_home_firm: bool = False
     roles: list[PersonRoleCreate] = Field(default_factory=list)
 
 
@@ -102,8 +102,8 @@ class PersonUpdate(BaseModel):
     graduation_year: int | None = Field(default=None, ge=1950, le=2100)
     country: str | None = Field(default=None, max_length=100)
     lead_source: str | None = Field(default=None, max_length=150)
-    endurance_leads: list[str] | None = None
-    endurance_backed: bool | None = None
+    leads: list[str] | None = None
+    backed_by_home_firm: bool | None = None
     # Applies to the current prospect period. Changing stage is a transition, not an update:
     # POST /api/people/{person_id}/lifecycle/transitions.
     prospect_score: int | None = Field(default=None, ge=0, le=5)
@@ -136,8 +136,8 @@ class PersonRead(BaseModel):
     lifecycle_stage: PersonLifecycleStage | None
     prospect_score: int | None
     lead_source: str | None
-    endurance_leads: list[str] | None
-    endurance_backed: bool
+    leads: list[str] | None
+    backed_by_home_firm: bool
     # Latest interaction with this person; derived, never stored.
     last_contact_at: datetime | None
     created_at: datetime
