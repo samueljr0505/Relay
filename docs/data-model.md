@@ -5,9 +5,11 @@ them. This keeps the system flexible when a person is both a searcher and an
 operator, or when an investment vehicle sits between an investor and an operating
 company.
 
-This prototype is for one customer, such as Endurance. There is no workspace or
-multi-tenant layer yet. The customer sees one CRM account, and all records belong
-to that account implicitly.
+Every customer (a search fund investor such as Endurance) is a **workspace**. Every
+table below belongs to one workspace through `workspace_id`, and row-level security
+keeps workspaces from seeing or referencing each other's rows. Nothing is shared
+between customers: the same searcher in two customers' CRMs is two separate records.
+See [multi-tenancy.md](multi-tenancy.md).
 
 ## Core concepts
 
@@ -37,10 +39,10 @@ decides where it lives.
 
 | Kind | Tables | Holds |
 | --- | --- | --- |
-| **Things** | `people`, `organizations`, `team_members` | One row per real-world thing. `team_members` is the Endurance roster. |
+| **Things** | `people`, `organizations`, `team_members` | One row per real-world thing. `team_members` is the workspace's own roster. |
 | **Details of a thing** | `search_funds` | Extra columns only some organizations have (one row per search-fund organization). |
 | **Child rows** (belong to one parent, deleted with it) | `person_education`, `person_employment`, `person_leads`, `interactions`, `person_lifecycle_periods`, `search_fund_target_industries`, `search_fund_target_geographies`, `search_fund_criteria` | Lists and history attached to a person or a search fund. |
-| **Shared lists** (one row per distinct value) | `schools`, `lead_sources`, `industries` | Names used by many records, stored once and spelled one way. |
+| **Shared lists** (one row per distinct value, per workspace) | `schools`, `lead_sources`, `industries` | Names used by many records, stored once and spelled one way. Each workspace has its own. |
 | **Links between records** | `organization_roles`, `investments`, `ownership_relationships`, `opportunities`, and `organizations.parent_organization_id` | Who or what relates to whom. |
 
 **The rule of thumb:** one fact lives in exactly one place. A person's stage is never a
@@ -299,6 +301,9 @@ Both the Search Funds routes and the plain `/api/organizations` routes use the s
 ## Still open
 
 - `endurance_backed` describes an investment, not a person. Derive it from `Investment`.
+  Organizations and funds already do: "backed" means an investment from an organization
+  with `is_home_firm`, the workspace's own firm. `people.endurance_backed` is still a
+  stored column.
 - Interactions record which team member logged them, but stage transitions do not record
   who made them, and there is no login yet, so nothing ties a team member to a signed-in
   user. Add `created_by` to `person_lifecycle_periods` once there are users.

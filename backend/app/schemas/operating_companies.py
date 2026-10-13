@@ -34,8 +34,8 @@ class OperatingCompanyListItem(BaseModel):
     investor_count: int
     # Distinct investor names. The list shows only the count, but search and filters match on these.
     investors: list[str]
-    # Derived from a real Investment row where the investor's name starts with "Endurance", same
-    # heuristic as SearchFundRead.endurance_backed.
+    # Derived from a real Investment row whose investor is the workspace's own firm
+    # (`Organization.is_home_firm`), same as SearchFundRead.endurance_backed.
     endurance_backed: bool
     board_member_count: int
     created_at: datetime

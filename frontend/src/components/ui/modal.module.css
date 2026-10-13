@@ -5,7 +5,7 @@
   inset: 0;
   justify-content: center;
   position: fixed;
-  z-index: 10;
+  z-index: var(--z-modal);
 }
 
 .modal {

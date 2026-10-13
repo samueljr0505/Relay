@@ -95,8 +95,8 @@ class SearchFundRead(BaseModel):
     target_ebitda_min: Decimal | None
     target_ebitda_max: Decimal | None
     gap_search_fund: bool
-    # Derived from the Endurance Investment row for this fund (if any) — see
-    # `Investment.status`/`InvestorSummary`. Not a separately-maintained field: when Endurance
+    # Derived from the workspace's own firm's Investment row for this fund (if any) — see
+    # `Investment.status`/`InvestorSummary`. Not a separately-maintained field: when the firm
     # hasn't invested, or has no status recorded on that investment, this is None.
     commitment_status: CommitmentStatus | None
     # Every operating company this fund has acquired — usually zero or one, but a sponsor
@@ -109,7 +109,8 @@ class SearchFundRead(BaseModel):
     investor_count: int
     # None (not 0) when no investment has a known amount — never implies a total that isn't real.
     known_investment_amount: Decimal | None
-    # Derived from a real Investment row where the investor's name starts with "Endurance".
+    # Derived from a real Investment row whose investor is the workspace's own firm
+    # (`Organization.is_home_firm`). Named for the first workspace; to be renamed with the UI.
     endurance_backed: bool
     created_at: datetime
     updated_at: datetime

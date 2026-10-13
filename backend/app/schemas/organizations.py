@@ -12,6 +12,8 @@ class OrganizationCreate(BaseModel):
     # Creating an investor that looks like an existing one is refused (409) unless this confirms
     # the person has seen the match and still wants a separate organization.
     confirm_duplicate: bool = False
+    # This investor is the workspace's own firm (or one of its vehicles). Investors only.
+    is_home_firm: bool = False
     parent_organization_id: UUID | None = None
     website: HttpUrl | None = None
     industry: str | None = Field(default=None, max_length=150)
@@ -25,6 +27,8 @@ class OrganizationCreate(BaseModel):
 class OrganizationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=250)
     organization_type: OrganizationType | None = None
+    # Applied only when sent (updates use exclude_unset); not nullable, so null is a 422.
+    is_home_firm: bool = False
     parent_organization_id: UUID | None = None
     website: HttpUrl | None = None
     industry: str | None = Field(default=None, max_length=150)
@@ -48,6 +52,7 @@ class OrganizationRead(BaseModel):
     id: UUID
     name: str
     organization_type: OrganizationType
+    is_home_firm: bool
     parent_organization_id: UUID | None
     website: str | None
     industry: str | None
