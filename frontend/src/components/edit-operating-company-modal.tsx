@@ -72,7 +72,6 @@ export default function EditOperatingCompanyModal({
               <select id="eoc-industry" value={industry} onChange={(event) => setIndustry(event.target.value)}>
                 <option value="">Not set</option>
                 {sectors.map((option) => <option key={option} value={option}>{option}</option>)}
-                {industry && !sectors.includes(industry) && <option value={industry}>{industry} (legacy)</option>}
               </select>
             </div>
             <div className={form.field}>

@@ -1,6 +1,6 @@
 import { OrganizationRecord } from "@/features/organizations/api";
 
-import { CompanyOpportunity, OperatingCompanyRecord, OperatorPeriod } from "./types";
+import { CompanyOpportunity, OperatingCompanyRecord, OperatorPeriod, TimelineEvent } from "./types";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -147,4 +147,55 @@ export function exitOperatingCompany(organizationId: string, payload: ExitPayloa
 
 export function reactivateOperatingCompany(organizationId: string): Promise<OrganizationRecord> {
   return sendEvent(`/api/operating-companies/${organizationId}/reactivate`, { method: "POST" }, "Could not reactivate this company.");
+}
+
+/** Everything that happened to the company, newest first, with undated events last. */
+export function fetchCompanyTimeline(organizationId: string, signal?: AbortSignal): Promise<TimelineEvent[]> {
+  return getJson(`/api/operating-companies/${organizationId}/timeline`, "Could not load the timeline.", signal);
+}
+
+async function sendJson<T>(path: string, method: string, body: unknown, fallback: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}${path}`, { method, headers: JSON_HEADERS, body: JSON.stringify(body) });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => null))?.detail;
+    throw new Error(typeof detail === "string" ? detail : fallback);
+  }
+  return response.json();
+}
+
+/** Corrects when someone started and/or stopped operating the company. Only the keys sent change;
+ * null marks a date unknown. Returns the refreshed operator history. */
+export function updateOperatorDates(
+  organizationId: string,
+  periodId: string,
+  dates: { started_on?: string | null; ended_on?: string | null },
+): Promise<OperatorPeriod[]> {
+  return sendJson(`/api/operating-companies/${organizationId}/operator-periods/${periodId}`, "PATCH", dates, "Could not save these dates.");
+}
+
+/** Marks several companies Exited with one date — all of them, or none. Returns how many. */
+export async function bulkExitOperatingCompanies(organizationIds: string[], payload: ExitPayload): Promise<number> {
+  const result = await sendJson<{ updated_count: number }>(
+    "/api/operating-companies/bulk-exit",
+    "POST",
+    { organization_ids: organizationIds, ...payload },
+    "Could not mark these companies as exited.",
+  );
+  return result.updated_count;
+}
+
+/** Sets (or, with null, clears) the sector on several companies — all of them, or none. */
+export async function bulkSetSector(organizationIds: string[], sector: string | null): Promise<number> {
+  const result = await sendJson<{ updated_count: number }>(
+    "/api/operating-companies/bulk",
+    "PATCH",
+    { organization_ids: organizationIds, sector },
+    "Could not set the sector.",
+  );
+  return result.updated_count;
 }

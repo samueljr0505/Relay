@@ -686,3 +686,209 @@ async def test_a_person_can_be_made_an_operator_with_an_unknown_start_date(
     # Adding the same person again is refused rather than duplicated.
     again = await client.post(path, json={"stage": "operator", "organization_id": company["id"]})
     assert again.status_code == 409
+
+
+# ---------------------------------------------------------------- correcting operator dates
+
+
+async def operator_history(client: AsyncClient, company_id: str) -> list[dict]:
+    return (await client.get(f"/api/operating-companies/{company_id}/operators")).json()
+
+
+async def patch_period(client: AsyncClient, company_id: str, period_id: str, **body):
+    return await client.patch(
+        f"/api/operating-companies/{company_id}/operator-periods/{period_id}", json=body
+    )
+
+
+async def test_operator_dates_can_be_corrected_and_neighbouring_periods_follow(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])  # searching since 2025-01-15
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    await exit_company(client, company["id"], exited_on="2026-03-01", end_operators=True)
+    period = (await operator_history(client, company["id"]))[0]
+    assert period["started_on"] == "2025-09-01" and period["ended_on"] == "2026-03-01"
+
+    fixed = await patch_period(
+        client, company["id"], period["period_id"], started_on="2025-10-10", ended_on="2026-04-02"
+    )
+    assert fixed.status_code == 200, fixed.text
+    assert [(h["started_on"], h["ended_on"]) for h in fixed.json()] == [
+        ("2025-10-10", "2026-04-02")
+    ]
+
+    # The searcher period before it and the former-operator period after it moved too.
+    periods = await person_periods(client, searcher["id"])
+    by_stage = {p["stage"]: p for p in periods}
+    assert by_stage["searcher"]["ended_on"] == "2025-10-10"
+    assert by_stage["exited_operator"]["started_on"] == "2026-04-02"
+    assert len(periods) == 4  # nothing added or removed
+
+
+async def test_operator_dates_can_be_marked_unknown_and_filled_in_later(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"])
+    period = (await operator_history(client, company["id"]))[0]
+    assert period["started_on"] is None
+
+    filled = await patch_period(client, company["id"], period["period_id"], started_on="2025-09-01")
+    assert filled.status_code == 200
+    assert filled.json()[0]["started_on"] == "2025-09-01"
+    # Leaving a key out leaves it alone; null marks it unknown.
+    unknown = await patch_period(client, company["id"], period["period_id"], started_on=None)
+    assert unknown.json()[0]["started_on"] is None
+
+
+async def test_operator_date_corrections_are_validated(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    await create_searcher(client, fund["id"])  # began searching 2025-01-15
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    period = (await operator_history(client, company["id"]))[0]
+    other = await add_company(client, name="Other")
+
+    # Still operating: it can't be given an end date here.
+    assert (
+        await patch_period(client, company["id"], period["period_id"], ended_on="2026-01-01")
+    ).status_code == 422
+    # Before the person even started searching.
+    assert (
+        await patch_period(client, company["id"], period["period_id"], started_on="2024-01-01")
+    ).status_code == 422
+    assert (
+        await patch_period(client, company["id"], period["period_id"], started_on="2999-01-01")
+    ).status_code == 422
+    # A period belongs to one company only.
+    assert (
+        await patch_period(client, other["id"], period["period_id"], started_on="2025-10-01")
+    ).status_code == 404
+    assert (await operator_history(client, company["id"]))[0]["started_on"] == "2025-09-01"
+
+
+# ---------------------------------------------------------------- the company timeline
+
+
+async def test_the_timeline_projects_real_records_newest_first_with_undated_last(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    director = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "Rector"})
+    ).json()
+    await seat(client, company["id"], director["id"], starts_at="2025-10-01", title="Chair")
+    investor = await create_org(client, "Alpha Capital", "investor")
+    await invest(client, company["id"], investor["id"], amount="250000", invested_at="2025-09-15")
+    await invest(client, company["id"], investor["id"], status="committed")  # no date recorded
+    await exit_company(client, company["id"], exited_on="2026-03-01", end_operators=True)
+
+    response = await client.get(f"/api/operating-companies/{company['id']}/timeline")
+    assert response.status_code == 200, response.text
+    events = response.json()
+    dated = [e for e in events if e["occurred_on"]]
+    assert [e["occurred_on"] for e in dated] == sorted(
+        (e["occurred_on"] for e in dated), reverse=True
+    )
+    # Undated events come after every dated one — and are not given a made-up date.
+    first_undated = next(i for i, e in enumerate(events) if e["occurred_on"] is None)
+    assert all(e["occurred_on"] is None for e in events[first_undated:])
+
+    summary = {(e["kind"], e["occurred_on"]) for e in events}
+    assert ("acquired", "2025-09-01") in summary
+    assert ("operator_started", "2025-09-01") in summary
+    assert ("board_started", "2025-10-01") in summary
+    assert ("investment", "2025-09-15") in summary
+    assert ("operator_ended", "2026-03-01") in summary
+    assert ("exited", "2026-03-01") in summary
+    assert ("investment", None) in summary
+    titles = {e["title"] for e in events}
+    assert {"Acquired by Summit", "Alpha Capital invested", "Di Rector joined the board"} <= titles
+
+
+async def test_a_company_with_no_history_has_an_empty_timeline(client: AsyncClient) -> None:
+    company = await add_company(client)
+    assert (await client.get(f"/api/operating-companies/{company['id']}/timeline")).json() == []
+    assert (await client.get(f"/api/operating-companies/{MISSING_ID}/timeline")).status_code == 404
+
+
+# ---------------------------------------------------------------- bulk actions
+
+
+async def test_bulk_exit_is_all_or_nothing(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    a = await add_company(client, name="A", search_fund_id=fund["id"], acquired_on="2025-06-01")
+    b = await add_company(client, name="B")
+
+    ok = await client.post(
+        "/api/operating-companies/bulk-exit",
+        json={
+            "organization_ids": [a["id"], b["id"]],
+            "exited_on": "2026-01-01",
+            "end_operators": True,
+        },
+    )
+    assert ok.status_code == 200 and ok.json()["updated_count"] == 2
+    assert {(c["name"], c["status"], c["exited_on"]) for c in await list_all(client)} == {
+        ("A", "exited", "2026-01-01"),
+        ("B", "exited", "2026-01-01"),
+    }
+    assert await current_stage(client, searcher["id"]) == "exited_operator"
+
+    # One company already exited: the others in the request are left untouched too.
+    c = await add_company(client, name="C")
+    refused = await client.post(
+        "/api/operating-companies/bulk-exit", json={"organization_ids": [c["id"], a["id"]]}
+    )
+    assert refused.status_code == 409
+    assert next(x for x in await list_all(client) if x["name"] == "C")["status"] == "active"
+    missing = await client.post(
+        "/api/operating-companies/bulk-exit", json={"organization_ids": [c["id"], MISSING_ID]}
+    )
+    assert missing.status_code == 404
+
+
+async def list_all(client: AsyncClient) -> list[dict]:
+    return (await client.get("/api/operating-companies")).json()
+
+
+async def test_bulk_set_sector_is_validated_and_all_or_nothing(client: AsyncClient) -> None:
+    a = await add_company(client, name="A")
+    b = await add_company(client, name="B", sector="Media")
+    path = "/api/operating-companies/bulk"
+
+    bad = await client.patch(
+        path, json={"organization_ids": [a["id"], b["id"]], "sector": "Pirates"}
+    )
+    assert bad.status_code == 422
+    assert {c["name"]: c["industry"] for c in await list_all(client)} == {"A": None, "B": "Media"}
+
+    ok = await client.patch(path, json={"organization_ids": [a["id"], b["id"]], "sector": "media"})
+    assert ok.status_code == 200 and ok.json()["updated_count"] == 2
+    assert {c["industry"] for c in await list_all(client)} == {"Media"}
+
+    cleared = await client.patch(path, json={"organization_ids": [a["id"]], "sector": None})
+    assert cleared.status_code == 200
+    assert {c["name"]: c["industry"] for c in await list_all(client)} == {"A": None, "B": "Media"}
+
+    other = await create_org(client, "Some Fund", "search_fund")
+    wrong = await client.patch(
+        path, json={"organization_ids": [a["id"], other["id"]], "sector": "Media"}
+    )
+    assert wrong.status_code == 404
+
+
+async def test_a_sector_outside_the_list_is_always_rejected(client: AsyncClient) -> None:
+    company = await add_company(client, sector="Media")
+    refused = await client.patch(
+        f"/api/organizations/{company['id']}", json={"industry": "Healthcare"}
+    )
+    assert refused.status_code == 422
+    # Search funds' target industries stay free text; only operating companies are controlled.
+    fund = await create_org(client, "Summit", "search_fund", industry="Anything Goes")
+    assert fund["industry"] == "Anything Goes"

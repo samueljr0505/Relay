@@ -748,3 +748,71 @@ button.relationshipCardTitle.strong {
   display: inline-flex;
   gap: 5px;
 }
+
+/* History tab timeline. */
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.timelineItem {
+  border-left: 2px solid var(--line);
+  display: grid;
+  gap: var(--space-1) var(--space-4);
+  grid-template-columns: 112px minmax(0, 1fr);
+  margin-left: var(--space-1);
+  padding: 0 0 var(--space-4) var(--space-4);
+  position: relative;
+}
+
+.timelineItem::before {
+  background: var(--purple);
+  border-radius: 50%;
+  content: "";
+  height: 8px;
+  left: -5px;
+  position: absolute;
+  top: 5px;
+  width: 8px;
+}
+
+.timelineItem:last-child {
+  border-left-color: transparent;
+  padding-bottom: 0;
+}
+
+.timelineDate {
+  color: var(--ink-variant);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timelineDate.unknown {
+  color: var(--outline);
+  font-style: italic;
+}
+
+.timelineBody {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.timelineBody b {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.timelineBody small {
+  color: var(--outline);
+  font-size: 12px;
+}
+
+@media (max-width: 560px) {
+  .timelineItem {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

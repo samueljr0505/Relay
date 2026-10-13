@@ -8,6 +8,7 @@ import AddOperatorModal from "@/components/add-operator-modal";
 import Dropdown, { MenuItem } from "@/components/dropdown";
 import EditAcquisitionDateModal from "@/components/edit-acquisition-date-modal";
 import EditBoardSeatModal from "@/components/edit-board-seat-modal";
+import EditOperatorDatesModal from "@/components/edit-operator-dates-modal";
 import EndOperatorRoleModal from "@/components/end-operator-role-modal";
 import ExitCompanyModal from "@/components/exit-company-modal";
 import LogInteractionModal from "@/components/log-interaction-modal";
@@ -19,8 +20,8 @@ import form from "@/components/ui/form.module.css";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { deleteInvestment, fetchInvestments } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
-import { fetchCompanyOpportunities, fetchOperatorHistory, reactivateOperatingCompany, undoAcquisition } from "@/features/operating-companies/api";
-import { CompanyOpportunity, OperatingCompanyRecord, OperatorPeriod } from "@/features/operating-companies/types";
+import { fetchCompanyOpportunities, fetchCompanyTimeline, fetchOperatorHistory, reactivateOperatingCompany, undoAcquisition } from "@/features/operating-companies/api";
+import { CompanyOpportunity, OperatingCompanyRecord, OperatorPeriod, TimelineEvent } from "@/features/operating-companies/types";
 import { OPPORTUNITY_SOURCE_LABELS, OPPORTUNITY_STAGE_LABELS } from "@/features/opportunities/types";
 import { deleteOrganizationRole, fetchOrganizationRoles, OrganizationRoleRecord, updateOrganizationRole } from "@/features/organizations/api";
 import { deleteOwnership, fetchOwnershipHistory } from "@/features/ownership/api";
@@ -144,6 +145,9 @@ export default function OperatingCompanyDetail({
   const [editingRole, setEditingRole] = useState<OrganizationRoleRecord | null>(null);
   const boardRoles = roles.filter((role) => role.role_type === "board_member" && role.is_current);
   const formerBoardRoles = roles.filter((role) => role.role_type === "board_member" && !role.is_current);
+  const [editingOperatorPeriod, setEditingOperatorPeriod] = useState<OperatorPeriod | null>(null);
+  const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
+  const [timelineLoaded, setTimelineLoaded] = useState(false);
   const [operatorHistory, setOperatorHistory] = useState<OperatorPeriod[]>([]);
   const [operatorHistoryLoaded, setOperatorHistoryLoaded] = useState(false);
   const [opportunities, setOpportunities] = useState<CompanyOpportunity[]>([]);
@@ -204,6 +208,17 @@ export default function OperatingCompanyDetail({
       .finally(() => { if (!cancelled) setOperatorHistoryLoaded(true); });
     return () => { cancelled = true; };
   }, [company.organization_id, operatorsKey]);
+
+  // The timeline reads the same records as the rest of this page, so it reloads whenever any of
+  // them changes here (operators, seats, stakes, investments) or on the company itself.
+  useEffect(() => {
+    let cancelled = false;
+    fetchCompanyTimeline(company.organization_id)
+      .then((items) => { if (!cancelled) setTimeline(items); })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setTimelineLoaded(true); });
+    return () => { cancelled = true; };
+  }, [company.organization_id, company.status, company.acquired_on, company.exited_on, operatorsKey, roles, ownershipHistory, investments, relatedVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -550,13 +565,35 @@ export default function OperatingCompanyDetail({
         <>
           <div className={detail.card}>
             <div className={detail.cardHead}>
+              <Sym name="timeline" size={18} className={detail.lifecycleIcon} />
+              <h3>Timeline</h3>
+            </div>
+            {!timelineLoaded ? null : timeline.length > 0 ? (
+              <ol className={detail.timeline}>
+                {timeline.map((event, index) => (
+                  <li className={detail.timelineItem} key={`${event.kind}-${event.occurred_on ?? "unknown"}-${index}`}>
+                    <span className={cx(detail.timelineDate, !event.occurred_on && detail.unknown)}>{formatFullDate(event.occurred_on) ?? "Date unknown"}</span>
+                    <span className={detail.timelineBody}>
+                      <b>{event.title}</b>
+                      {event.detail && <small>{event.detail}</small>}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className={form.fieldHint}>Nothing recorded yet. Acquisitions, operators, board seats, ownership, investments and an exit all appear here as they are recorded.</p>
+            )}
+          </div>
+
+          <div className={detail.card}>
+            <div className={detail.cardHead}>
               <Sym name="groups" size={18} className={detail.lifecycleIcon} />
               <h3>Operating History</h3>
             </div>
             {!operatorHistoryLoaded ? null : operatorHistory.length > 0 ? (
               <table className={detail.investorTable}>
                 <thead>
-                  <tr><th>Operator</th><th>Status</th><th>From</th><th>To</th></tr>
+                  <tr><th>Operator</th><th>Status</th><th>From</th><th>To</th><th className={detail.actionsCol}><span className="visually-hidden">Actions</span></th></tr>
                 </thead>
                 <tbody>
                   {operatorHistory.map((period, index) => (
@@ -565,8 +602,9 @@ export default function OperatingCompanyDetail({
                         <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenPerson(period.person_id)}>{period.name}</button>
                       </td>
                       <td>{period.is_current ? "Current" : "Former"}</td>
-                      <td>{formatMonthYear(period.started_on) ?? "Not on file"}</td>
-                      <td>{period.is_current ? "Present" : formatMonthYear(period.ended_on) ?? "Not on file"}</td>
+                      <td>{formatFullDate(period.started_on) ?? "Not on file"}</td>
+                      <td>{period.is_current ? "Present" : formatFullDate(period.ended_on) ?? "Not on file"}</td>
+                      <td className={detail.actionsCol}><button type="button" className="link-button" onClick={() => setEditingOperatorPeriod(period)}>Edit dates</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -814,6 +852,15 @@ export default function OperatingCompanyDetail({
           This permanently deletes {pendingRemoveRole.person_name}&apos;s board seat record at {company.name}, including its history. Use End Seat instead when they simply left the board. The person&apos;s own record is unaffected.
         </ConfirmDialog>
       )}
+      {editingOperatorPeriod && (
+        <EditOperatorDatesModal
+          companyId={company.organization_id}
+          companyName={company.name}
+          period={editingOperatorPeriod}
+          onClose={() => setEditingOperatorPeriod(null)}
+          onSaved={(history) => { setOperatorHistory(history); companyEventRecorded("Operator dates saved."); }}
+        />
+      )}
       {editingAcquisitionDate && (
         <EditAcquisitionDateModal
           companyId={company.organization_id}
@@ -835,8 +882,8 @@ export default function OperatingCompanyDetail({
       )}
       {exitModal && (
         <ExitCompanyModal
-          companyId={company.organization_id}
-          companyName={company.name}
+          companyIds={[company.organization_id]}
+          subtitle={company.name}
           operatorCount={company.operators.length}
           boardSeatCount={roles.filter((role) => role.role_type === "board_member" && !role.ends_at).length}
           onClose={() => setExitModal(false)}

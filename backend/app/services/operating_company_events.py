@@ -268,3 +268,92 @@ async def reactivate_operating_company(session: AsyncSession, company: Organizat
     company.status = ACTIVE
     company.exited_on = None
     await session.flush()
+
+
+async def correct_operator_dates(
+    session: AsyncSession,
+    company: Organization,
+    period_id: UUID,
+    *,
+    fields: set[str],
+    started_on: date | None,
+    ended_on: date | None,
+) -> None:
+    """Corrects the start and/or end of one stretch someone spent operating `company`.
+
+    Only the fields named in `fields` change; `None` for one of them means "unknown". The stretch
+    sits between two moves in the person's lifecycle, so the neighbouring period's matching date
+    moves with it (the Searcher period that ended when this began, the Former Operator period that
+    began when this ended) instead of leaving a gap or an overlap in their history.
+    """
+    period = await session.get(LifecyclePeriod, period_id)
+    if period is None or period.stage != Stage.OPERATOR or period.organization_id != company.id:
+        raise LifecycleError("That operator period was not found.", status_code=404)
+    person = await lock_person_for_lifecycle(session, period.person_id)
+    if person is None:
+        raise LifecycleError("That operator period was not found.", status_code=404)
+    name = _full_name(person)
+
+    new_start = started_on if "started_on" in fields else period.started_on
+    new_end = ended_on if "ended_on" in fields else period.ended_on
+    for label, value in (("start", new_start), ("end", new_end)):
+        if value is not None and value > _today():
+            raise LifecycleError(f"The {label} date {value} is in the future.")
+    if period.is_current and new_end is not None:
+        raise LifecycleError(
+            f"{name} is still an operator of {company.name}. Use End Role to end the stretch."
+        )
+    if new_start is not None and new_end is not None and new_end < new_start:
+        raise LifecycleError(f"The end date {new_end} is before the start date {new_start}.")
+
+    previous = next(
+        (p for p in person.lifecycle_periods if p.sequence == period.sequence - 1), None
+    )
+    following = next(
+        (p for p in person.lifecycle_periods if p.sequence == period.sequence + 1), None
+    )
+    if "started_on" in fields and previous is not None:
+        if (
+            new_start is not None
+            and previous.started_on is not None
+            and new_start < previous.started_on
+        ):
+            raise LifecycleError(
+                f"{name}'s earlier stage began on {previous.started_on}, after {new_start}."
+            )
+        if previous.ended_on == period.started_on:
+            previous.ended_on = new_start
+    if "ended_on" in fields and following is not None:
+        if new_end is not None and following.ended_on is not None and following.ended_on < new_end:
+            raise LifecycleError(
+                f"{name}'s next stage ended on {following.ended_on}, before {new_end}."
+            )
+        if following.started_on == period.ended_on:
+            following.started_on = new_end
+
+    period.started_on = new_start
+    period.ended_on = new_end
+    await session.flush()
+
+
+async def bulk_exit_operating_companies(
+    session: AsyncSession,
+    companies: list[Organization],
+    exited_on: date | None,
+    *,
+    end_operators: bool,
+    end_board_seats: bool,
+    actor_id: UUID | None = None,
+) -> None:
+    """Marks several companies Exited with the same date. All or nothing: the first company that
+    can't exit (already exited, a seat that started after the date, ...) stops the lot, and the
+    caller rolls everything back."""
+    for company in companies:
+        await exit_operating_company(
+            session,
+            company,
+            exited_on,
+            end_operators=end_operators,
+            end_board_seats=end_board_seats,
+            actor_id=actor_id,
+        )

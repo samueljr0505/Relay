@@ -4,6 +4,8 @@ export type Operator = { person_id: string; name: string };
 
 /** One stretch someone spent as an operator of the company — current or past. */
 export type OperatorPeriod = {
+  /** The lifecycle period itself, so its dates can be corrected. */
+  period_id: string;
   person_id: string;
   name: string;
   started_on: string | null;
@@ -48,4 +50,15 @@ export type OperatingCompanyRecord = {
   board_member_count: number;
   created_at: string;
   updated_at: string;
+};
+
+/** One thing that happened to the company, projected from the records behind it. */
+export type TimelineEvent = {
+  kind: string;
+  /** ISO date; null when the date was never recorded. */
+  occurred_on: string | null;
+  title: string;
+  detail: string | null;
+  person_id: string | null;
+  organization_id: string | null;
 };

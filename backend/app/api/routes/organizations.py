@@ -165,7 +165,7 @@ async def update_organization(
     ) == OrganizationType.OPERATING_COMPANY
     if change_industry and ends_as_company:
         try:
-            industry = normalize_sector(industry, current=organization.industry)
+            industry = normalize_sector(industry)
         except InvalidSectorError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
     parent_change = None
