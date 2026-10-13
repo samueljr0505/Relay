@@ -13,7 +13,7 @@ FastAPI application (Uvicorn, port 8000)
         |
         | SQLAlchemy async engine
         v
-PostgreSQL in Docker (port 5432)
+PostgreSQL in Docker (port 5432), row-level security per workspace
 ```
 
 The API is the application boundary. Clients should use the API rather than
@@ -33,9 +33,21 @@ Use a second terminal for FastAPI:
 
 ```bash
 cd /{dir}/Project_AI_CRM/backend
-DATABASE_URL=postgresql+asyncpg://crm:crm-local-password@localhost:5432/crm \
 ../.venv/bin/uvicorn app.main:app --reload --port 8000
 ```
+
+The API connects as `crm_app_local`, a login that row-level security confines to one
+workspace. It is not the schema owner `crm`: the API refuses to start as a superuser or
+table owner, because those bypass row-level security. A new database volume creates
+`crm_app_local` automatically. For a volume created earlier, run this once from the
+repository root:
+
+```bash
+docker compose -f infrastructure/compose.yml exec -T postgres psql -U crm -d crm < infrastructure/postgres/init/10-app-login.sql
+```
+
+`DATABASE_URL` overrides the API's connection and `MIGRATION_DATABASE_URL` overrides
+Alembic's. Both default to the local Docker database.
 
 Keep this terminal running. Do not start a second Uvicorn process on port 8000.
 The interactive API documentation is available at:
@@ -67,10 +79,13 @@ confirms that FastAPI and the database connection are working together.
 
 ## Account scope
 
-The prototype is a single-customer CRM. Endurance uses the product as one CRM
-account, so there is no workspace endpoint and users do not send an account ID.
-The database will gain authentication and account boundaries later if the
-product expands to multiple customers.
+Every customer is a workspace, and every record belongs to exactly one. Row-level
+security in Postgres hides other workspaces' records from the API, so a request can
+neither read nor reference them. Another workspace's ID gets the same `404` as an ID
+that doesn't exist. See [multi-tenancy.md](multi-tenancy.md).
+
+There is no sign-in yet, so every request acts in the workspace named by the
+`WORKSPACE_ID` setting, which defaults to Endurance. Clients never send a workspace ID.
 
 ## Resource routes
 
@@ -92,7 +107,7 @@ Current resources:
 ## Database migrations
 
 The schema is owned by Alembic. Bring a database up to date before starting the API,
-from `backend/`:
+from `backend/`. Migrations run as the schema owner (`MIGRATION_DATABASE_URL`):
 
 ```bash
 PYTHONPATH=. ../.venv/bin/alembic upgrade head
@@ -102,9 +117,12 @@ The `.sql` files in `backend/migrations/` are superseded history; do not run the
 
 ## Tests
 
-Backend tests run against a real, throwaway Postgres database. They migrate it to head
-and clear the data tables after each test (the seeded `team_members` roster is kept), so
-never point them at data you want to keep:
+Backend tests run against a real, throwaway Postgres database. `TEST_DATABASE_URL` is
+the schema owner: it migrates the database to head, creates the `crm_app_test` login, and
+clears the data tables after each test (Endurance's seeded `team_members` roster is kept).
+The API under test connects as `crm_app_test`, so every test runs under row-level
+security. `tests/test_workspace_isolation.py` checks that workspaces can't see or touch
+each other's data. Never point the tests at data you want to keep:
 
 ```bash
 cd backend

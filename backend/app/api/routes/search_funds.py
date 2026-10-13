@@ -120,9 +120,10 @@ class InvestorSummary:
     count: int = 0
     # None (not 0) when no investment has a known amount, so the UI doesn't imply a total of $0.
     known_amount: Decimal | None = None
+    # The API still calls this `endurance_backed`: an investment from the workspace's own firm.
     endurance_backed: bool = False
-    # Endurance's own commitment status is exactly the status of its own Investment row in this
-    # fund (see be21cac8a1ee) — there's no separate "Endurance's decision" field to maintain.
+    # The firm's own commitment status is exactly the status of its own Investment row in this
+    # fund (see be21cac8a1ee) — there's no separate "our decision" field to maintain.
     commitment_status: CommitmentStatus | None = None
 
 
@@ -140,6 +141,7 @@ async def load_investors(
             Investment.recipient_organization_id,
             Investment.investor_organization_id,
             Organization.name,
+            Organization.is_home_firm,
             Investment.amount,
             Investment.status,
         )
@@ -149,14 +151,14 @@ async def load_investors(
     )
     summaries: dict[UUID, InvestorSummary] = {}
     seen: dict[UUID, set[UUID]] = {}
-    for fund_id, investor_id, name, amount, investment_status in rows.all():
+    for fund_id, investor_id, name, is_home_firm, amount, investment_status in rows.all():
         summary = summaries.setdefault(fund_id, InvestorSummary())
         fund_seen = seen.setdefault(fund_id, set())
         if investor_id not in fund_seen:
             fund_seen.add(investor_id)
             summary.names.append(name)
             summary.count += 1
-            if name.strip().lower().startswith("endurance"):
+            if is_home_firm:
                 summary.endurance_backed = True
                 summary.commitment_status = investment_status
         if amount is not None:

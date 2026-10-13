@@ -59,6 +59,13 @@ Start Docker Desktop first, then start PostgreSQL from the repository root:
 docker compose -f infrastructure/compose.yml up -d postgres
 ```
 
+Bring the database schema up to date (this runs as the schema owner, `crm`):
+
+```bash
+cd backend
+PYTHONPATH=. ../.venv/bin/alembic upgrade head
+```
+
 Start the FastAPI application in a second terminal:
 
 ```bash
@@ -66,7 +73,12 @@ cd backend
 PYTHONPATH=. ../.venv/bin/uvicorn app.main:app --reload --port 8000
 ```
 
-The first prototype bootstraps the PostgreSQL tables from the SQLAlchemy models.
+The API connects as the restricted `crm_app_local` login, not as `crm`, so row-level
+security keeps each customer's workspace separate (see
+[docs/multi-tenancy.md](docs/multi-tenancy.md)). A new database volume creates that
+login automatically; for an existing volume, create it once with the command in `infrastructure/postgres/init/10-app-login.sql`. The API refuses to start as
+a superuser or table owner.
+
 The API documentation is available at `http://localhost:8000/docs`.
 
 Create an investor organization:

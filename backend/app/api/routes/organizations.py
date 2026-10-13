@@ -24,6 +24,7 @@ from app.services.lifecycle import LifecycleError, detach_operating_company, rec
 from app.services.organizations import (
     OrganizationRuleError,
     delete_organizations,
+    validate_home_firm,
     validate_parent,
 )
 from app.services.sectors import InvalidSectorError, normalize_sector
@@ -79,6 +80,9 @@ async def create_organization(
                 ),
             )
     try:
+        validate_home_firm(
+            organization_type=payload.organization_type, is_home_firm=payload.is_home_firm
+        )
         await validate_parent(
             session,
             organization_id=None,
@@ -142,6 +146,16 @@ async def update_organization(
 ) -> Organization:
     organization = await get_organization_or_404(organization_id, session)
     changes = payload.model_dump(exclude_unset=True, mode="json")
+    if "is_home_firm" in changes or "organization_type" in changes:
+        try:
+            validate_home_firm(
+                organization_type=OrganizationType(
+                    changes.get("organization_type", organization.organization_type)
+                ),
+                is_home_firm=changes.get("is_home_firm", organization.is_home_firm),
+            )
+        except OrganizationRuleError as error:
+            raise organization_http_error(error) from error
     if "parent_organization_id" in changes or "organization_type" in changes:
         # Check the parent and type the organization will end up with, not just what was sent.
         new_parent = changes.get("parent_organization_id", organization.parent_organization_id)

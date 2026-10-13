@@ -166,15 +166,16 @@ async def list_operating_companies(
             Investment.recipient_organization_id,
             Investment.investor_organization_id,
             Organization.name,
+            Organization.is_home_firm,
         )
         .join(Organization, Organization.id == Investment.investor_organization_id)
         .where(Investment.recipient_organization_id.in_(company_ids))
     )
     investors_by_company: dict[UUID, dict[UUID, str]] = defaultdict(dict)
     endurance_backed_companies: set[UUID] = set()
-    for recipient_id, investor_id, investor_name in investor_rows.all():
+    for recipient_id, investor_id, investor_name, is_home_firm in investor_rows.all():
         investors_by_company[recipient_id][investor_id] = investor_name
-        if investor_name.strip().lower().startswith("endurance"):
+        if is_home_firm:
             endurance_backed_companies.add(recipient_id)
 
     # Only seats that haven't ended: a former board member is history, not part of the board.
