@@ -29,6 +29,8 @@ import { LifecyclePeriod, PersonRecord, TeamMember } from "@/features/people/typ
 import { useSearchFunds } from "@/features/search-funds/use-search-funds";
 import { COMMITMENT_STATUS_LABELS, FUND_PHASE_LABEL, fundStatus, FundStatus, FUND_STATUS_TONE, SEARCH_TYPE_LABELS, SearchFundRecord } from "@/features/search-funds/types";
 import { useActingTeamMember, useOperatingCompanyColumnPreference, usePeopleColumnPreference, useSearchFundColumnPreference } from "@/features/people/view-preferences";
+import { useWorkspaceName } from "@/features/workspace/workspace-context";
+import { withFirmName } from "@/features/workspace/labels";
 import { cx } from "@/lib/cx";
 
 import styles from "./crm-workspace.module.css";
@@ -42,8 +44,8 @@ type PageConfig = { title: string; count: string; description: string; tabs: str
 
 const configs: Record<View, PageConfig> = {
   people: { title: "People", count: "0", description: "Searchers, operators, prospects, and ETA ecosystem talent", tabs: ["All", "Prospects", "Searchers", "Operators", "Exited Operators"], columns: ["Name", "Email", "LinkedIn", "ETA Stage", "Country", "Lead(s)", "Last Contact", "Prospect Score", "Lead Source", "Search Fund", "Fund Stage", "Launch Date", "Operating Co", "Sector", "Acquisition Date"], placeholder: "Search by name, MBA school, search fund, firm...", action: "Add Person" },
-  funds: { title: "Search Funds", count: "0", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "Endurance Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered search", "Commitment status", "Investors", "Operating Companies"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund" },
-  companies: { title: "Operating Companies", count: "0", description: "Portfolio & target companies acquired via Entrepreneurship Through Acquisition (ETA).", tabs: ["All", "Active", "Endurance Backed", "Exited"], columns: ["Company name", "Search fund", "Operator(s)", "Acquired on", "Investors", "Board members", "Sector", "Headquarters", "Website"], placeholder: "Search operating companies, sectors, operators...", action: "Add Company" },
+  funds: { title: "Search Funds", count: "0", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "{firm} Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered search", "Commitment status", "Investors", "Operating Companies"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund" },
+  companies: { title: "Operating Companies", count: "0", description: "Portfolio & target companies acquired via Entrepreneurship Through Acquisition (ETA).", tabs: ["All", "Active", "{firm} Backed", "Exited"], columns: ["Company name", "Search fund", "Operator(s)", "Acquired on", "Investors", "Board members", "Sector", "Headquarters", "Website"], placeholder: "Search operating companies, sectors, operators...", action: "Add Company" },
 };
 
 const rows: Record<View, Row[]> = {
@@ -291,7 +293,11 @@ export default function CrmWorkspace() {
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
   const [visiblePeopleColumns, setVisiblePeopleColumns] = usePeopleColumnPreference(configs.people.columns);
   const [visibleFundColumns, setVisibleFundColumns] = useSearchFundColumnPreference(configs.funds.columns);
-  const config = configs[view];
+  const workspaceName = useWorkspaceName();
+  const config = useMemo(() => {
+    const base = configs[view];
+    return { ...base, tabs: base.tabs.map((tab) => withFirmName(tab, workspaceName)) };
+  }, [view, workspaceName]);
   const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, add: addPerson, remove: removePeople, replace: replacePerson, applyStageChange, error: peopleError } = usePeople(query, lifecycleStage, peopleSort, peoplePageSize);
   const { items: fundRecords, error: fundsError, save: saveSearchFund, remove: removeSearchFunds, refresh: refreshSearchFunds } = useSearchFunds();
   const fundRows = useMemo(() => fundRecords.map(fundRow), [fundRecords]);
@@ -517,6 +523,7 @@ export default function CrmWorkspace() {
     <ToastHost />
     {teamMembersLoaded && !actingTeamMember && <ActingMemberPrompt teamMembers={teamMembers} onChoose={setActingTeamMemberId} />}
     <header className={styles.topbar}>
+      {workspaceName && <span className={styles.workspaceName}>{workspaceName}</span>}
       <button className={styles.topIcon} aria-label="Notifications"><Icon name="bell" /></button>
       <Dropdown
         label={<><span className={styles.userDot}>{actingTeamMember ? actingTeamMember.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase() : "?"}</span><Icon name="chevronDown" size={13} /></>}

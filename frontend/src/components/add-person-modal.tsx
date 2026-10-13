@@ -19,6 +19,8 @@ import { createPerson, NewPersonLifecycle } from "@/features/people/api";
 import { LifecycleStage, PersonRecord } from "@/features/people/types";
 import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/features/organizations/api";
 import { useTeamMembers } from "@/features/people/use-team-members";
+import { firmLabel } from "@/features/workspace/labels";
+import { useWorkspaceName } from "@/features/workspace/workspace-context";
 import { cx } from "@/lib/cx";
 
 type Stage = LifecycleStage;
@@ -56,6 +58,7 @@ export default function AddPersonModal({
   const [leadSource, setLeadSource] = useState("");
   const [country, setCountry] = useState("");
   const { teamMembers, loaded: teamMembersLoaded } = useTeamMembers();
+  const workspaceName = useWorkspaceName();
   const [enduranceLeads, setEnduranceLeads] = useState<string[]>([]);
   const [searchFundId, setSearchFundId] = useState(initialSearchFundId ?? "");
   const [operatingCompanyId, setOperatingCompanyId] = useState("");
@@ -251,7 +254,7 @@ export default function AddPersonModal({
                   <Field label="Country" htmlFor="ap-country-op">
                     <input id="ap-country-op" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
                   </Field>
-                  <Field label="Endurance Backed Operator" htmlFor="ap-backed">
+                  <Field label={firmLabel(workspaceName, "Backed Operator")} htmlFor="ap-backed">
                     <div className={form.yesNoToggle} id="ap-backed">
                       <button type="button" className={enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(true)}>Yes</button>
                       <button type="button" className={!enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(false)}>No</button>

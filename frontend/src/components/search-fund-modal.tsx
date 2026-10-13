@@ -20,6 +20,7 @@ import {
   SearchFundRecord,
   SearchType,
 } from "@/features/search-funds/types";
+import { useWorkspaceName } from "@/features/workspace/workspace-context";
 import { cx } from "@/lib/cx";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -81,6 +82,7 @@ type SearchFundModalProps = {
 
 export default function SearchFundModal({ fund, existingFunds, onClose, onSave, onViewExisting, onFundChanged }: SearchFundModalProps) {
   const nameRef = useRef<HTMLInputElement>(null);
+  const workspaceName = useWorkspaceName();
   const [actingTeamMemberId] = useActingTeamMember();
   const [name, setName] = useState(fund?.name ?? "");
   const [website, setWebsite] = useState(fund?.website ?? "");
@@ -298,7 +300,7 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
             </div>
             <p className={form.fieldHint}>Press Enter or comma to add each one. What this fund is looking to buy — a still-searching fund doesn&apos;t have its own single Industry, just these targets.</p>
           </Section>
-          <Section title="Endurance">
+          <Section title={workspaceName ?? "Our Fund"}>
             <div className={cx(form.grid, form.two)}>
               <Field label="GAP Search Fund" htmlFor="sf-gap">
                 <select id="sf-gap" value={gapSearchFund ? "yes" : "no"} onChange={(event) => setGapSearchFund(event.target.value === "yes")}>
@@ -309,7 +311,7 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
             </div>
             {fund && (
               <p className={form.fieldHint}>
-                Commitment Status: {fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "Not set"} — set from Endurance&apos;s own investment record on the Search Capital &amp; Investors tab, not edited here.
+                Commitment Status: {fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "Not set"} — set from {workspaceName ? `${workspaceName}’s` : "our"} own investment record on the Search Capital &amp; Investors tab, not edited here.
               </p>
             )}
           </Section>

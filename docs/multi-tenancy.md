@@ -125,7 +125,9 @@ represent several vehicles, and it would have made `workspaces` and `organizatio
 each other.
 
 The API fields keep their names for now (`endurance_backed`, `endurance_leads`) so the
-frontend keeps working. They are renamed together with the UI in phase 3.
+frontend keeps working. They are renamed together with the UI in phase 3. The UI no longer shows
+the name: it reads the workspace from `GET /api/workspace` and labels these fields "{name} Backed"
+and similar.
 
 ## Enforcement: how a request is isolated
 

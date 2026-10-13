@@ -12,6 +12,7 @@ from app.api.routes.ownership import router as ownership_router
 from app.api.routes.people import router as people_router
 from app.api.routes.search_funds import router as search_funds_router
 from app.api.routes.team_members import router as team_members_router
+from app.api.routes.workspace import router as workspace_router
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(organizations_router)
@@ -26,5 +27,6 @@ api_router.include_router(ownership_router)
 api_router.include_router(investments_router)
 api_router.include_router(opportunities_router)
 api_router.include_router(operating_companies_router)
+api_router.include_router(workspace_router)
 
 __all__ = ["api_router"]

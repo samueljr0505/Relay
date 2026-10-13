@@ -100,6 +100,7 @@ Current resources:
 /api/people                        (+ lifecycle, interactions, employment)
 /api/search-funds
 /api/team-members
+/api/workspace
 /api/interactions/{id}             (delete only)
 /api/employment/{id}               (delete only)
 ```
@@ -505,8 +506,18 @@ funds are ignored.
 GET /api/team-members
 ```
 
-The Endurance roster (active members, alphabetical). It is the list of valid values for
+The current workspace's roster (active members, alphabetical). It is the list of valid values for
 `endurance_leads` and for an interaction's `logged_by_id`.
+
+## Workspace
+
+```http
+GET /api/workspace
+```
+
+The workspace the request acts in: `{ "id", "name", "slug" }`. The frontend reads it once to put the
+customer's name in the top bar and in labels such as "{name} Backed". Read-only; the workspace is
+chosen by the server, never by the client.
 
 ## Interactions
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
+import { WorkspaceProvider } from "@/features/workspace/workspace-context";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -18,8 +19,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Endurance ETA CRM",
-  description: "Endurance's search fund, operating company, and people CRM.",
+  title: "ETA CRM",
+  description: "Search fund, operating company, and people CRM.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -33,7 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
         precedence="default"
       />
-      <body className="min-h-full flex flex-col" suppressHydrationWarning>{children}</body>
+      <body className="min-h-full flex flex-col" suppressHydrationWarning><WorkspaceProvider>{children}</WorkspaceProvider></body>
     </html>
   );
 }
