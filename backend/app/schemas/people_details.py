@@ -21,8 +21,15 @@ class InteractionCreate(BaseModel):
     # Every fund or company it was about. One activity can concern several (a call with a
     # founder about a company on behalf of its fund) and appears in each one's feed.
     organization_ids: list[UUID] = Field(default_factory=list)
-    # The CRM user logging it. Required so a manually logged activity never shows "Unknown".
-    logged_by_id: UUID
+    # Who logged it is never part of the payload: it is the acting CRM user, taken from the
+    # request (see `acting_team_member`), so a form cannot log an activity as someone else.
+
+
+class OrganizationInteractionCreate(InteractionCreate):
+    """An activity logged from an organization's page. The organization is linked automatically;
+    the person is optional and, when given, makes the same single record part of their activity."""
+
+    person_id: UUID | None = None
 
 
 class InteractionUpdate(BaseModel):
@@ -34,7 +41,6 @@ class InteractionUpdate(BaseModel):
     occurred_at: datetime | None = None
     # When present, replaces the full set of linked organizations.
     organization_ids: list[UUID] | None = None
-    logged_by_id: UUID | None = None
 
 
 class InteractionOrganizationRead(BaseModel):
@@ -44,8 +50,8 @@ class InteractionOrganizationRead(BaseModel):
 
 class InteractionRead(BaseModel):
     id: UUID
-    person_id: UUID
-    person_name: str
+    person_id: UUID | None
+    person_name: str | None
     organizations: list[InteractionOrganizationRead]
     interaction_type: InteractionType
     occurred_at: datetime

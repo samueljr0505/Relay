@@ -350,18 +350,18 @@ export type InteractionPayload = {
   /** ISO datetime. Defaults to now if omitted. */
   occurred_at?: string | null;
   organization_ids?: string[];
-  /** Required: a manually logged activity always records who logged it. */
-  logged_by_id: string;
 };
 
-export async function createInteraction(personId: string, payload: InteractionPayload): Promise<Interaction> {
+/** Who logged an activity is never part of its payload: the API takes it from the Team Member the
+ * browser is acting as, sent in this header. */
+function actingHeaders(actingTeamMemberId: string): Record<string, string> {
+  return { "Content-Type": "application/json", "X-Acting-Team-Member": actingTeamMemberId };
+}
+
+async function postInteraction(path: string, body: unknown, actingTeamMemberId: string): Promise<Interaction> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/people/${personId}/interactions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    response = await fetch(`${apiUrl}${path}`, { method: "POST", headers: actingHeaders(actingTeamMemberId), body: JSON.stringify(body) });
   } catch {
     throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
   }
@@ -369,6 +369,20 @@ export async function createInteraction(personId: string, payload: InteractionPa
     throw new Error(await errorMessage(response, "Could not log the interaction."));
   }
   return response.json();
+}
+
+export function createInteraction(personId: string, payload: InteractionPayload, actingTeamMemberId: string): Promise<Interaction> {
+  return postInteraction(`/api/people/${personId}/interactions`, payload, actingTeamMemberId);
+}
+
+/** Logs an activity from an organization's page. The organization is always part of it; the person
+ * is optional, and when given the same single record is part of their activity too. */
+export function createOrganizationInteraction(
+  organizationId: string,
+  payload: InteractionPayload & { person_id: string | null },
+  actingTeamMemberId: string,
+): Promise<Interaction> {
+  return postInteraction(`/api/organizations/${organizationId}/interactions`, payload, actingTeamMemberId);
 }
 
 /** Every field is optional and only applied when present, matching `InteractionUpdate` in the
@@ -379,7 +393,6 @@ export type InteractionEditPayload = {
   occurred_at?: string | null;
   /** Replaces the full set of linked organizations when present. */
   organization_ids?: string[];
-  logged_by_id?: string;
 };
 
 export async function updateInteraction(interactionId: string, payload: InteractionEditPayload): Promise<Interaction> {

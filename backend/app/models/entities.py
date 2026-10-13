@@ -761,7 +761,7 @@ interaction_organizations = Table(
 
 
 class Interaction(TimestampMixin, Base):
-    """Something that happened with a person: an email, call, meeting or note.
+    """Something that happened with a person and/or organizations: an email, call, meeting or note.
 
     A person's last contact is the latest `occurred_at`; it is derived, never stored.
     """
@@ -770,8 +770,10 @@ class Interaction(TimestampMixin, Base):
     __table_args__ = (Index("ix_interactions_person_occurred", "person_id", "occurred_at"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
-    person_id: Mapped[UUID] = mapped_column(
-        ForeignKey("people.id", ondelete="CASCADE"), nullable=False
+    # Optional: an activity can concern only an organization (a call with a company's CFO is
+    # about the company even when no one in the CRM is on it).
+    person_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("people.id", ondelete="CASCADE"), nullable=True
     )
     interaction_type: Mapped[InteractionType] = mapped_column(nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(
@@ -782,7 +784,7 @@ class Interaction(TimestampMixin, Base):
         ForeignKey("team_members.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
-    person: Mapped[Person] = relationship(back_populates="interactions")
+    person: Mapped[Person | None] = relationship(back_populates="interactions")
     # Every fund and company the interaction was about. One interaction, however many
     # organizations: it shows up in each one's activity feed without being copied.
     organizations: Mapped[list[Organization]] = relationship(

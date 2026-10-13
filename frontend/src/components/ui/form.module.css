@@ -54,6 +54,19 @@
   margin: 0;
 }
 
+/* A value shown where a field would be but not editable, e.g. who logged an activity. */
+.staticLabel {
+  color: #4e5868;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.staticValue {
+  color: var(--ink);
+  font-size: 13px;
+  margin: 0;
+}
+
 .fieldHint {
   color: var(--outline);
   font-size: 11px;
@@ -260,6 +273,29 @@
   display: flex;
   justify-content: space-between;
   padding: 8px 12px;
+}
+
+/* Explicit confirmation shown under a search result before a consequential action. */
+.confirmPanel {
+  background: var(--surface-low);
+  border-left: 3px solid var(--ink);
+  border-radius: 6px;
+  display: grid;
+  gap: var(--space-2);
+  margin-top: 6px;
+  padding: 10px 12px;
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.confirmPanel p {
+  font-size: 13px;
+  margin: 0;
 }
 
 /* One column on narrow screens. Spanning fields must span that one column too; `span 2` in a

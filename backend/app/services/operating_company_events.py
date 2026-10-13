@@ -191,6 +191,64 @@ async def undo_acquisition(
     await _refresh_search_end_date(session, fund_id)
 
 
+async def add_operator(
+    session: AsyncSession,
+    company: Organization,
+    person_id: UUID,
+    started_on: date | None,
+    *,
+    record_acquisition: bool = False,
+    actor_id: UUID | None = None,
+) -> None:
+    """Makes an existing person an operator of `company`: the operator relationship, nothing more.
+
+    The exception is a person who is currently a Searcher. Moving a searcher to Operator *is* their
+    fund acquiring the company, which is a separate business event with its own effects (the fund
+    becomes Acquired, its other searchers are promoted). That is never done as a side effect of
+    adding an operator: it needs `record_acquisition=True`, the caller's explicit confirmation. A
+    searcher whose fund already owns the company needs no acquisition and is simply promoted.
+    """
+    person = await lock_person_for_lifecycle(session, person_id)
+    if person is None:
+        raise LifecycleError("Person not found.", status_code=404)
+    current = person.current_period
+    if current is not None and current.stage == Stage.OPERATOR:
+        where = "this company" if current.organization_id == company.id else "another company"
+        raise LifecycleError(
+            f"{_full_name(person)} is already an operator of {where}.", status_code=409
+        )
+    if (
+        current is not None
+        and current.stage == Stage.SEARCHER
+        and company.parent_organization_id != current.organization_id
+    ):
+        fund_name = current.organization.name if current.organization else "their search fund"
+        if company.parent_organization_id is not None:
+            raise LifecycleError(
+                f"{company.name} was acquired by a different search fund, so {_full_name(person)}"
+                f" (a searcher at {fund_name}) cannot become its operator.",
+                status_code=409,
+            )
+        if not record_acquisition:
+            raise LifecycleError(
+                f"{_full_name(person)} is a searcher at {fund_name}. Making them an operator of "
+                f"{company.name} records {fund_name}'s acquisition of it, which needs an explicit "
+                "Record Acquisition.",
+                status_code=409,
+            )
+    await transition(
+        session,
+        person,
+        Transition(
+            stage=Stage.OPERATOR,
+            organization_id=company.id,
+            effective_on=started_on,
+            date_unknown=started_on is None,
+            actor_id=actor_id,
+        ),
+    )
+
+
 async def exit_operating_company(
     session: AsyncSession,
     company: Organization,

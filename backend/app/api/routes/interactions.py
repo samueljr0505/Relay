@@ -1,9 +1,9 @@
-"""Interactions: the emails, calls, meetings and notes logged against a person."""
+"""Interactions: the emails, calls, meetings and notes logged against people and organizations."""
 
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
@@ -16,6 +16,7 @@ from app.schemas.people_details import (
     InteractionOrganizationRead,
     InteractionRead,
     InteractionUpdate,
+    OrganizationInteractionCreate,
 )
 
 router = APIRouter(tags=["interactions"])
@@ -25,7 +26,11 @@ def serialize_interaction(interaction: Interaction) -> InteractionRead:
     return InteractionRead(
         id=interaction.id,
         person_id=interaction.person_id,
-        person_name=f"{interaction.person.first_name} {interaction.person.last_name}",
+        person_name=(
+            f"{interaction.person.first_name} {interaction.person.last_name}"
+            if interaction.person
+            else None
+        ),
         organizations=[
             InteractionOrganizationRead(id=organization.id, name=organization.name)
             for organization in interaction.organizations
@@ -37,6 +42,30 @@ def serialize_interaction(interaction: Interaction) -> InteractionRead:
         logged_by_name=interaction.logged_by.name if interaction.logged_by else None,
         created_at=interaction.created_at,
     )
+
+
+async def acting_team_member(
+    x_acting_team_member: UUID | None = Header(default=None),
+    session: AsyncSession = Depends(get_db_session),
+) -> TeamMember:
+    """The CRM user a request is made as, from the `X-Acting-Team-Member` header.
+
+    The CRM has no login yet, so this is the identity it has: the Team Member the browser is acting
+    as. It is the one place "who is logging this" comes from — never a field in a payload — so
+    swapping in real authentication later changes this function and nothing else.
+    """
+    if x_acting_team_member is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Choose who you are acting as before logging an activity.",
+        )
+    member = await session.get(TeamMember, x_acting_team_member)
+    if member is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="The team member you are acting as was not found.",
+        )
+    return member
 
 
 async def require_person(person_id: UUID, session: AsyncSession) -> None:
@@ -128,33 +157,74 @@ async def list_organization_interactions(
     return [serialize_interaction(interaction) for interaction in result.all()]
 
 
-@router.post(
-    "/people/{person_id}/interactions",
-    response_model=InteractionRead,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_interaction(
-    person_id: UUID, payload: InteractionCreate, session: AsyncSession = Depends(get_db_session)
+async def save_interaction(
+    payload: InteractionCreate,
+    *,
+    person_id: UUID | None,
+    organization_ids: list[UUID],
+    logged_by: TeamMember,
+    session: AsyncSession,
 ) -> InteractionRead:
-    await require_person(person_id, session)
-    organizations = await resolve_organizations(payload.organization_ids, session)
-    if await session.get(TeamMember, payload.logged_by_id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="logged_by_id not found."
-        )
+    """Creates the one interaction record, linked to the person (if any) and every organization."""
     interaction = Interaction(
         person_id=person_id,
-        organizations=organizations,
+        organizations=await resolve_organizations(organization_ids, session),
         interaction_type=payload.interaction_type,
         occurred_at=payload.occurred_at or datetime.now(UTC),
         summary=payload.summary,
-        logged_by_id=payload.logged_by_id,
+        logged_by_id=logged_by.id,
     )
     session.add(interaction)
     await session.commit()
     loaded = await load_interaction(interaction.id, session)
     assert loaded is not None
     return serialize_interaction(loaded)
+
+
+@router.post(
+    "/people/{person_id}/interactions",
+    response_model=InteractionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_interaction(
+    person_id: UUID,
+    payload: InteractionCreate,
+    logged_by: TeamMember = Depends(acting_team_member),
+    session: AsyncSession = Depends(get_db_session),
+) -> InteractionRead:
+    await require_person(person_id, session)
+    return await save_interaction(
+        payload,
+        person_id=person_id,
+        organization_ids=payload.organization_ids,
+        logged_by=logged_by,
+        session=session,
+    )
+
+
+@router.post(
+    "/organizations/{organization_id}/interactions",
+    response_model=InteractionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_organization_interaction(
+    organization_id: UUID,
+    payload: OrganizationInteractionCreate,
+    logged_by: TeamMember = Depends(acting_team_member),
+    session: AsyncSession = Depends(get_db_session),
+) -> InteractionRead:
+    """Logs an activity from an organization's page. It is about this organization whether or not
+    a person is chosen; choosing one makes the same record part of that person's activity too."""
+    await require_organization(organization_id, session)
+    if payload.person_id is not None:
+        await require_person(payload.person_id, session)
+    return await save_interaction(
+        payload,
+        person_id=payload.person_id,
+        organization_ids=[organization_id, *payload.organization_ids],
+        logged_by=logged_by,
+        session=session,
+    )
 
 
 @router.patch("/interactions/{interaction_id}", response_model=InteractionRead)
@@ -169,17 +239,13 @@ async def update_interaction(
     changes = payload.model_dump(exclude_unset=True)
     organization_ids = changes.pop("organization_ids", None)
     if organization_ids is not None:
-        interaction.organizations = await resolve_organizations(organization_ids, session)
-    if "logged_by_id" in changes:
-        if changes["logged_by_id"] is None:
+        resolved = await resolve_organizations(organization_ids, session)
+        if interaction.person_id is None and not resolved:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="logged_by_id cannot be cleared.",
+                detail="An activity needs a person or an organization to be about.",
             )
-        if await session.get(TeamMember, changes["logged_by_id"]) is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="logged_by_id not found."
-            )
+        interaction.organizations = resolved
     for field, value in changes.items():
         setattr(interaction, field, value)
     await session.commit()

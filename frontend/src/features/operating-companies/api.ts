@@ -168,6 +168,16 @@ async function sendJson<T>(path: string, method: string, body: unknown, fallback
   return response.json();
 }
 
+/** Makes an existing person an operator of the company. This only records the operator
+ * relationship; a searcher whose fund hasn't acquired the company is refused unless the caller
+ * explicitly sets `record_acquisition`, which records the fund's acquisition as well. */
+export function addOperator(
+  organizationId: string,
+  payload: { person_id: string; started_on: string | null; record_acquisition: boolean; actor_id: string | null },
+): Promise<OperatorPeriod[]> {
+  return sendJson(`/api/operating-companies/${organizationId}/operators`, "POST", payload, "Could not add this operator.");
+}
+
 /** Corrects when someone started and/or stopped operating the company. Only the keys sent change;
  * null marks a date unknown. Returns the refreshed operator history. */
 export function updateOperatorDates(

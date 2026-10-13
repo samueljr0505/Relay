@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { Field, Section } from "@/components/person-form-shared";
 import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
-import { createInteraction, updateInteraction } from "@/features/people/api";
+import { createInteraction, createOrganizationInteraction, updateInteraction } from "@/features/people/api";
 import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
 import { useActingTeamMember } from "@/features/people/view-preferences";
 import { cx } from "@/lib/cx";
@@ -46,12 +46,16 @@ type LogInteractionModalProps = {
   relatedOrganizations: { id: string; name: string }[];
   /** Pre-selects "About" — e.g. the fund itself, when opened from a Search Fund's page. */
   defaultOrganizationId?: string;
+  /** Opened from an organization's page where the activity is always about that organization
+   * (`defaultOrganizationId`): it stays linked and cannot be unticked, and choosing a person is
+   * optional. The same single record is added to the person's activity when one is chosen. */
+  organizationScoped?: boolean;
   teamMembers: TeamMember[];
   onClose: () => void;
   onLogged: (interaction: Interaction) => void;
 };
 
-export default function LogInteractionModal({ personId, people, interaction, initialType, relatedOrganizations, defaultOrganizationId, teamMembers, onClose, onLogged }: LogInteractionModalProps) {
+export default function LogInteractionModal({ personId, people, interaction, initialType, relatedOrganizations, defaultOrganizationId, organizationScoped = false, teamMembers, onClose, onLogged }: LogInteractionModalProps) {
   const summaryRef = useRef<HTMLTextAreaElement>(null);
   const [interactionType, setInteractionType] = useState<InteractionType>(interaction?.interaction_type ?? initialType ?? "call");
   const [occurredAt, setOccurredAt] = useState(interaction ? toLocalInput(interaction.occurred_at) : nowForInput());
@@ -64,11 +68,11 @@ export default function LogInteractionModal({ personId, people, interaction, ini
     ...relatedOrganizations,
     ...(interaction?.organizations ?? []).filter((org) => !relatedOrganizations.some((related) => related.id === org.id)),
   ];
-  const [selectedPersonId, setSelectedPersonId] = useState(interaction?.person_id ?? personId ?? people?.[0]?.id ?? "");
+  const [selectedPersonId, setSelectedPersonId] = useState(interaction?.person_id ?? personId ?? (organizationScoped ? "" : people?.[0]?.id) ?? "");
   const [actingTeamMemberId] = useActingTeamMember();
-  // Editing keeps the original creator; a brand-new interaction defaults to whoever this browser
-  // is "acting as" (there's no real login to pull from) instead of an empty, misleading "Not set".
-  const [loggedById, setLoggedById] = useState(interaction?.logged_by_id ?? actingTeamMemberId ?? "");
+  // Who logs a new activity is whoever this browser is acting as, not a choice on the form; editing
+  // keeps the original logger.
+  const loggedByName = interaction ? interaction.logged_by_name : teamMembers.find((member) => member.id === actingTeamMemberId)?.name ?? null;
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -91,12 +95,12 @@ export default function LogInteractionModal({ personId, people, interaction, ini
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!interaction && !selectedPersonId) {
+    if (!interaction && !organizationScoped && !selectedPersonId) {
       setSubmitError("Select who this is about.");
       return;
     }
-    if (!loggedById) {
-      setSubmitError("Select who is logging this.");
+    if (!interaction && !actingTeamMemberId) {
+      setSubmitError("Choose who you are acting as before logging an activity.");
       return;
     }
     setSubmitError("");
@@ -107,9 +111,11 @@ export default function LogInteractionModal({ personId, people, interaction, ini
         summary: summary.trim() || null,
         occurred_at: occurredAt ? new Date(occurredAt).toISOString() : null,
         organization_ids: organizationIds,
-        logged_by_id: loggedById,
       };
-      const saved = interaction ? await updateInteraction(interaction.id, payload) : await createInteraction(selectedPersonId, payload);
+      let saved: Interaction;
+      if (interaction) saved = await updateInteraction(interaction.id, payload);
+      else if (organizationScoped && defaultOrganizationId) saved = await createOrganizationInteraction(defaultOrganizationId, { ...payload, person_id: selectedPersonId || null }, actingTeamMemberId!);
+      else saved = await createInteraction(selectedPersonId, payload, actingTeamMemberId!);
       onLogged(saved);
       onClose();
     } catch (error) {
@@ -121,19 +127,19 @@ export default function LogInteractionModal({ personId, people, interaction, ini
 
   return (
     <Modal size="wide" labelledBy="log-interaction-title" onClose={onClose}>
-      <ModalHeader id="log-interaction-title" title={title} subtitle={people && !interaction ? "Recorded against a person's activity, shown here too" : "Recorded against this person’s activity"} onClose={onClose} />
+      <ModalHeader id="log-interaction-title" title={title} subtitle={organizationScoped && !interaction ? "Recorded against this company, and a person if you choose one" : people && !interaction ? "Recorded against a person's activity, shown here too" : interaction && !interaction.person_id ? "Recorded against this company’s activity" : "Recorded against this person’s activity"} onClose={onClose} />
       <ModalForm onSubmit={handleSubmit}>
         <ModalBody>
           <Section title="Details">
             {people && !interaction && (
-              <Field label="Person" htmlFor="li-person" required>
-                <select id="li-person" value={selectedPersonId} onChange={(event) => setSelectedPersonId(event.target.value)} required>
-                  <option value="">Select a person…</option>
+              <Field label="Person" htmlFor="li-person" required={!organizationScoped}>
+                <select id="li-person" value={selectedPersonId} onChange={(event) => setSelectedPersonId(event.target.value)} required={!organizationScoped}>
+                  <option value="">{organizationScoped ? "No specific person" : "Select a person…"}</option>
                   {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
                 </select>
               </Field>
             )}
-            {people && !interaction && people.length === 0 && (
+            {people && !interaction && !organizationScoped && people.length === 0 && (
               <p className={form.fieldHint}>No one is linked here yet, and every interaction is recorded against a person. Link someone first, then log it.</p>
             )}
             <div className={cx(form.grid, form.two)}>
@@ -162,6 +168,7 @@ export default function LogInteractionModal({ personId, people, interaction, ini
                         <input
                           type="checkbox"
                           checked={organizationIds.includes(org.id)}
+                          disabled={organizationScoped && org.id === defaultOrganizationId}
                           onChange={(event) => setOrganizationIds((current) => (event.target.checked ? [...current, org.id] : current.filter((id) => id !== org.id)))}
                         />
                         {org.name}
@@ -170,12 +177,11 @@ export default function LogInteractionModal({ personId, people, interaction, ini
                   </div>
                 )}
               </div>
-              <Field label="Logged By" htmlFor="li-logged-by" required>
-                <select id="li-logged-by" value={loggedById} onChange={(event) => setLoggedById(event.target.value)} required>
-                  <option value="">Select who is logging this…</option>
-                  {teamMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-                </select>
-              </Field>
+              <div className={form.field}>
+                <span className={form.staticLabel}>Logged By</span>
+                <p className={form.staticValue}>{loggedByName ?? "Not set"}</p>
+                {!interaction && !actingTeamMemberId && <span className={form.fieldHint}>Choose who you are acting as first.</span>}
+              </div>
             </div>
           </Section>
           {submitError && <p className={form.formError}>{submitError}</p>}
