@@ -37,6 +37,8 @@ import {
   SearchPhase,
   fundStatus,
 } from "@/features/search-funds/types";
+import { firmLabel } from "@/features/workspace/labels";
+import { useWorkspaceName } from "@/features/workspace/workspace-context";
 import { cx } from "@/lib/cx";
 
 import styles from "./search-fund-detail.module.css";
@@ -150,6 +152,7 @@ export default function SearchFundDetail({
   onFundChanged: () => void;
   teamMembers: TeamMember[];
 }) {
+  const workspaceName = useWorkspaceName();
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [concludeModalOpen, setConcludeModalOpen] = useState(false);
@@ -717,7 +720,7 @@ export default function SearchFundDetail({
                   <span className={styles.investorStatValue}>{formatMoney(fund.known_investment_amount) ?? "Not on file"}</span>
                 </div>
                 <div className={styles.investorStat}>
-                  <span className={styles.investorStatLabel}>Endurance Backed</span>
+                  <span className={styles.investorStatLabel}>{firmLabel(workspaceName, "Backed")}</span>
                   <span className={styles.investorStatValue}>{fund.endurance_backed ? "Yes" : "No"}</span>
                 </div>
               </div>

@@ -57,7 +57,7 @@ export type SearchFundRecord = {
   target_ebitda_min: string | null;
   target_ebitda_max: string | null;
   gap_search_fund: boolean;
-  /** Derived from the Endurance Investment row for this fund, if any — not independently settable.
+  /** Derived from the workspace's own investment row for this fund, if any — not independently settable.
    * See Search Capital & Investors. */
   commitment_status: CommitmentStatus | null;
   /** Every operating company this fund has acquired — usually zero or one, but a sponsor
@@ -69,7 +69,7 @@ export type SearchFundRecord = {
   investor_count: number;
   /** null (not "0") when no investment has a known amount — never implies a total that isn't real. */
   known_investment_amount: string | null;
-  /** Derived from a real Investment row where the investor's name starts with "Endurance". */
+  /** True when a real Investment row comes from the workspace's own firm (`is_home_firm`). The field keeps the first workspace's name; the UI labels it with the workspace name. */
   endurance_backed: boolean;
   created_at: string;
   updated_at: string;

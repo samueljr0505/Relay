@@ -340,7 +340,7 @@ export async function deleteEducation(educationId: string): Promise<void> {
 
 export async function fetchTeamMembers(): Promise<TeamMember[]> {
   const response = await fetch(`${apiUrl}/api/team-members`);
-  if (!response.ok) throw new Error("Could not load the Endurance team.");
+  if (!response.ok) throw new Error("Could not load the team.");
   return response.json();
 }
 

@@ -16,6 +16,8 @@ import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/compone
 import { updatePerson } from "@/features/people/api";
 import { PersonRecord } from "@/features/people/types";
 import { useTeamMembers } from "@/features/people/use-team-members";
+import { firmLabel } from "@/features/workspace/labels";
+import { useWorkspaceName } from "@/features/workspace/workspace-context";
 import { cx } from "@/lib/cx";
 
 const LEAD_SOURCES = ["Stanford GSB Referral", "Harvard MBA ETA Conference", "Wharton Inbound", "Searcher Network", "Partner Referral", "Booth Alumni Network", "General Inbound"];
@@ -42,6 +44,7 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
   const [country, setCountry] = useState(person.country ?? "");
   const [leadSource, setLeadSource] = useState(person.lead_source ?? "");
   const { teamMembers, loaded: teamMembersLoaded } = useTeamMembers();
+  const workspaceName = useWorkspaceName();
   const [enduranceLeads, setEnduranceLeads] = useState<string[]>(person.endurance_leads ?? []);
   const [enduranceBacked, setEnduranceBacked] = useState(person.endurance_backed);
   const [prospectScore, setProspectScore] = useState<number | null>(person.prospect_score);
@@ -152,7 +155,7 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
               <Field label="Lead(s)" htmlFor="ep-leads">
                 <LeadsPicker id="ep-leads" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
               </Field>
-              <Field label="Endurance Backed" htmlFor="ep-backed">
+              <Field label={firmLabel(workspaceName, "Backed")} htmlFor="ep-backed">
                 <div className={form.yesNoToggle} id="ep-backed">
                   <button type="button" className={enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(true)}>Yes</button>
                   <button type="button" className={!enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(false)}>No</button>

@@ -15,6 +15,8 @@ import { Education, Employment, Interaction, InteractionType, LifecyclePeriod, P
 import { usePersonBookmarks } from "@/features/people/view-preferences";
 import { updateOrganization } from "@/features/organizations/api";
 import { FUND_PHASE_LABEL, SearchFundRecord } from "@/features/search-funds/types";
+import { firmLabel } from "@/features/workspace/labels";
+import { useWorkspaceName } from "@/features/workspace/workspace-context";
 import { cx } from "@/lib/cx";
 
 import styles from "./person-detail.module.css";
@@ -237,6 +239,7 @@ function FeedRow({ item, showHeader, label, onEdit, onDelete }: { item: FeedItem
 }
 
 export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRecordLifecycleEvent, onDelete, onOpenSearchFund }: { person: PersonRecord; searchFunds: SearchFundRecord[]; onBack: () => void; onEdit: (personId: string) => void; onRecordLifecycleEvent: (personId: string) => void; onDelete: (personId: string) => void; onOpenSearchFund: (organizationId: string) => void }) {
+  const workspaceName = useWorkspaceName();
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [interactionsLoaded, setInteractionsLoaded] = useState(false);
@@ -500,7 +503,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
     { label: "Leads", value: person.endurance_leads?.length ? person.endurance_leads.join(", ") : "Not on file" },
     { label: "Last Contact", value: derivedLastContactAt ? relativeTime(derivedLastContactAt) : "Not on file" },
     ...(person.endurance_backed || stage !== "prospect"
-      ? [{ label: "Endurance Backed", value: person.endurance_backed ? <span className={cx(styles.value, styles.teal)}><Sym name="check" size={12} /> Yes</span> : "No" as ReactNode }]
+      ? [{ label: firmLabel(workspaceName, "Backed"), value: person.endurance_backed ? <span className={cx(styles.value, styles.teal)}><Sym name="check" size={12} /> Yes</span> : "No" as ReactNode }]
       : []),
   ];
 
@@ -557,7 +560,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
               <h1>{fullName}</h1>
               <PersonStagePill stage={stage} />
               {sideRoleTypes.map((type) => <span key={type} className={detail.pill}>{titleCase(type)}</span>)}
-              {person.endurance_backed && <span className={styles.backedBadge}><Sym name="stars" size={13} /> Endurance Backed</span>}
+              {person.endurance_backed && <span className={styles.backedBadge}><Sym name="stars" size={13} /> {firmLabel(workspaceName, "Backed")}</span>}
             </div>
             <div className={cx(detail.metaRow, detail.metaRowPrimary)}>
               {headerContextParts.join(" · ")}

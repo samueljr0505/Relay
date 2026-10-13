@@ -95,7 +95,7 @@ async def set_lead_source(session: AsyncSession, person: Person, name: str | Non
 
 
 async def set_leads(session: AsyncSession, person: Person, names: list[str] | None) -> None:
-    """Replaces the person's Endurance leads. Leads must already be team members."""
+    """Replaces the person's leads. Leads must already be team members."""
     wanted = {_clean(name).lower(): _clean(name) for name in names or [] if _clean(name)}
     if not wanted:
         person.leads = []
