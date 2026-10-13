@@ -146,8 +146,8 @@ def serialize_person(person: Person) -> PersonRead:
         lifecycle_stage=current.stage if current else None,
         prospect_score=current.prospect_score if current else None,
         lead_source=person.lead_source,
-        endurance_leads=person.endurance_leads,
-        endurance_backed=person.endurance_backed,
+        leads=person.lead_names,
+        backed_by_home_firm=person.backed_by_home_firm,
         last_contact_at=person.last_contact_at,
         created_at=person.created_at,
         updated_at=person.updated_at,
@@ -177,7 +177,7 @@ DETAIL_FIELDS = {
     "undergrad_school",
     "graduation_year",
     "lead_source",
-    "endurance_leads",
+    "leads",
 }
 
 
@@ -189,7 +189,7 @@ async def apply_details(
     undergrad_school=UNSET,
     graduation_year=UNSET,
     lead_source=UNSET,
-    endurance_leads=UNSET,
+    leads=UNSET,
 ) -> None:
     """Writes the flat detail fields into their lookup and child tables."""
     if mba_school is not UNSET or graduation_year is not UNSET:
@@ -200,8 +200,8 @@ async def apply_details(
         await set_education(session, person, DegreeType.UNDERGRAD, school=undergrad_school)
     if lead_source is not UNSET:
         await set_lead_source(session, person, lead_source)
-    if endurance_leads is not UNSET:
-        await set_leads(session, person, endurance_leads)
+    if leads is not UNSET:
+        await set_leads(session, person, leads)
 
 
 async def validate_role_organizations(role_inputs: list[dict], session: AsyncSession) -> None:
@@ -255,7 +255,7 @@ async def create_person(
             undergrad_school=payload.undergrad_school,
             graduation_year=payload.graduation_year,
             lead_source=payload.lead_source,
-            endurance_leads=payload.endurance_leads,
+            leads=payload.leads,
         )
     except UnknownTeamMemberError as error:
         raise HTTPException(

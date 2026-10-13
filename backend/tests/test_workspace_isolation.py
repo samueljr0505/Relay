@@ -289,7 +289,7 @@ async def test_each_workspace_has_its_own_team_roster(
     assert (await client.get("/api/team-members")).json() == []
 
     person = {"first_name": "Avery", "last_name": "Cole"}
-    refused = await client.post("/api/people", json={**person, "endurance_leads": ["Alex Vance"]})
+    refused = await client.post("/api/people", json={**person, "leads": ["Alex Vance"]})
     assert refused.status_code == 422
     assert "Alex Vance" in refused.text
 

@@ -70,7 +70,7 @@ export type SearchFundRecord = {
   /** null (not "0") when no investment has a known amount — never implies a total that isn't real. */
   known_investment_amount: string | null;
   /** True when a real Investment row comes from the workspace's own firm (`is_home_firm`). The field keeps the first workspace's name; the UI labels it with the workspace name. */
-  endurance_backed: boolean;
+  backed_by_home_firm: boolean;
   created_at: string;
   updated_at: string;
 };

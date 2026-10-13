@@ -45,8 +45,8 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
   const [leadSource, setLeadSource] = useState(person.lead_source ?? "");
   const { teamMembers, loaded: teamMembersLoaded } = useTeamMembers();
   const workspaceName = useWorkspaceName();
-  const [enduranceLeads, setEnduranceLeads] = useState<string[]>(person.endurance_leads ?? []);
-  const [enduranceBacked, setEnduranceBacked] = useState(person.endurance_backed);
+  const [leads, setLeads] = useState<string[]>(person.leads ?? []);
+  const [backedByHomeFirm, setBackedByHomeFirm] = useState(person.backed_by_home_firm);
   const [prospectScore, setProspectScore] = useState<number | null>(person.prospect_score);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -68,7 +68,7 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
   }, [onClose]);
 
   function toggleLead(name: string) {
-    setEnduranceLeads((current) => (current.includes(name) ? current.filter((lead) => lead !== name) : [...current, name]));
+    setLeads((current) => (current.includes(name) ? current.filter((lead) => lead !== name) : [...current, name]));
   }
 
   function validate(): boolean {
@@ -95,8 +95,8 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
         linkedin_url: normalizeLinkedIn(linkedinUrl),
         country: country.trim() || null,
         lead_source: leadSource.trim() || null,
-        endurance_leads: enduranceLeads.length ? enduranceLeads : null,
-        endurance_backed: enduranceBacked,
+        leads: leads.length ? leads : null,
+        backed_by_home_firm: backedByHomeFirm,
         // Sending a score while not a prospect is refused; leaving it out never touches it.
         ...(isProspect ? { prospect_score: prospectScore } : {}),
       });
@@ -153,12 +153,12 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
             </div>
             <div className={cx(form.grid, form.two)}>
               <Field label="Lead(s)" htmlFor="ep-leads">
-                <LeadsPicker id="ep-leads" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
+                <LeadsPicker id="ep-leads" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={leads} onToggle={toggleLead} />
               </Field>
               <Field label={firmLabel(workspaceName, "Backed")} htmlFor="ep-backed">
                 <div className={form.yesNoToggle} id="ep-backed">
-                  <button type="button" className={enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(true)}>Yes</button>
-                  <button type="button" className={!enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(false)}>No</button>
+                  <button type="button" className={backedByHomeFirm ? form.active : undefined} onClick={() => setBackedByHomeFirm(true)}>Yes</button>
+                  <button type="button" className={!backedByHomeFirm ? form.active : undefined} onClick={() => setBackedByHomeFirm(false)}>No</button>
                 </div>
               </Field>
             </div>

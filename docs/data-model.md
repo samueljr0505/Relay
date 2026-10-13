@@ -300,9 +300,9 @@ Both the Search Funds routes and the plain `/api/organizations` routes use the s
 
 ## Still open
 
-- `endurance_backed` describes an investment, not a person. Derive it from `Investment`.
+- `backed_by_home_firm` describes an investment, not a person. Derive it from `Investment`.
   Organizations and funds already do: "backed" means an investment from an organization
-  with `is_home_firm`, the workspace's own firm. `people.endurance_backed` is still a
+  with `is_home_firm`, the workspace's own firm. `people.backed_by_home_firm` (renamed from `endurance_backed` by `a7c3e91d5b20`) is still a
   stored column.
 - Interactions record which team member logged them, but stage transitions do not record
   who made them, and there is no login yet, so nothing ties a team member to a signed-in

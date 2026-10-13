@@ -1,6 +1,6 @@
 """Writes for the child and lookup tables behind a person, organization or search fund.
 
-The API keeps its flat shape (`mba_school`, `endurance_leads`, `industry`, ...). These helpers turn
+The API keeps its flat shape (`mba_school`, `leads`, `industry`, ...). These helpers turn
 those plain values into rows in the lookup tables, so each school, lead source and industry is
 stored once and spelled one way. None of them commit.
 """
