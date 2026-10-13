@@ -407,7 +407,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   const headerContextParts = [
     currentOrgName ?? (stage === "prospect" ? person.lead_source : null),
     titleCase(stage.replace("_operator", " operator")),
-    `Lead: ${person.endurance_leads?.length ? person.endurance_leads.join(", ") : "—"}`,
+    `Lead: ${person.leads?.length ? person.leads.join(", ") : "—"}`,
     `Last Contact: ${derivedLastContactAt ? relativeTime(derivedLastContactAt) : "—"}`,
   ].filter(Boolean) as string[];
 
@@ -500,10 +500,10 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   })();
 
   const relationshipFields: { label: string; value: ReactNode }[] = [
-    { label: "Leads", value: person.endurance_leads?.length ? person.endurance_leads.join(", ") : "Not on file" },
+    { label: "Leads", value: person.leads?.length ? person.leads.join(", ") : "Not on file" },
     { label: "Last Contact", value: derivedLastContactAt ? relativeTime(derivedLastContactAt) : "Not on file" },
-    ...(person.endurance_backed || stage !== "prospect"
-      ? [{ label: firmLabel(workspaceName, "Backed"), value: person.endurance_backed ? <span className={cx(styles.value, styles.teal)}><Sym name="check" size={12} /> Yes</span> : "No" as ReactNode }]
+    ...(person.backed_by_home_firm || stage !== "prospect"
+      ? [{ label: firmLabel(workspaceName, "Backed"), value: person.backed_by_home_firm ? <span className={cx(styles.value, styles.teal)}><Sym name="check" size={12} /> Yes</span> : "No" as ReactNode }]
       : []),
   ];
 
@@ -560,7 +560,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
               <h1>{fullName}</h1>
               <PersonStagePill stage={stage} />
               {sideRoleTypes.map((type) => <span key={type} className={detail.pill}>{titleCase(type)}</span>)}
-              {person.endurance_backed && <span className={styles.backedBadge}><Sym name="stars" size={13} /> {firmLabel(workspaceName, "Backed")}</span>}
+              {person.backed_by_home_firm && <span className={styles.backedBadge}><Sym name="stars" size={13} /> {firmLabel(workspaceName, "Backed")}</span>}
             </div>
             <div className={cx(detail.metaRow, detail.metaRowPrimary)}>
               {headerContextParts.join(" · ")}

@@ -721,7 +721,7 @@ export default function SearchFundDetail({
                 </div>
                 <div className={styles.investorStat}>
                   <span className={styles.investorStatLabel}>{firmLabel(workspaceName, "Backed")}</span>
-                  <span className={styles.investorStatValue}>{fund.endurance_backed ? "Yes" : "No"}</span>
+                  <span className={styles.investorStatValue}>{fund.backed_by_home_firm ? "Yes" : "No"}</span>
                 </div>
               </div>
               <div className={detail.toolbar}>

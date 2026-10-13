@@ -9,7 +9,7 @@ import { localIsoDate } from "@/features/people/lifecycle";
 import { useActingTeamMember } from "@/features/people/view-preferences";
 
 /** Ends someone's stretch as an operator. Nothing is deleted: it becomes a Former Operator period,
- * so the company's Operating History keeps the record. */
+ * so the company's Operator History keeps the record. */
 export default function EndOperatorRoleModal({
   personId,
   personName,
@@ -66,7 +66,7 @@ export default function EndOperatorRoleModal({
             <label htmlFor="eor-date">Role Ended</label>
             <input id="eor-date" type="date" value={endedOn} max={localIsoDate()} onChange={(event) => setEndedOn(event.target.value)} />
           </div>
-          <p className={form.fieldHint}>They move to Former Operator. Their time as an operator stays in the company&apos;s Operating History.</p>
+          <p className={form.fieldHint}>They move to Former Operator. Their time as an operator stays in the company&apos;s Operator History.</p>
           {error && <p className={form.formError}>{error}</p>}
         </ModalBody>
         <ModalFooter>

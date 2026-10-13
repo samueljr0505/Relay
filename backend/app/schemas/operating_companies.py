@@ -35,9 +35,12 @@ class OperatingCompanyListItem(BaseModel):
     # Distinct investor names. The list shows only the count, but search and filters match on these.
     investors: list[str]
     # Derived from a real Investment row whose investor is the workspace's own firm
-    # (`Organization.is_home_firm`), same as SearchFundRead.endurance_backed.
-    endurance_backed: bool
+    # (`Organization.is_home_firm`), same as SearchFundRead.backed_by_home_firm.
+    backed_by_home_firm: bool
     board_member_count: int
+    # Current seat holders' names, derived from their seats. Like `investors`, the list shows only
+    # the count; search matches on these.
+    board_members: list[str]
     created_at: datetime
     updated_at: datetime
 

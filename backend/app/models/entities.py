@@ -21,6 +21,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     func,
     select,
     text,
@@ -223,7 +224,7 @@ class Person(WorkspaceScoped, TimestampMixin, Base):
     linkedin_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     country: Mapped[str | None] = mapped_column(String(100), nullable=True)
     lead_source_id: Mapped[UUID | None] = mapped_column(nullable=True, index=True)
-    endurance_backed: Mapped[bool] = mapped_column(default=False, nullable=False)
+    backed_by_home_firm: Mapped[bool] = mapped_column(default=False, nullable=False)
 
     roles: Mapped[list[OrganizationRole]] = relationship(
         back_populates="person", foreign_keys="OrganizationRole.person_id"
@@ -295,7 +296,7 @@ class Person(WorkspaceScoped, TimestampMixin, Base):
         return self.lead_source_ref.name if self.lead_source_ref else None
 
     @property
-    def endurance_leads(self) -> list[str] | None:
+    def lead_names(self) -> list[str] | None:
         return [member.name for member in self.leads] or None
 
     @property
@@ -371,6 +372,12 @@ class LifecyclePeriod(WorkspaceScoped, TimestampMixin, Base):
     ended_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     is_current: Mapped[bool] = mapped_column(nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # True only for the Operator period an acquisition itself created (a searcher promoted when
+    # their fund acquired the company). Undoing or re-dating that acquisition touches these and
+    # nothing else: an operator added afterwards, or who got there independently, is never flagged.
+    created_by_acquisition: Mapped[bool] = mapped_column(
+        nullable=False, default=False, server_default=false()
+    )
     # Who recorded this transition. No login system exists yet, so this is whichever team member
     # the CRM was "acting as" at the time — an honest best-effort, not a verified identity.
     created_by_id: Mapped[UUID | None] = mapped_column(nullable=True, index=True)

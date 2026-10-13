@@ -120,8 +120,8 @@ class InvestorSummary:
     count: int = 0
     # None (not 0) when no investment has a known amount, so the UI doesn't imply a total of $0.
     known_amount: Decimal | None = None
-    # The API still calls this `endurance_backed`: an investment from the workspace's own firm.
-    endurance_backed: bool = False
+    # An investment from the workspace's own firm (`Organization.is_home_firm`).
+    backed_by_home_firm: bool = False
     # The firm's own commitment status is exactly the status of its own Investment row in this
     # fund (see be21cac8a1ee) — there's no separate "our decision" field to maintain.
     commitment_status: CommitmentStatus | None = None
@@ -159,7 +159,7 @@ async def load_investors(
             summary.names.append(name)
             summary.count += 1
             if is_home_firm:
-                summary.endurance_backed = True
+                summary.backed_by_home_firm = True
                 summary.commitment_status = investment_status
         if amount is not None:
             summary.known_amount = (summary.known_amount or Decimal(0)) + amount
@@ -236,7 +236,7 @@ def serialize_search_fund(
         investors=investors.names,
         investor_count=investors.count,
         known_investment_amount=investors.known_amount,
-        endurance_backed=investors.endurance_backed,
+        backed_by_home_firm=investors.backed_by_home_firm,
         created_at=search_fund.created_at,
         updated_at=search_fund.updated_at,
     )

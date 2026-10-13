@@ -94,8 +94,8 @@ export type NewPersonPayload = {
   lifecycle: NewPersonLifecycle;
   lead_source?: string | null;
   country?: string | null;
-  endurance_leads?: string[] | null;
-  endurance_backed?: boolean;
+  leads?: string[] | null;
+  backed_by_home_firm?: boolean;
   mba_school?: string | null;
   undergrad_school?: string | null;
   graduation_year?: number | null;
@@ -128,8 +128,8 @@ export type PersonEditPayload = {
   linkedin_url?: string | null;
   country?: string | null;
   lead_source?: string | null;
-  endurance_leads?: string[] | null;
-  endurance_backed?: boolean;
+  leads?: string[] | null;
+  backed_by_home_firm?: boolean;
   /** Only valid while the person is currently a prospect. */
   prospect_score?: number | null;
 };

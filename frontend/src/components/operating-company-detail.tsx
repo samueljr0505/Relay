@@ -102,7 +102,7 @@ function sortStakes(stakes: OwnershipRecord[]): OwnershipRecord[] {
   return [...stakes].sort((a, b) => (b.effective_from ?? "").localeCompare(a.effective_from ?? ""));
 }
 
-const TABS = ["Overview", "History", "Pipeline", "Investors", "Activity"] as const;
+const TABS = ["Overview", "History", "Deal History", "Investors", "Activity"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function OperatingCompanyDetail({
@@ -439,7 +439,7 @@ export default function OperatingCompanyDetail({
               {tab}
               {tab === "Activity" && <span>{interactions.length}</span>}
               {tab === "Investors" && <span>{investments.length}</span>}
-              {tab === "Pipeline" && <span>{opportunities.length}</span>}
+              {tab === "Deal History" && <span>{opportunities.length}</span>}
             </button>
           ))}
         </div>
@@ -488,7 +488,7 @@ export default function OperatingCompanyDetail({
                   <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Exited On</span><span className={detail.dossierRowValue}>{formatFullDate(company.exited_on) ?? "Not on file"}</span></div>
                 )}
                 <div className={detail.dossierRow}>
-                  <span className={detail.dossierRowLabel} title="The share of this company held by its search fund — separate from each investor's own Ownership %">Search Fund Ownership</span>
+                  <span className={detail.dossierRowLabel} title="The share of this company held by its search fund — separate from each investor's own Ownership %">Search Fund Ownership %</span>
                   <span className={detail.dossierRowValue}>
                     <span className={detail.inlineActions}>
                       {ownership?.ownership_percentage ? `${Number(ownership.ownership_percentage)}%` : "Not on file"}
@@ -598,7 +598,7 @@ export default function OperatingCompanyDetail({
           <div className={detail.card}>
             <div className={detail.cardHead}>
               <Sym name="groups" size={18} className={detail.lifecycleIcon} />
-              <h3>Operating History</h3>
+              <h3>Operator History</h3>
             </div>
             {!operatorHistoryLoaded ? null : operatorHistory.length > 0 ? (
               <table className={detail.investorTable}>
@@ -689,7 +689,7 @@ export default function OperatingCompanyDetail({
         </>
       )}
 
-      {activeTab === "Pipeline" && (
+      {activeTab === "Deal History" && (
         <div className={detail.card}>
           {!opportunitiesLoaded ? null : opportunities.length > 0 ? (
             <>
