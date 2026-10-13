@@ -107,9 +107,10 @@ export function useColumnPreference(storageKey: string, available: string[]): [s
 }
 
 export function usePeopleColumnPreference(available: string[]): [string[], (columns: string[]) => void] {
-  // v2: bumped when stage-aware columns (Fund Stage, Launch Date, Sector, Acquisition Date, Lead
-  // Source) were added, so a stored preference from before they existed doesn't hide them.
-  return useColumnPreference("crm.people.visible-columns.v2", available);
+  // v3: bumped when "Endurance Lead" became "Lead(s)", so a stored preference naming the old
+  // column doesn't hide the renamed one. v2 did the same for the stage-aware columns (Fund Stage,
+  // Launch Date, Sector, Acquisition Date, Lead Source).
+  return useColumnPreference("crm.people.visible-columns.v3", available);
 }
 
 export function useSearchFundColumnPreference(available: string[]): [string[], (columns: string[]) => void] {

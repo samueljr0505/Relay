@@ -4,20 +4,12 @@ import { ReactNode, useState } from "react";
 
 import Dropdown, { MenuHeading } from "@/components/dropdown";
 import form from "@/components/ui/form.module.css";
+import { TeamMember } from "@/features/people/types";
 
 import styles from "./person-form-shared.module.css";
 
 export const MBA_SCHOOLS = ["Stanford GSB", "Harvard Business School", "Wharton", "Kellogg (Northwestern)", "Booth (Chicago)", "Columbia Business School", "MIT Sloan", "Tuck (Dartmouth)"];
 export const COUNTRIES = ["United States", "United Kingdom", "Canada", "Germany", "France", "Spain"];
-/** No employee/user model exists yet, so the assignable Endurance team is this fixed roster (matches the
- * fictional team members already used as flavor text elsewhere in the app, e.g. the Search Fund pages). */
-export const ENDURANCE_ROSTER = [
-  { name: "Alex Vance", initials: "AV" },
-  { name: "Claire Sterling", initials: "CS" },
-  { name: "Jordan Reed", initials: "JR" },
-  { name: "Sarah Jenkins", initials: "SJ" },
-];
-
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function normalizeLinkedIn(raw: string): string | null {
@@ -51,26 +43,31 @@ export function Field({ label, htmlFor, required, error, children }: { label: st
   );
 }
 
-export function LeadsPicker({ id, selected, onToggle }: { id: string; selected: string[]; onToggle: (name: string) => void }) {
+function initialsOf(name: string): string {
+  const letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]);
+  return (letters.join("") || name.slice(0, 2)).toUpperCase();
+}
+
+/** Picks leads from the current workspace's team, which is the only roster the API will accept. */
+export function LeadsPicker({ id, teamMembers, loaded, selected, onToggle }: { id: string; teamMembers: TeamMember[]; loaded: boolean; selected: string[]; onToggle: (name: string) => void }) {
   const [open, setOpen] = useState(false);
-  const available = ENDURANCE_ROSTER.filter((lead) => !selected.includes(lead.name));
+  const available = teamMembers.filter((member) => !selected.includes(member.name));
   return (
     <div className={styles.leadsPicker} id={id}>
-      {selected.map((name) => {
-        const lead = ENDURANCE_ROSTER.find((entry) => entry.name === name);
-        return (
-          <span className={styles.leadChip} key={name}>
-            <span className={styles.leadAvatar}>{lead?.initials ?? name.slice(0, 2).toUpperCase()}</span>
-            {name}
-            <button type="button" onClick={() => onToggle(name)} aria-label={`Remove ${name}`}>×</button>
-          </span>
-        );
-      })}
+      {selected.map((name) => (
+        <span className={styles.leadChip} key={name}>
+          <span className={styles.leadAvatar}>{initialsOf(name)}</span>
+          {name}
+          <button type="button" onClick={() => onToggle(name)} aria-label={`Remove ${name}`}>×</button>
+        </span>
+      ))}
       <Dropdown variant="link" open={open} onToggle={() => setOpen((current) => !current)} onDismiss={() => setOpen(false)} label={<>+ Add lead</>}>
-        {available.length === 0 && <MenuHeading>Everyone is already added.</MenuHeading>}
-        {available.map((lead) => (
-          <button type="button" key={lead.name} onClick={() => { onToggle(lead.name); setOpen(false); }}>
-            <span className={styles.leadAvatar}>{lead.initials}</span>{lead.name}
+        {!loaded && <MenuHeading>Loading the team…</MenuHeading>}
+        {loaded && teamMembers.length === 0 && <MenuHeading>No team members yet.</MenuHeading>}
+        {loaded && teamMembers.length > 0 && available.length === 0 && <MenuHeading>Everyone is already added.</MenuHeading>}
+        {available.map((member) => (
+          <button type="button" key={member.id} onClick={() => { onToggle(member.name); setOpen(false); }}>
+            <span className={styles.leadAvatar}>{initialsOf(member.name)}</span>{member.name}
           </button>
         ))}
       </Dropdown>

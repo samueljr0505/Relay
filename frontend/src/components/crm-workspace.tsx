@@ -41,7 +41,7 @@ type Row = { id?: string; name: string; values: string[]; color: string; initial
 type PageConfig = { title: string; count: string; description: string; tabs: string[]; columns: string[]; placeholder: string; action: string };
 
 const configs: Record<View, PageConfig> = {
-  people: { title: "People", count: "0", description: "Searchers, operators, prospects, and ETA ecosystem talent", tabs: ["All", "Prospects", "Searchers", "Operators", "Exited Operators"], columns: ["Name", "Email", "LinkedIn", "ETA Stage", "Country", "Endurance Lead", "Last Contact", "Prospect Score", "Lead Source", "Search Fund", "Fund Stage", "Launch Date", "Operating Co", "Sector", "Acquisition Date"], placeholder: "Search by name, MBA school, search fund, firm...", action: "Add Person" },
+  people: { title: "People", count: "0", description: "Searchers, operators, prospects, and ETA ecosystem talent", tabs: ["All", "Prospects", "Searchers", "Operators", "Exited Operators"], columns: ["Name", "Email", "LinkedIn", "ETA Stage", "Country", "Lead(s)", "Last Contact", "Prospect Score", "Lead Source", "Search Fund", "Fund Stage", "Launch Date", "Operating Co", "Sector", "Acquisition Date"], placeholder: "Search by name, MBA school, search fund, firm...", action: "Add Person" },
   funds: { title: "Search Funds", count: "0", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "Endurance Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered search", "Commitment status", "Investors", "Operating Companies"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund" },
   companies: { title: "Operating Companies", count: "0", description: "Portfolio & target companies acquired via Entrepreneurship Through Acquisition (ETA).", tabs: ["All", "Active", "Endurance Backed", "Exited"], columns: ["Company name", "Search fund", "Operator(s)", "Acquired on", "Investors", "Board members", "Sector", "Headquarters", "Website"], placeholder: "Search operating companies, sectors, operators...", action: "Add Company" },
 };
@@ -74,11 +74,11 @@ const PEOPLE_SORTABLE_COLUMNS: Record<string, string> = {
  * `lifecycleStage` values ("" = All). A column not listed here for the active tab stays hidden
  * regardless of the user's column preference — the same technique Prospect Score already used. */
 const PEOPLE_TAB_COLUMNS: Record<string, string[]> = {
-  "": ["Name", "Email", "LinkedIn", "ETA Stage", "Country", "Endurance Lead", "Last Contact", "Search Fund", "Operating Co"],
-  prospect: ["Name", "Email", "Country", "Prospect Score", "Lead Source", "Endurance Lead", "Last Contact"],
-  searcher: ["Name", "Email", "Search Fund", "Fund Stage", "Launch Date", "Country", "Endurance Lead", "Last Contact"],
-  operator: ["Name", "Operating Co", "Search Fund", "Sector", "Acquisition Date", "Endurance Lead", "Last Contact"],
-  exited_operator: ["Name", "Operating Co", "Search Fund", "Sector", "Acquisition Date", "Endurance Lead", "Last Contact"],
+  "": ["Name", "Email", "LinkedIn", "ETA Stage", "Country", "Lead(s)", "Last Contact", "Search Fund", "Operating Co"],
+  prospect: ["Name", "Email", "Country", "Prospect Score", "Lead Source", "Lead(s)", "Last Contact"],
+  searcher: ["Name", "Email", "Search Fund", "Fund Stage", "Launch Date", "Country", "Lead(s)", "Last Contact"],
+  operator: ["Name", "Operating Co", "Search Fund", "Sector", "Acquisition Date", "Lead(s)", "Last Contact"],
+  exited_operator: ["Name", "Operating Co", "Search Fund", "Sector", "Acquisition Date", "Lead(s)", "Last Contact"],
 };
 /** One predicate per Search Funds tab, in the same order as `configs.funds.tabs`. */
 const FUND_TAB_FILTERS: ((row: Row) => boolean)[] = [

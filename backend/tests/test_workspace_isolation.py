@@ -278,6 +278,22 @@ async def test_another_workspace_cannot_reference_records(
         )
 
 
+async def test_each_workspace_has_its_own_team_roster(
+    client: AsyncClient, endurance_records: dict[str, str], other_workspace: UUID
+) -> None:
+    """Endurance's team is Endurance's alone: ABC's lead picker starts empty and takes only ABC's own."""
+    endurance_names = {member["name"] for member in (await client.get("/api/team-members")).json()}
+    assert {"Alex Vance", "Sarah Jenkins"} <= endurance_names
+
+    acting_in(other_workspace)
+    assert (await client.get("/api/team-members")).json() == []
+
+    person = {"first_name": "Avery", "last_name": "Cole"}
+    refused = await client.post("/api/people", json={**person, "endurance_leads": ["Alex Vance"]})
+    assert refused.status_code == 422
+    assert "Alex Vance" in refused.text
+
+
 async def test_names_are_unique_per_workspace_not_globally(
     client: AsyncClient, endurance_records: dict[str, str], other_workspace: UUID
 ) -> None:
