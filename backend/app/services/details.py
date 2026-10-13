@@ -33,7 +33,7 @@ UNSET: Any = object()
 
 class UnknownTeamMemberError(Exception):
     def __init__(self, names: list[str]) -> None:
-        super().__init__(f"Unknown Endurance lead: {', '.join(names)}")
+        super().__init__(f"Unknown lead: {', '.join(names)}")
         self.names = names
 
 

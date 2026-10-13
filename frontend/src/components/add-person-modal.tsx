@@ -18,6 +18,7 @@ import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/compone
 import { createPerson, NewPersonLifecycle } from "@/features/people/api";
 import { LifecycleStage, PersonRecord } from "@/features/people/types";
 import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/features/organizations/api";
+import { useTeamMembers } from "@/features/people/use-team-members";
 import { cx } from "@/lib/cx";
 
 type Stage = LifecycleStage;
@@ -54,6 +55,7 @@ export default function AddPersonModal({
   const [prospectScore, setProspectScore] = useState<number | null>(null);
   const [leadSource, setLeadSource] = useState("");
   const [country, setCountry] = useState("");
+  const { teamMembers, loaded: teamMembersLoaded } = useTeamMembers();
   const [enduranceLeads, setEnduranceLeads] = useState<string[]>([]);
   const [searchFundId, setSearchFundId] = useState(initialSearchFundId ?? "");
   const [operatingCompanyId, setOperatingCompanyId] = useState("");
@@ -213,8 +215,8 @@ export default function AddPersonModal({
                     <Field label="Country" htmlFor="ap-country">
                       <input id="ap-country" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
                     </Field>
-                    <Field label="Endurance Lead(s)" htmlFor="ap-leads">
-                      <LeadsPicker id="ap-leads" selected={enduranceLeads} onToggle={toggleLead} />
+                    <Field label="Lead(s)" htmlFor="ap-leads">
+                      <LeadsPicker id="ap-leads" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
                     </Field>
                   </div>
                 </>
@@ -230,8 +232,8 @@ export default function AddPersonModal({
                   <Field label="Country" htmlFor="ap-country-searcher">
                     <input id="ap-country-searcher" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
                   </Field>
-                  <Field label="Endurance Lead(s)" htmlFor="ap-leads-searcher">
-                    <LeadsPicker id="ap-leads-searcher" selected={enduranceLeads} onToggle={toggleLead} />
+                  <Field label="Lead(s)" htmlFor="ap-leads-searcher">
+                    <LeadsPicker id="ap-leads-searcher" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
                   </Field>
                 </div>
               )}
@@ -255,8 +257,8 @@ export default function AddPersonModal({
                       <button type="button" className={!enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(false)}>No</button>
                     </div>
                   </Field>
-                  <Field label="Endurance Lead(s)" htmlFor="ap-leads-op">
-                    <LeadsPicker id="ap-leads-op" selected={enduranceLeads} onToggle={toggleLead} />
+                  <Field label="Lead(s)" htmlFor="ap-leads-op">
+                    <LeadsPicker id="ap-leads-op" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
                   </Field>
                 </div>
               )}
@@ -272,8 +274,8 @@ export default function AddPersonModal({
                   <Field label="Country" htmlFor="ap-country-exited">
                     <input id="ap-country-exited" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
                   </Field>
-                  <Field label="Endurance Lead(s)" htmlFor="ap-leads-exited">
-                    <LeadsPicker id="ap-leads-exited" selected={enduranceLeads} onToggle={toggleLead} />
+                  <Field label="Lead(s)" htmlFor="ap-leads-exited">
+                    <LeadsPicker id="ap-leads-exited" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
                   </Field>
                 </div>
               )}

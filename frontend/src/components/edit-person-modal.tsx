@@ -15,6 +15,7 @@ import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { updatePerson } from "@/features/people/api";
 import { PersonRecord } from "@/features/people/types";
+import { useTeamMembers } from "@/features/people/use-team-members";
 import { cx } from "@/lib/cx";
 
 const LEAD_SOURCES = ["Stanford GSB Referral", "Harvard MBA ETA Conference", "Wharton Inbound", "Searcher Network", "Partner Referral", "Booth Alumni Network", "General Inbound"];
@@ -40,6 +41,7 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
   const [linkedinUrl, setLinkedinUrl] = useState(person.linkedin_url ?? "");
   const [country, setCountry] = useState(person.country ?? "");
   const [leadSource, setLeadSource] = useState(person.lead_source ?? "");
+  const { teamMembers, loaded: teamMembersLoaded } = useTeamMembers();
   const [enduranceLeads, setEnduranceLeads] = useState<string[]>(person.endurance_leads ?? []);
   const [enduranceBacked, setEnduranceBacked] = useState(person.endurance_backed);
   const [prospectScore, setProspectScore] = useState<number | null>(person.prospect_score);
@@ -147,8 +149,8 @@ export default function EditPersonModal({ person, onClose, onSaved }: EditPerson
               </Field>
             </div>
             <div className={cx(form.grid, form.two)}>
-              <Field label="Endurance Lead(s)" htmlFor="ep-leads">
-                <LeadsPicker id="ep-leads" selected={enduranceLeads} onToggle={toggleLead} />
+              <Field label="Lead(s)" htmlFor="ep-leads">
+                <LeadsPicker id="ep-leads" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
               </Field>
               <Field label="Endurance Backed" htmlFor="ep-backed">
                 <div className={form.yesNoToggle} id="ep-backed">

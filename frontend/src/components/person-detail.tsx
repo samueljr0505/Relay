@@ -404,7 +404,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   const headerContextParts = [
     currentOrgName ?? (stage === "prospect" ? person.lead_source : null),
     titleCase(stage.replace("_operator", " operator")),
-    `Endurance Lead: ${person.endurance_leads?.length ? person.endurance_leads.join(", ") : "—"}`,
+    `Lead: ${person.endurance_leads?.length ? person.endurance_leads.join(", ") : "—"}`,
     `Last Contact: ${derivedLastContactAt ? relativeTime(derivedLastContactAt) : "—"}`,
   ].filter(Boolean) as string[];
 
@@ -497,7 +497,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   })();
 
   const relationshipFields: { label: string; value: ReactNode }[] = [
-    { label: "Endurance Leads", value: person.endurance_leads?.length ? person.endurance_leads.join(", ") : "Not on file" },
+    { label: "Leads", value: person.endurance_leads?.length ? person.endurance_leads.join(", ") : "Not on file" },
     { label: "Last Contact", value: derivedLastContactAt ? relativeTime(derivedLastContactAt) : "Not on file" },
     ...(person.endurance_backed || stage !== "prospect"
       ? [{ label: "Endurance Backed", value: person.endurance_backed ? <span className={cx(styles.value, styles.teal)}><Sym name="check" size={12} /> Yes</span> : "No" as ReactNode }]
