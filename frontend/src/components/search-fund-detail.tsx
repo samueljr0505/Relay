@@ -397,11 +397,11 @@ export default function SearchFundDetail({
     <div className={detail.page}>
       <div className={detail.topbar}>
         <div className={detail.topbarLeft}>
-          <a onClick={onBack} style={{ alignItems: "center", color: "var(--purple)", cursor: "pointer", display: "inline-flex", gap: 4 }}>
+          <button type="button" className={detail.breadcrumbLink} onClick={onBack}>
             <Sym name="explore" size={14} /> Search Funds
-          </a>
+          </button>
           <span className="text-outline-variant">/</span>
-          <b style={{ color: "var(--ink)", fontWeight: 600 }}>{fund.name}</b>
+          <b className={detail.breadcrumbCurrent}>{fund.name}</b>
           <span className={detail.breadcrumbCode}>{recordCode(fund.organization_id)}</span>
         </div>
       </div>
@@ -462,8 +462,8 @@ export default function SearchFundDetail({
       {activeTab === "Overview" && (
         <>
           <div className={detail.lifecycleCard}>
-            <div className={detail.lifecycleHead} style={{ justifyContent: "space-between" }}>
-              <div style={{ alignItems: "center", display: "flex", gap: 8 }}>
+            <div className={cx(detail.lifecycleHead, detail.spread)}>
+              <div className={detail.inlineRow}>
                 <Sym name="route" size={17} className={detail.lifecycleIcon} />
                 <span className={detail.cardLabel}>Acquisition Provenance &amp; Lifecycle</span>
               </div>
@@ -490,7 +490,7 @@ export default function SearchFundDetail({
                       {fund.portfolio_companies.map((company, companyIndex) => (
                         <span key={company.organization_id}>
                           {companyIndex > 0 && " · "}
-                          <button type="button" className={detail.relationshipCardTitle} style={{ fontSize: "inherit", fontWeight: "inherit" }} onClick={() => onOpenCompany(company.organization_id)}>
+                          <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenCompany(company.organization_id)}>
                             {company.name}
                           </button>
                         </span>
@@ -509,9 +509,9 @@ export default function SearchFundDetail({
               <div className={detail.cardHead}>
                 <Sym name="folder" size={18} className={detail.lifecycleIcon} />
                 <h3>Search Fund Dossier</h3>
-                <span className={detail.dossierLabel} style={{ marginLeft: "auto" }}>{recordCode(fund.organization_id)}</span>
+                <span className={cx(detail.dossierLabel, detail.pushEnd)}>{recordCode(fund.organization_id)}</span>
               </div>
-              <div className={detail.dossierRows} style={{ gridTemplateColumns: "1fr" }}>
+              <div className={cx(detail.dossierRows, detail.single)}>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Website</span><span className={detail.dossierRowValue}>{fund.website ? <a className="linkedin-link" href={fund.website} target="_blank" rel="noreferrer">{fund.website.replace(/^https?:\/\//, "")}</a> : "Not on file"}</span></div>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Fund Status</span><span className={detail.dossierRowValue}><StatusPill phase={fund.phase} /></span></div>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Search Fund Type</span><span className={detail.dossierRowValue}>{fund.search_type ? SEARCH_TYPE_LABELS[fund.search_type] : "Not on file"}</span></div>
@@ -529,7 +529,7 @@ export default function SearchFundDetail({
                 <Sym name="target" size={18} className={detail.lifecycleIcon} />
                 <h3>Acquisition Criteria</h3>
               </div>
-              <div className={detail.dossierRows} style={{ gridTemplateColumns: "1fr" }}>
+              <div className={cx(detail.dossierRows, detail.single)}>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target Industries</span><span className={detail.dossierRowValue}>{fund.target_industries?.length ? fund.target_industries.join(", ") : "Not on file"}</span></div>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target Geographies</span><span className={detail.dossierRowValue}>{fund.target_geographies?.length ? fund.target_geographies.join(", ") : "Not on file"}</span></div>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target Revenue</span><span className={detail.dossierRowValue}>{revenueRange ?? "Not on file"}</span></div>
@@ -542,7 +542,7 @@ export default function SearchFundDetail({
             <div className={detail.relationshipGroups}>
               {fund.searchers.length > 0 && (
                 <div className={detail.relationshipGroup}>
-                  <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between" }}>
+                  <div className={detail.rowBetween}>
                     <span className={detail.dossierLabel}>Searcher(s)</span>
                     <button type="button" className="link-button" onClick={() => setAddSearcherOpen(true)}>+ Add Searcher</button>
                   </div>
@@ -553,7 +553,7 @@ export default function SearchFundDetail({
                           <button type="button" className={detail.relationshipCardTitle} onClick={() => onOpenPerson(searcher.person_id)}>
                             {searcher.name} <Sym name="arrow_forward" size={13} />
                           </button>
-                          <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
+                          <span className={detail.inlineActions}>
                             <span className={detail.relationshipCardType}>{partnered ? "Partnered Searcher" : "Solo Principal"}</span>
                             <Dropdown
                               label={<Sym name="more_horiz" size={14} />}
@@ -573,7 +573,7 @@ export default function SearchFundDetail({
                 </div>
               )}
               <div className={detail.relationshipGroup}>
-                <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between" }}>
+                <div className={detail.rowBetween}>
                   <span className={detail.dossierLabel}>{fund.portfolio_companies.length > 1 ? "Operating Companies" : "Operating Company"}</span>
                   <button type="button" className="link-button" onClick={() => setAddPortfolioOpen(true)}>+ Add Portfolio Company</button>
                 </div>
@@ -587,7 +587,7 @@ export default function SearchFundDetail({
                             <button type="button" className={detail.relationshipCardTitle} onClick={() => onOpenCompany(company.organization_id)}>
                               {company.name}
                             </button>
-                            <span style={{ alignItems: "center", display: "inline-flex", gap: 6 }}>
+                            <span className={detail.inlineActions}>
                               <span className={detail.relationshipCardType}>Operating Company</span>
                               <Dropdown
                                 label={<Sym name="more_horiz" size={14} />}
@@ -610,7 +610,7 @@ export default function SearchFundDetail({
                               </Dropdown>
                             </span>
                           </div>
-                          <div className={detail.dossierRows} style={{ gridTemplateColumns: "1fr" }}>
+                          <div className={cx(detail.dossierRows, detail.single)}>
                             <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Acquired On</span><span className={detail.dossierRowValue}>{formatMonthYear(company.acquired_on) ?? "Not on file"}</span></div>
                             <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Sector</span><span className={detail.dossierRowValue}>{company.industry ?? "Not on file"}</span></div>
                             <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Ownership</span><span className={detail.dossierRowValue}>{company.ownership_percentage ? `${Number(company.ownership_percentage)}%` : "Not on file"}</span></div>
@@ -629,7 +629,7 @@ export default function SearchFundDetail({
               <div className={detail.emptyState}>
                 <p className={detail.emptyTitle}>No relationships yet</p>
                 <p className={detail.emptyBody}>Add a searcher already in the CRM, or record an acquisition, to see them here.</p>
-                <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+                <div className={detail.centeredActions}>
                   <button type="button" className="dark-action" onClick={() => setAddSearcherOpen(true)}><Sym name="person_add" size={15} /> Add Searcher</button>
                   <button type="button" className="light-action" onClick={() => setAddPortfolioOpen(true)}><Sym name="apartment" size={15} /> Add Portfolio Company</button>
                 </div>
@@ -657,7 +657,7 @@ export default function SearchFundDetail({
                   <span className={styles.investorStatValue}>{opportunities.filter((item) => item.stage === "closed").length}</span>
                 </div>
               </div>
-              <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+              <div className={detail.toolbar}>
                 <span className={detail.dossierLabel}>Target Companies</span>
                 <button type="button" className="link-button" onClick={() => setOpportunityModal(true)}>+ Add Opportunity</button>
               </div>
@@ -721,7 +721,7 @@ export default function SearchFundDetail({
                   <span className={styles.investorStatValue}>{fund.endurance_backed ? "Yes" : "No"}</span>
                 </div>
               </div>
-              <div style={{ alignItems: "center", display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+              <div className={detail.toolbar}>
                 <span className={detail.dossierLabel}>Investors</span>
                 <button type="button" className="link-button" onClick={() => setInvestorModal(true)}>+ Add Investor</button>
               </div>
@@ -776,13 +776,13 @@ export default function SearchFundDetail({
                     <span className={cx(detail.activityDot, detail[tone])} />
                     <div>
                       <div className={detail.activityStreamHead}>
-                        <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}>
+                        <b className={detail.inlineActions}>
                           <Sym name={INTERACTION_ICON[item.interaction_type]} size={13} />
                           {titleCase(item.interaction_type)}
                           {item.person_id && (
                             <>
                               {" · "}
-                              <button type="button" className={detail.relationshipCardTitle} style={{ fontSize: "inherit", fontWeight: 700 }} onClick={() => onOpenPerson(item.person_id!)}>{item.person_name}</button>
+                              <button type="button" className={cx(detail.relationshipCardTitle, detail.strong)} onClick={() => onOpenPerson(item.person_id!)}>{item.person_name}</button>
                             </>
                           )}
                         </b>

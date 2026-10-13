@@ -122,9 +122,13 @@ export function updateAcquisitionDate(organizationId: string, acquiredOn: string
   );
 }
 
-/** Undoes a mistaken acquisition: searchers it promoted go back to searching and the fund is unlinked. */
-export function undoAcquisition(organizationId: string, actorId: string | null): Promise<OrganizationRecord> {
-  const query = actorId ? `?actor_id=${encodeURIComponent(actorId)}` : "";
+/** Undoes a mistaken acquisition: searchers it promoted go back to searching and the fund is unlinked.
+ * The fund's ownership stake is kept unless `removeOwnership` is set. */
+export function undoAcquisition(organizationId: string, actorId: string | null, removeOwnership = false): Promise<OrganizationRecord> {
+  const params = new URLSearchParams();
+  if (actorId) params.set("actor_id", actorId);
+  if (removeOwnership) params.set("remove_ownership", "true");
+  const query = params.size ? `?${params}` : "";
   return sendEvent(`/api/operating-companies/${organizationId}/acquisition${query}`, { method: "DELETE" }, "Could not undo this acquisition.");
 }
 

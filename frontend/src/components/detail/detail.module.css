@@ -816,3 +816,36 @@ button.relationshipCardTitle.strong {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.spread {
+  justify-content: space-between;
+}
+
+.inlineRow {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.rowBetween {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.centeredActions {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: center;
+}
+
+.toolbarHint {
+  flex: 1 1 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.toolbarAction {
+  flex: none;
+  white-space: nowrap;
+}

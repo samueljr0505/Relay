@@ -9,7 +9,7 @@ caller does, and rolls back on a `LifecycleError`.
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -18,6 +18,7 @@ from app.models import (
     Organization,
     OrganizationRole,
     OrganizationType,
+    OwnershipRelationship,
     RoleType,
     SearchFund,
 )
@@ -144,7 +145,11 @@ async def _refresh_search_end_date(session: AsyncSession, fund_id: UUID) -> None
 
 
 async def undo_acquisition(
-    session: AsyncSession, company: Organization, actor_id: UUID | None = None
+    session: AsyncSession,
+    company: Organization,
+    actor_id: UUID | None = None,
+    *,
+    remove_ownership: bool = False,
 ) -> None:
     """Reverses a mistaken acquisition link.
 
@@ -152,6 +157,10 @@ async def undo_acquisition(
     transition is undone, with the usual correction record). Anyone who became an operator some
     other way keeps their history. The company is then unlinked from the fund, which returns to
     Searching if this was its only company.
+
+    The fund's ownership stake is data someone entered by hand, so it is kept unless the caller
+    asks (`remove_ownership`) for it to go too; a kept stake no longer describes an acquired
+    company and can be removed from the fund's page later.
     """
     fund_id = company.parent_organization_id
     if fund_id is None:
@@ -180,6 +189,13 @@ async def undo_acquisition(
         first_reverted = first_reverted or person
 
     await detach_operating_company(session, fund_id, company)
+    if remove_ownership:
+        await session.execute(
+            delete(OwnershipRelationship).where(
+                OwnershipRelationship.owner_organization_id == fund_id,
+                OwnershipRelationship.owned_organization_id == company.id,
+            )
+        )
     if first_reverted is not None and fund is not None:
         await log_lifecycle_activity(
             session,

@@ -59,7 +59,7 @@ async def create_employment(
         organization = await session.get(Organization, payload.organization_id)
         if organization is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="organization_id not found.",
             )
         employer_name = employer_name or organization.name
@@ -88,14 +88,14 @@ async def update_employment(
     if "organization_id" in changes and changes["organization_id"] is not None:
         if await session.get(Organization, changes["organization_id"]) is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="organization_id not found.",
             )
     starts_on = changes.get("starts_on", job.starts_on)
     ends_on = changes.get("ends_on", job.ends_on)
     if starts_on and ends_on and ends_on < starts_on:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="ends_on cannot be before starts_on.",
         )
     for field, value in changes.items():

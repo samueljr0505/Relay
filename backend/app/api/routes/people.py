@@ -216,7 +216,7 @@ async def validate_role_organizations(role_inputs: list[dict], session: AsyncSes
     missing_ids = organization_ids - existing_ids
     if missing_ids:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"organization_ids": [str(value) for value in sorted(missing_ids, key=str)]},
         )
 
@@ -259,7 +259,7 @@ async def create_person(
         )
     except UnknownTeamMemberError as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
         ) from error
     session.add(person)
     await session.commit()
@@ -394,7 +394,7 @@ async def update_person(
         except UnknownTeamMemberError as error:
             await session.rollback()
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
             ) from error
     if prospect_score_changed:
         try:

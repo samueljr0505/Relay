@@ -1115,6 +1115,29 @@ async def test_undoing_an_acquisition_reverses_only_what_the_acquisition_created
     assert (await client.get(f"/api/people/{director['id']}")).status_code == 200
 
 
+async def test_undoing_an_acquisition_can_also_remove_the_ownership_stake(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    other = await add_company(client, name="Other Co")
+    stake = await client.post(
+        f"/api/organizations/{fund['id']}/ownership",
+        json={"owned_organization_id": company["id"], "ownership_percentage": "60"},
+    )
+    assert stake.status_code == 201, stake.text
+
+    undone = await client.delete(
+        f"/api/operating-companies/{company['id']}/acquisition",
+        params={"remove_ownership": "true"},
+    )
+    assert undone.status_code == 200, undone.text
+    assert (await client.get(f"/api/organizations/{fund['id']}/ownership")).json() == []
+    assert (await client.get(f"/api/organizations/{company['id']}/ownership-history")).json() == []
+    assert (await client.get(f"/api/organizations/{other['id']}")).status_code == 200
+
+
 async def test_undoing_an_acquisition_that_does_not_exist_is_refused(client: AsyncClient) -> None:
     company = await add_company(client)
     refused = await client.delete(f"/api/operating-companies/{company['id']}/acquisition")

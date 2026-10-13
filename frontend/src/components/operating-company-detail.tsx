@@ -14,6 +14,7 @@ import ExitCompanyModal from "@/components/exit-company-modal";
 import LogInteractionModal from "@/components/log-interaction-modal";
 import OwnershipModal from "@/components/ownership-modal";
 import RecordAcquisitionModal from "@/components/record-acquisition-modal";
+import RecordPursuitModal from "@/components/record-pursuit-modal";
 import { showToast } from "@/components/toast";
 import detail from "@/components/detail/detail.module.css";
 import form from "@/components/ui/form.module.css";
@@ -152,6 +153,7 @@ export default function OperatingCompanyDetail({
   const [operatorHistoryLoaded, setOperatorHistoryLoaded] = useState(false);
   const [opportunities, setOpportunities] = useState<CompanyOpportunity[]>([]);
   const [opportunitiesLoaded, setOpportunitiesLoaded] = useState(false);
+  const [pursuitModal, setPursuitModal] = useState(false);
   // Reload the history when the current operators change (an acquisition or exit recorded elsewhere).
   const operatorsKey = company.operators.map((operator) => operator.person_id).join(",");
 
@@ -166,6 +168,8 @@ export default function OperatingCompanyDetail({
   const [exitModal, setExitModal] = useState(false);
   const [confirmingUndoAcquisition, setConfirmingUndoAcquisition] = useState(false);
   const [undoAcquisitionError, setUndoAcquisitionError] = useState("");
+  const [removeStakeOnUndo, setRemoveStakeOnUndo] = useState(false);
+  const fundStake = ownershipHistory.some((stake) => stake.owner_organization_id === company.parent_organization_id);
   const [endingOperator, setEndingOperator] = useState<{ personId: string; name: string } | null>(null);
   const [acquisitionModal, setAcquisitionModal] = useState(false);
   const [editingInvestment, setEditingInvestment] = useState<InvestmentRecord | null>(null);
@@ -227,7 +231,7 @@ export default function OperatingCompanyDetail({
       .catch(() => undefined)
       .finally(() => { if (!cancelled) setOpportunitiesLoaded(true); });
     return () => { cancelled = true; };
-  }, [company.organization_id]);
+  }, [company.organization_id, relatedVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -258,11 +262,17 @@ export default function OperatingCompanyDetail({
     showToast(message);
   }
 
+  function closeUndoAcquisition() {
+    setConfirmingUndoAcquisition(false);
+    setRemoveStakeOnUndo(false);
+    setUndoAcquisitionError("");
+  }
+
   async function confirmUndoAcquisition() {
     setUndoAcquisitionError("");
     try {
-      await undoAcquisition(company.organization_id, actingTeamMemberId);
-      setConfirmingUndoAcquisition(false);
+      await undoAcquisition(company.organization_id, actingTeamMemberId, fundStake && removeStakeOnUndo);
+      closeUndoAcquisition();
       companyEventRecorded("Acquisition undone.");
     } catch (error) {
       setUndoAcquisitionError(error instanceof Error ? error.message : "Could not undo this acquisition.");
@@ -683,7 +693,10 @@ export default function OperatingCompanyDetail({
         <div className={detail.card}>
           {!opportunitiesLoaded ? null : opportunities.length > 0 ? (
             <>
-              <p className={cx(form.fieldHint, detail.hintSpaced)}>Search funds tracking {company.name} as an acquisition target. Deals are managed from each fund&apos;s own Pipeline tab.</p>
+              <div className={detail.toolbar}>
+                <p className={cx(form.fieldHint, detail.toolbarHint)}>Search funds that have pursued {company.name} as an acquisition target. Deals are managed from each fund&apos;s own Pipeline tab.</p>
+                <button type="button" className={cx("link-button", detail.toolbarAction)} onClick={() => setPursuitModal(true)}>+ Record Past Pursuit</button>
+              </div>
               <table className={detail.investorTable}>
                 <thead>
                   <tr><th>Search Fund</th><th>Stage</th><th>Source</th><th>Owner</th><th>Purchase Price</th><th>Target Close</th></tr>
@@ -709,12 +722,14 @@ export default function OperatingCompanyDetail({
               {company.parent_organization_id ? (
                 <>
                   <p className={detail.emptyTitle}>No pipeline history recorded</p>
-                  <p className={detail.emptyBody}>{company.name} has already been acquired. Any Search Fund pursuit records for it, such as earlier targets or offers, appear here once they are recorded.</p>
+                  <p className={detail.emptyBody}>{company.name} has already been acquired. Record any earlier Search Fund pursuit of it, such as an offer that was passed on, and it appears here.</p>
+                  <button type="button" className="dark-action" onClick={() => setPursuitModal(true)}>Record Past Pursuit</button>
                 </>
               ) : (
                 <>
                   <p className={detail.emptyTitle}>No search fund is pursuing this company</p>
-                  <p className={detail.emptyBody}>When a search fund adds {company.name} to its Pipeline as a target, it appears here.</p>
+                  <p className={detail.emptyBody}>When a search fund adds {company.name} to its Pipeline as a target, it appears here. You can also record an earlier pursuit.</p>
+                  <button type="button" className="dark-action" onClick={() => setPursuitModal(true)}>Record Past Pursuit</button>
                 </>
               )}
             </div>
@@ -904,7 +919,14 @@ export default function OperatingCompanyDetail({
         />
       )}
       {confirmingUndoAcquisition && (
-        <ConfirmDialog eyebrow="UNDO ACQUISITION" title="Undo this acquisition?" error={undoAcquisitionError} confirmLabel="Undo acquisition" onCancel={() => setConfirmingUndoAcquisition(false)} onConfirm={confirmUndoAcquisition}>
+        <ConfirmDialog eyebrow="UNDO ACQUISITION" title="Undo this acquisition?" error={undoAcquisitionError} confirmLabel="Undo acquisition" onCancel={closeUndoAcquisition} onConfirm={confirmUndoAcquisition} options={fundStake && (
+          <div className={form.checkboxGroup}>
+            <label className={form.checkboxOption}>
+              <input type="checkbox" checked={removeStakeOnUndo} onChange={(event) => setRemoveStakeOnUndo(event.target.checked)} />
+              <span>Also remove {company.parent_organization_name}&apos;s recorded ownership stake in {company.name}</span>
+            </label>
+          </div>
+        )}>
           {company.name} stops being recorded as acquired by {company.parent_organization_name}. Searchers the acquisition turned into operators go back to searching, and the fund returns to Searching if this was its only company. The company and its other records stay.
         </ConfirmDialog>
       )}
@@ -924,6 +946,14 @@ export default function OperatingCompanyDetail({
           companyName={company.name}
           onClose={() => setAcquisitionModal(false)}
           onRecorded={() => { onCompanyChanged(); showToast("Acquisition recorded."); }}
+        />
+      )}
+      {pursuitModal && (
+        <RecordPursuitModal
+          companyId={company.organization_id}
+          companyName={company.name}
+          onClose={() => setPursuitModal(false)}
+          onRecorded={() => { setRelatedVersion((version) => version + 1); showToast("Pursuit recorded."); }}
         />
       )}
       {investorModal && (

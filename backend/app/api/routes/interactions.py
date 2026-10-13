@@ -56,13 +56,13 @@ async def acting_team_member(
     """
     if x_acting_team_member is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Choose who you are acting as before logging an activity.",
         )
     member = await session.get(TeamMember, x_acting_team_member)
     if member is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="The team member you are acting as was not found.",
         )
     return member
@@ -105,7 +105,7 @@ async def resolve_organizations(
     missing = [organization_id for organization_id in unique_ids if organization_id not in found]
     if missing:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="organization_ids contains an organization that was not found.",
         )
     return [found[organization_id] for organization_id in unique_ids]
@@ -242,7 +242,7 @@ async def update_interaction(
         resolved = await resolve_organizations(organization_ids, session)
         if interaction.person_id is None and not resolved:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="An activity needs a person or an organization to be about.",
             )
         interaction.organizations = resolved
