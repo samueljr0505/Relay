@@ -48,6 +48,8 @@ export type OperatingCompanyRecord = {
   investors: string[];
   backed_by_home_firm: boolean;
   board_member_count: number;
+  /** Current seat holders' names. Shown only as a count; searched by name. */
+  board_members: string[];
   created_at: string;
   updated_at: string;
 };

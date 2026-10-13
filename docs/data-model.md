@@ -119,6 +119,8 @@ started_on       date NULL   real-world start date, NULL = unknown
 ended_on         date NULL   real-world end date,   NULL = unknown or still current
 is_current       boolean     true on exactly one row per person
 note             text NULL   free-text context ("Sold to strategic buyer")
+created_by_acquisition boolean true only on the Operator period an acquisition itself created;
+                             undoing or re-dating that acquisition touches only these rows
 created_at       timestamptz when the row was recorded
 updated_at       timestamptz
 ```

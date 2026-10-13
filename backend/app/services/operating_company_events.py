@@ -87,6 +87,7 @@ async def correct_acquisition_date(
             select(LifecyclePeriod).where(
                 LifecyclePeriod.stage == Stage.OPERATOR,
                 LifecyclePeriod.organization_id == company.id,
+                LifecyclePeriod.created_by_acquisition.is_(True),
                 or_(
                     LifecyclePeriod.started_on.is_(None),
                     LifecyclePeriod.started_on == previous_date
@@ -109,7 +110,7 @@ async def correct_acquisition_date(
             or searcher_period.stage != Stage.SEARCHER
             or searcher_period.organization_id != fund_id
         ):
-            continue  # Became an operator some other way; nothing here to correct.
+            continue  # The searcher period was edited out from under the acquisition.
         if searcher_period.started_on is not None and acquired_on < searcher_period.started_on:
             raise LifecycleError(
                 f"{_full_name(person)} began searching on {searcher_period.started_on}, "
@@ -153,9 +154,10 @@ async def undo_acquisition(
 ) -> None:
     """Reverses a mistaken acquisition link.
 
-    Everyone the acquisition promoted from Searcher to Operator goes back to searching (their
-    transition is undone, with the usual correction record). Anyone who became an operator some
-    other way keeps their history. The company is then unlinked from the fund, which returns to
+    Everyone the acquisition itself promoted from Searcher to Operator (their Operator period is
+    flagged `created_by_acquisition`) goes back to searching, with the usual correction record.
+    Anyone who became an operator any other way — added afterwards, or independently of the
+    fund — is left exactly as they are. The company is then unlinked from the fund, which returns to
     Searching if this was its only company.
 
     The fund's ownership stake is data someone entered by hand, so it is kept unless the caller
@@ -176,6 +178,8 @@ async def undo_acquisition(
         if person is None or person.current_period is None:
             continue
         current = person.current_period
+        if not current.created_by_acquisition:
+            continue
         previous = next(
             (p for p in person.lifecycle_periods if p.sequence == current.sequence - 1), None
         )

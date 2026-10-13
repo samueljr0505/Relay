@@ -217,8 +217,8 @@ function companyRow(company: OperatingCompanyRecord, index: number): Row {
       company.headquarters_display ?? "—",
       company.website ? company.website.replace(/^https?:\/\//, "").replace(/\/$/, "") : "—",
     ],
-    // The Investors column shows only a count, but typing an investor's name still finds the company.
-    searchText: [...company.investors, company.industry_detail ?? ""].join(" "),
+    // Investors and Board members show only counts, but typing a related name still finds the company.
+    searchText: [...company.investors, ...company.board_members, company.industry_detail ?? ""].join(" "),
     color: index % 2 === 0 ? "#e1dcff" : "#dbeaff",
   };
 }

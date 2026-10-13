@@ -500,6 +500,7 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         if effective_on > datetime.now(UTC).date():
             raise LifecycleError(f"The transition date {effective_on} is in the future.")
 
+    acquisition_recorded = False
     if (
         current.stage == Stage.SEARCHER
         and move.stage == Stage.OPERATOR
@@ -514,7 +515,8 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
             exclude_person_id=person.id,
             actor_id=move.actor_id,
         )
-        if recorded or move.part_of_acquisition:
+        acquisition_recorded = recorded or move.part_of_acquisition
+        if acquisition_recorded:
             fund = await session.get(Organization, current.organization_id)
             await log_lifecycle_activity(
                 session,
@@ -537,6 +539,12 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
             session, person.id, [fund] if fund is not None else [], summary, move.actor_id
         )
 
+    created_by_acquisition = (
+        current.stage == Stage.SEARCHER
+        and move.stage == Stage.OPERATOR
+        and organization is not None
+        and acquisition_recorded
+    )
     current.is_current = False
     current.ended_on = effective_on
     # The one-current partial unique index is not deferrable, so the close must reach the
@@ -552,6 +560,7 @@ async def transition(session: AsyncSession, person: Person, move: Transition) ->
         is_current=True,
         note=move.note,
         created_by_id=move.actor_id,
+        created_by_acquisition=created_by_acquisition,
     )
     person.lifecycle_periods.append(period)
     await session.flush()
