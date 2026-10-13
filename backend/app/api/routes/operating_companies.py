@@ -32,16 +32,24 @@ from app.schemas.operating_companies import (
     OperatingCompanyExitRequest,
     OperatingCompanyCreate,
     OperatingCompanyBulkDeleteRequest,
+    OperatingCompanyBulkExitRequest,
+    OperatingCompanyBulkResult,
+    OperatingCompanyBulkSectorRequest,
     OperatingCompanyBulkDeleteResponse,
     OperatingCompanyListItem,
+    OperatorDatesUpdate,
     OperatorPeriodRead,
     OperatorRead,
+    TimelineEventRead,
 )
 from app.schemas.organizations import OrganizationRead
 from app.services.details import set_organization_industry
 from app.services.lifecycle import LifecycleError, record_acquisition
+from app.services.company_timeline import build_company_timeline
 from app.services.operating_company_events import (
+    bulk_exit_operating_companies,
     correct_acquisition_date,
+    correct_operator_dates,
     exit_operating_company,
     reactivate_operating_company,
     undo_acquisition,
@@ -298,6 +306,7 @@ async def list_operator_history(
     await require_operating_company(organization_id, session)
     rows = await session.execute(
         select(
+            LifecyclePeriod.id,
             Person.id,
             Person.first_name,
             Person.last_name,
@@ -319,14 +328,51 @@ async def list_operator_history(
     )
     return [
         OperatorPeriodRead(
+            period_id=period_id,
             person_id=person_id,
             name=f"{first_name} {last_name}",
             started_on=started_on,
             ended_on=ended_on,
             is_current=is_current,
         )
-        for person_id, first_name, last_name, started_on, ended_on, is_current in rows.all()
+        for period_id, person_id, first_name, last_name, started_on, ended_on, is_current in rows.all()
     ]
+
+
+@router.patch(
+    "/operating-companies/{organization_id}/operator-periods/{period_id}",
+    response_model=list[OperatorPeriodRead],
+)
+async def update_operator_dates(
+    organization_id: UUID,
+    period_id: UUID,
+    payload: OperatorDatesUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> list[OperatorPeriodRead]:
+    """Corrects when someone started and/or stopped operating this company; returns the refreshed
+    operator history. The person's neighbouring lifecycle periods move with it."""
+    company = await require_operating_company(organization_id, session)
+    await commit_event(
+        session,
+        company,
+        correct_operator_dates,
+        period_id,
+        fields=set(payload.model_fields_set),
+        started_on=payload.started_on,
+        ended_on=payload.ended_on,
+    )
+    return await list_operator_history(organization_id, session)
+
+
+@router.get(
+    "/operating-companies/{organization_id}/timeline", response_model=list[TimelineEventRead]
+)
+async def company_timeline(
+    organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+) -> list[TimelineEventRead]:
+    """Everything that happened to this company, newest first, with undated events last."""
+    company = await require_operating_company(organization_id, session)
+    return await build_company_timeline(session, company)
 
 
 @router.get(
@@ -367,6 +413,68 @@ async def list_company_opportunities(
         )
         for opportunity in result.all()
     ]
+
+
+async def load_operating_companies(
+    organization_ids: list[UUID], session: AsyncSession
+) -> list[Organization]:
+    """The distinct operating companies for `organization_ids`, in the order given; a missing or
+    non-company id fails the whole request."""
+    unique_ids = list(dict.fromkeys(organization_ids))
+    found = {
+        company.id: company
+        for company in (
+            await session.scalars(
+                select(Organization).where(
+                    Organization.id.in_(unique_ids),
+                    Organization.organization_type == OrganizationType.OPERATING_COMPANY,
+                )
+            )
+        ).all()
+    }
+    if len(found) != len(unique_ids):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="An operating company was not found."
+        )
+    return [found[organization_id] for organization_id in unique_ids]
+
+
+@router.post("/operating-companies/bulk-exit", response_model=OperatingCompanyBulkResult)
+async def bulk_exit_companies(
+    payload: OperatingCompanyBulkExitRequest, session: AsyncSession = Depends(get_db_session)
+) -> OperatingCompanyBulkResult:
+    """Marks every selected company Exited with the same date — all of them, or none."""
+    companies = await load_operating_companies(payload.organization_ids, session)
+    try:
+        await bulk_exit_operating_companies(
+            session,
+            companies,
+            payload.exited_on,
+            end_operators=payload.end_operators,
+            end_board_seats=payload.end_board_seats,
+            actor_id=payload.actor_id,
+        )
+    except LifecycleError as error:
+        await session.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    await session.commit()
+    return OperatingCompanyBulkResult(updated_count=len(companies))
+
+
+@router.patch("/operating-companies/bulk", response_model=OperatingCompanyBulkResult)
+async def bulk_set_sector(
+    payload: OperatingCompanyBulkSectorRequest, session: AsyncSession = Depends(get_db_session)
+) -> OperatingCompanyBulkResult:
+    """Sets (or, with null, clears) the sector on every selected company — all or none."""
+    try:
+        sector = normalize_sector(payload.sector)
+    except InvalidSectorError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    companies = await load_operating_companies(payload.organization_ids, session)
+    for company in companies:
+        await set_organization_industry(session, company, sector)
+    await session.commit()
+    return OperatingCompanyBulkResult(updated_count=len(companies))
 
 
 @router.delete("/operating-companies/bulk", response_model=OperatingCompanyBulkDeleteResponse)

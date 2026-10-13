@@ -32,21 +32,15 @@ class InvalidSectorError(ValueError):
     pass
 
 
-def normalize_sector(value: str | None, *, current: str | None = None) -> str | None:
+def normalize_sector(value: str | None) -> str | None:
     """The canonical spelling of `value`, or None when blank (an unset sector stays unset).
-
-    A value that already matches what the company has stored is accepted untouched, so a company
-    holding a legacy free-text industry can still be edited without being forced to pick a sector
-    first. Anything else outside the list is rejected.
-    """
+    Anything that isn't on the list is rejected."""
     cleaned = (value or "").strip()
     if not cleaned:
         return None
     canonical = _BY_LOWER.get(cleaned.lower())
     if canonical is not None:
         return canonical
-    if current is not None and cleaned == current:
-        return cleaned
     raise InvalidSectorError(
         f"'{cleaned}' is not a valid sector. Choose one of: {', '.join(SECTORS)}."
     )

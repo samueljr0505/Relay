@@ -4,37 +4,41 @@ import { FormEvent, useEffect, useState } from "react";
 
 import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
-import { exitOperatingCompany } from "@/features/operating-companies/api";
+import { bulkExitOperatingCompanies, exitOperatingCompany } from "@/features/operating-companies/api";
 import { localIsoDate } from "@/features/people/lifecycle";
 import { useActingTeamMember } from "@/features/people/view-preferences";
 
-/** Records that a company exited: the status, when, and — optionally — ending its current
- * operators and open board seats with the same date. Everything saves together or not at all. */
+/** Records that one or more companies exited: the status, when, and — optionally — ending their
+ * current operators and open board seats with the same date. Everything saves together or not at
+ * all. Counts are given for a single company; for several they are left out and the wording stays
+ * general. */
 export default function ExitCompanyModal({
-  companyId,
-  companyName,
+  companyIds,
+  subtitle,
   operatorCount,
   boardSeatCount,
   onClose,
   onExited,
 }: {
-  companyId: string;
-  companyName: string;
-  operatorCount: number;
-  boardSeatCount: number;
+  companyIds: string[];
+  subtitle: string;
+  operatorCount: number | null;
+  boardSeatCount: number | null;
   onClose: () => void;
   onExited: () => void;
 }) {
   const [actingTeamMemberId] = useActingTeamMember();
   const [exitedOn, setExitedOn] = useState(localIsoDate());
-  const [endOperators, setEndOperators] = useState(operatorCount > 0);
-  const [endBoardSeats, setEndBoardSeats] = useState(boardSeatCount > 0);
+  const hasOperators = operatorCount === null || operatorCount > 0;
+  const hasSeats = boardSeatCount === null || boardSeatCount > 0;
+  const [endOperators, setEndOperators] = useState(hasOperators);
+  const [endBoardSeats, setEndBoardSeats] = useState(hasSeats);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   const hasDate = Boolean(exitedOn);
   // A board seat with no end date is a current one, so ending seats needs a date.
-  const seatsEnabled = hasDate && boardSeatCount > 0;
+  const seatsEnabled = hasDate && hasSeats;
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -49,12 +53,14 @@ export default function ExitCompanyModal({
     setSubmitting(true);
     setError("");
     try {
-      await exitOperatingCompany(companyId, {
+      const payload = {
         exited_on: exitedOn || null,
-        end_operators: endOperators,
+        end_operators: hasOperators && endOperators,
         end_board_seats: seatsEnabled && endBoardSeats,
         actor_id: actingTeamMemberId,
-      });
+      };
+      if (companyIds.length === 1) await exitOperatingCompany(companyIds[0], payload);
+      else await bulkExitOperatingCompanies(companyIds, payload);
       onExited();
       onClose();
     } catch (reason) {
@@ -65,7 +71,7 @@ export default function ExitCompanyModal({
 
   return (
     <Modal size="compact" labelledBy="exit-company-title" onClose={onClose}>
-      <ModalHeader id="exit-company-title" title="Mark as Exited" subtitle={companyName} onClose={onClose} />
+      <ModalHeader id="exit-company-title" title="Mark as Exited" subtitle={subtitle} onClose={onClose} />
       <ModalForm onSubmit={handleSubmit}>
         <ModalBody>
           <div className={form.field}>
@@ -75,14 +81,15 @@ export default function ExitCompanyModal({
           </div>
           <div className={form.checkboxGroup}>
             <label className={form.checkboxOption}>
-              <input type="checkbox" checked={endOperators} disabled={operatorCount === 0} onChange={(event) => setEndOperators(event.target.checked)} />
-              <span>{operatorCount === 0 ? "No current operators to end" : `End ${operatorCount} current operator${operatorCount === 1 ? "" : "s"} — they become Former Operators`}</span>
+              <input type="checkbox" checked={hasOperators && endOperators} disabled={!hasOperators} onChange={(event) => setEndOperators(event.target.checked)} />
+              <span>{!hasOperators ? "No current operators to end" : operatorCount === null ? "End current operators — they become Former Operators" : `End ${operatorCount} current operator${operatorCount === 1 ? "" : "s"} — they become Former Operators`}</span>
             </label>
             <label className={form.checkboxOption}>
               <input type="checkbox" checked={seatsEnabled && endBoardSeats} disabled={!seatsEnabled} onChange={(event) => setEndBoardSeats(event.target.checked)} />
-              <span>{boardSeatCount === 0 ? "No open board seats to end" : !hasDate ? "Enter an exit date to end board seats" : `End ${boardSeatCount} open board seat${boardSeatCount === 1 ? "" : "s"} — kept in Board History`}</span>
+              <span>{!hasSeats ? "No open board seats to end" : !hasDate ? "Enter an exit date to end board seats" : boardSeatCount === null ? "End open board seats — kept in Board History" : `End ${boardSeatCount} open board seat${boardSeatCount === 1 ? "" : "s"} — kept in Board History`}</span>
             </label>
           </div>
+          {companyIds.length > 1 && <p className={form.fieldHint}>All {companyIds.length} companies are marked exited together. If any can&apos;t be (for example one has already exited), none are changed.</p>}
           <p className={form.fieldHint}>Nothing is deleted. You can reactivate the company later; people and seats ended here keep their history.</p>
           {error && <p className={form.formError}>{error}</p>}
         </ModalBody>

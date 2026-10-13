@@ -92,11 +92,47 @@ class OperatorPeriodRead(BaseModel):
     """One stretch someone spent as an operator of this company — the current one or a past one.
     A person who left and later came back appears once per stretch."""
 
+    # The lifecycle period itself, so its dates can be corrected.
+    period_id: UUID
     person_id: UUID
     name: str
     started_on: date | None
     ended_on: date | None
     is_current: bool
+
+
+class OperatorDatesUpdate(BaseModel):
+    """Corrects when someone started and/or stopped operating the company. Only keys that are sent
+    change: omit one to leave it, send `null` to mark it unknown."""
+
+    started_on: date | None = None
+    ended_on: date | None = None
+
+
+class TimelineEventRead(BaseModel):
+    """One dated (or undated) thing that happened to the company, projected from the real records
+    behind it. Nothing here is stored separately."""
+
+    kind: str
+    occurred_on: date | None
+    title: str
+    detail: str | None
+    person_id: UUID | None = None
+    organization_id: UUID | None = None
+
+
+class OperatingCompanyBulkExitRequest(OperatingCompanyExitRequest):
+    organization_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+class OperatingCompanyBulkSectorRequest(BaseModel):
+    organization_ids: list[UUID] = Field(min_length=1, max_length=100)
+    # Null clears the sector.
+    sector: str | None = Field(default=None, max_length=150)
+
+
+class OperatingCompanyBulkResult(BaseModel):
+    updated_count: int
 
 
 class CompanyOpportunityRead(BaseModel):
