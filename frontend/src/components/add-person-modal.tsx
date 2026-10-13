@@ -59,10 +59,10 @@ export default function AddPersonModal({
   const [country, setCountry] = useState("");
   const { teamMembers, loaded: teamMembersLoaded } = useTeamMembers();
   const workspaceName = useWorkspaceName();
-  const [enduranceLeads, setEnduranceLeads] = useState<string[]>([]);
+  const [leads, setLeads] = useState<string[]>([]);
   const [searchFundId, setSearchFundId] = useState(initialSearchFundId ?? "");
   const [operatingCompanyId, setOperatingCompanyId] = useState("");
-  const [enduranceBacked, setEnduranceBacked] = useState(false);
+  const [backedByHomeFirm, setBackedByHomeFirm] = useState(false);
   const [mbaSchool, setMbaSchool] = useState("");
   const [graduationYear, setGraduationYear] = useState("");
   const [undergradSchool, setUndergradSchool] = useState("");
@@ -99,7 +99,7 @@ export default function AddPersonModal({
   }
 
   function toggleLead(name: string) {
-    setEnduranceLeads((current) => (current.includes(name) ? current.filter((lead) => lead !== name) : [...current, name]));
+    setLeads((current) => (current.includes(name) ? current.filter((lead) => lead !== name) : [...current, name]));
   }
 
   function validate(): boolean {
@@ -134,12 +134,12 @@ export default function AddPersonModal({
         linkedin_url: normalizeLinkedIn(linkedinUrl),
         lifecycle,
         country: country.trim() || null,
-        endurance_leads: enduranceLeads.length ? enduranceLeads : null,
+        leads: leads.length ? leads : null,
         mba_school: mbaSchool.trim() || null,
         undergrad_school: undergradSchool.trim() || null,
         graduation_year: graduationYear ? Number(graduationYear) : null,
         lead_source: stage === "prospect" ? (leadSource.trim() || null) : null,
-        endurance_backed: stage === "operator" ? enduranceBacked : false,
+        backed_by_home_firm: stage === "operator" ? backedByHomeFirm : false,
       });
       onCreated(person);
       onClose();
@@ -219,7 +219,7 @@ export default function AddPersonModal({
                       <input id="ap-country" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
                     </Field>
                     <Field label="Lead(s)" htmlFor="ap-leads">
-                      <LeadsPicker id="ap-leads" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
+                      <LeadsPicker id="ap-leads" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={leads} onToggle={toggleLead} />
                     </Field>
                   </div>
                 </>
@@ -236,7 +236,7 @@ export default function AddPersonModal({
                     <input id="ap-country-searcher" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
                   </Field>
                   <Field label="Lead(s)" htmlFor="ap-leads-searcher">
-                    <LeadsPicker id="ap-leads-searcher" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
+                    <LeadsPicker id="ap-leads-searcher" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={leads} onToggle={toggleLead} />
                   </Field>
                 </div>
               )}
@@ -256,12 +256,12 @@ export default function AddPersonModal({
                   </Field>
                   <Field label={firmLabel(workspaceName, "Backed Operator")} htmlFor="ap-backed">
                     <div className={form.yesNoToggle} id="ap-backed">
-                      <button type="button" className={enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(true)}>Yes</button>
-                      <button type="button" className={!enduranceBacked ? form.active : undefined} onClick={() => setEnduranceBacked(false)}>No</button>
+                      <button type="button" className={backedByHomeFirm ? form.active : undefined} onClick={() => setBackedByHomeFirm(true)}>Yes</button>
+                      <button type="button" className={!backedByHomeFirm ? form.active : undefined} onClick={() => setBackedByHomeFirm(false)}>No</button>
                     </div>
                   </Field>
                   <Field label="Lead(s)" htmlFor="ap-leads-op">
-                    <LeadsPicker id="ap-leads-op" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
+                    <LeadsPicker id="ap-leads-op" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={leads} onToggle={toggleLead} />
                   </Field>
                 </div>
               )}
@@ -278,7 +278,7 @@ export default function AddPersonModal({
                     <input id="ap-country-exited" type="text" list="ap-countries" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="e.g. United States" />
                   </Field>
                   <Field label="Lead(s)" htmlFor="ap-leads-exited">
-                    <LeadsPicker id="ap-leads-exited" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={enduranceLeads} onToggle={toggleLead} />
+                    <LeadsPicker id="ap-leads-exited" teamMembers={teamMembers} loaded={teamMembersLoaded} selected={leads} onToggle={toggleLead} />
                   </Field>
                 </div>
               )}

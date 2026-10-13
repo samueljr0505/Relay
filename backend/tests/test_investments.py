@@ -53,7 +53,7 @@ async def test_recording_an_investment_shows_up_on_the_fund(client: AsyncClient)
     assert read["investors"] == ["Peterson Partners ETA I"]
     assert read["investor_count"] == 1
     assert float(read["known_investment_amount"]) == 50000
-    assert read["endurance_backed"] is False
+    assert read["backed_by_home_firm"] is False
 
 
 async def test_only_an_investor_organization_can_be_recorded_as_one(client: AsyncClient) -> None:
@@ -97,13 +97,13 @@ async def test_multiple_investors_with_unknown_amounts_do_not_break_the_total(
     assert set(read["investors"]) == {"Investor A", "Investor B", "Investor C"}
 
 
-async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncClient) -> None:
+async def test_backed_by_home_firm_is_derived_from_a_real_investment(client: AsyncClient) -> None:
     fund = await create_org(client, "Vanderbilt Partners", "search_fund")
     other = await create_org(client, "Peterson Partners ETA I", "investor")
     endurance = await create_org(client, "Endurance Capital Fund II", "investor", is_home_firm=True)
 
     read_before = await search_fund(client, fund["id"])
-    assert read_before["endurance_backed"] is False
+    assert read_before["backed_by_home_firm"] is False
 
     await client.post(
         f"/api/organizations/{fund['id']}/investments",
@@ -115,7 +115,7 @@ async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncC
     )
 
     read_after = await search_fund(client, fund["id"])
-    assert read_after["endurance_backed"] is True
+    assert read_after["backed_by_home_firm"] is True
 
 
 async def test_backing_follows_the_home_firm_flag_not_the_name(client: AsyncClient) -> None:
@@ -127,7 +127,7 @@ async def test_backing_follows_the_home_firm_flag_not_the_name(client: AsyncClie
         json={"investor_organization_id": lookalike["id"], "status": "invested"},
     )
     read = await search_fund(client, fund["id"])
-    assert read["endurance_backed"] is False
+    assert read["backed_by_home_firm"] is False
     assert read["commitment_status"] is None
 
     own_firm = await create_org(client, "ABC Capital", "investor")
@@ -141,7 +141,7 @@ async def test_backing_follows_the_home_firm_flag_not_the_name(client: AsyncClie
         json={"investor_organization_id": own_firm["id"], "status": "committed"},
     )
     read = await search_fund(client, fund["id"])
-    assert read["endurance_backed"] is True
+    assert read["backed_by_home_firm"] is True
     assert read["commitment_status"] == "committed"
 
 

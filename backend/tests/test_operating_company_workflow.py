@@ -262,14 +262,14 @@ async def test_the_investor_count_counts_distinct_investors_even_without_amounts
     row = await company_row(client, company["id"])
     assert row["investor_count"] == 2
     assert row["investors"] == ["Alpha Capital", "Beta Partners"]
-    assert row["endurance_backed"] is False
+    assert row["backed_by_home_firm"] is False
 
 
-async def test_endurance_backed_is_unchanged(client: AsyncClient) -> None:
+async def test_backed_by_home_firm_is_unchanged(client: AsyncClient) -> None:
     company = await add_company(client)
     endurance = await create_org(client, "Endurance Capital", "investor", is_home_firm=True)
     await invest(client, company["id"], endurance["id"])
-    assert (await company_row(client, company["id"]))["endurance_backed"] is True
+    assert (await company_row(client, company["id"]))["backed_by_home_firm"] is True
 
 
 async def test_investment_values_are_validated(client: AsyncClient) -> None:

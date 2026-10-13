@@ -110,8 +110,8 @@ class SearchFundRead(BaseModel):
     # None (not 0) when no investment has a known amount — never implies a total that isn't real.
     known_investment_amount: Decimal | None
     # Derived from a real Investment row whose investor is the workspace's own firm
-    # (`Organization.is_home_firm`). Named for the first workspace; to be renamed with the UI.
-    endurance_backed: bool
+    # (`Organization.is_home_firm`).
+    backed_by_home_firm: bool
     created_at: datetime
     updated_at: datetime
 

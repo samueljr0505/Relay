@@ -45,8 +45,8 @@ export type PersonRecord = {
   /** Score on the current period; only prospects have one. */
   prospect_score: number | null;
   lead_source: string | null;
-  endurance_leads: string[] | null;
-  endurance_backed: boolean;
+  leads: string[] | null;
+  backed_by_home_firm: boolean;
   /** Latest interaction with this person; derived by the API, never stored. Null if none logged. */
   last_contact_at: string | null;
   created_at: string;

@@ -124,10 +124,9 @@ This replaces the proposal's `workspaces.home_organization_id`. A single pointer
 represent several vehicles, and it would have made `workspaces` and `organizations` reference
 each other.
 
-The API fields keep their names for now (`endurance_backed`, `endurance_leads`) so the
-frontend keeps working. They are renamed together with the UI in phase 3. The UI no longer shows
-the name: it reads the workspace from `GET /api/workspace` and labels these fields "{name} Backed"
-and similar.
+The API fields are workspace-neutral: `backed_by_home_firm` (was `endurance_backed`) and `leads`
+(was `endurance_leads`). The UI reads the workspace from `GET /api/workspace` and labels the
+backed fields "{name} Backed".
 
 ## Enforcement: how a request is isolated
 
@@ -286,7 +285,5 @@ to a membership, and tokens are encrypted at rest with a key from the secret man
    check, home-firm flag, isolation tests.~~ Migration `3b24070173dd`.
 3. Sign-in through an auth provider: `users`, memberships, invitations, audit events.
    `current_workspace_id` and `acting_team_member` switch to the signed-in user.
-4. Frontend: sign-in, the workspace's name in place of "Endurance", API field renames
-   (`endurance_backed` → `backed_by_home_firm`, `endurance_leads` → `leads`), "acting as" prompt
-   removed, a way to mark the home firm.
+4. Frontend: sign-in, "acting as" prompt removed, a way to mark the home firm.
 5. Worker scoping, ahead of the email and LinkedIn agents.

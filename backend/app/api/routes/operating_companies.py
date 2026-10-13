@@ -172,11 +172,11 @@ async def list_operating_companies(
         .where(Investment.recipient_organization_id.in_(company_ids))
     )
     investors_by_company: dict[UUID, dict[UUID, str]] = defaultdict(dict)
-    endurance_backed_companies: set[UUID] = set()
+    home_firm_backed_companies: set[UUID] = set()
     for recipient_id, investor_id, investor_name, is_home_firm in investor_rows.all():
         investors_by_company[recipient_id][investor_id] = investor_name
         if is_home_firm:
-            endurance_backed_companies.add(recipient_id)
+            home_firm_backed_companies.add(recipient_id)
 
     # Only seats that haven't ended: a former board member is history, not part of the board.
     role_rows = await session.execute(
@@ -212,7 +212,7 @@ async def list_operating_companies(
             # A distinct count of investor organizations, whether or not an amount is known.
             investor_count=len(investors_by_company.get(company.id, {})),
             investors=sorted(investors_by_company.get(company.id, {}).values()),
-            endurance_backed=company.id in endurance_backed_companies,
+            backed_by_home_firm=company.id in home_firm_backed_companies,
             board_member_count=len(board_members_by_company.get(company.id, set())),
             created_at=company.created_at,
             updated_at=company.updated_at,

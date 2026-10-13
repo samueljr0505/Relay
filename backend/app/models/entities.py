@@ -223,7 +223,7 @@ class Person(WorkspaceScoped, TimestampMixin, Base):
     linkedin_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     country: Mapped[str | None] = mapped_column(String(100), nullable=True)
     lead_source_id: Mapped[UUID | None] = mapped_column(nullable=True, index=True)
-    endurance_backed: Mapped[bool] = mapped_column(default=False, nullable=False)
+    backed_by_home_firm: Mapped[bool] = mapped_column(default=False, nullable=False)
 
     roles: Mapped[list[OrganizationRole]] = relationship(
         back_populates="person", foreign_keys="OrganizationRole.person_id"
@@ -295,7 +295,7 @@ class Person(WorkspaceScoped, TimestampMixin, Base):
         return self.lead_source_ref.name if self.lead_source_ref else None
 
     @property
-    def endurance_leads(self) -> list[str] | None:
+    def lead_names(self) -> list[str] | None:
         return [member.name for member in self.leads] or None
 
     @property

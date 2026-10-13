@@ -265,14 +265,14 @@ Content-Type: application/json
   "undergrad_school": "Princeton University",
   "graduation_year": 2020,
   "lead_source": "Referral",
-  "endurance_leads": ["Alex Vance", "Claire Sterling"],
+  "leads": ["Alex Vance", "Claire Sterling"],
   "country": "United States",
   "lifecycle": {"stage": "searcher", "organization_id": "SEARCH_FUND_ID"}
 }
 ```
 
 These fields are flat in the API but stored in shared and child tables. Schools, lead
-sources and industries match by name ignoring case and spaces. `endurance_leads` must be
+sources and industries match by name ignoring case and spaces. `leads` must be
 people on the roster (`GET /api/team-members`); an unknown name returns `422` and nothing is
 created. `graduation_year` is the MBA graduation year.
 
@@ -507,7 +507,7 @@ GET /api/team-members
 ```
 
 The current workspace's roster (active members, alphabetical). It is the list of valid values for
-`endurance_leads` and for an interaction's `logged_by_id`.
+`leads` and for an interaction's `logged_by_id`.
 
 ## Workspace
 

@@ -1,6 +1,6 @@
 """Operating Companies: the list endpoint and the organization-roles endpoint behind its "Board
 Members" column — both read-only aggregations over real related records, same principle as the
-Search Funds list (see test_investments.py's endurance_backed tests for the established pattern).
+Search Funds list (see test_investments.py's backed_by_home_firm tests for the established pattern).
 """
 
 from httpx import AsyncClient
@@ -88,12 +88,12 @@ async def test_investor_and_board_member_counts_come_from_real_records(client: A
     assert roles.json()[0]["role_type"] == "board_member"
 
 
-async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncClient) -> None:
+async def test_backed_by_home_firm_is_derived_from_a_real_investment(client: AsyncClient) -> None:
     company = await create_org(client, "ABC Fire & Safety", "operating_company")
     other = await create_org(client, "Peterson Partners ETA I", "investor")
 
     before = next(c for c in await list_companies(client) if c["organization_id"] == company["id"])
-    assert before["endurance_backed"] is False
+    assert before["backed_by_home_firm"] is False
 
     await client.post(
         f"/api/organizations/{company['id']}/investments",
@@ -102,7 +102,7 @@ async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncC
     still_false = next(
         c for c in await list_companies(client) if c["organization_id"] == company["id"]
     )
-    assert still_false["endurance_backed"] is False
+    assert still_false["backed_by_home_firm"] is False
 
     endurance = await create_org(client, "Endurance Capital Fund II", "investor", is_home_firm=True)
     await client.post(
@@ -110,7 +110,7 @@ async def test_endurance_backed_is_derived_from_a_real_investment(client: AsyncC
         json={"investor_organization_id": endurance["id"]},
     )
     after = next(c for c in await list_companies(client) if c["organization_id"] == company["id"])
-    assert after["endurance_backed"] is True
+    assert after["backed_by_home_firm"] is True
 
 
 async def test_an_exited_operator_no_longer_counts_as_a_current_operator(
