@@ -144,6 +144,12 @@ class ConcludeSearchRequest(BaseModel):
     actor_id: UUID | None = None
 
 
+class ConclusionDateUpdate(BaseModel):
+    """Records or corrects the date a concluded search ended."""
+
+    effective_on: date
+
+
 class SearchFundBulkDeleteRequest(BaseModel):
     organization_ids: list[UUID] = Field(min_length=1, max_length=100)
 

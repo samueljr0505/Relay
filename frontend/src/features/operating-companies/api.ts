@@ -122,6 +122,16 @@ export function updateAcquisitionDate(organizationId: string, acquiredOn: string
   );
 }
 
+/** Records or corrects the date an exited company exited; carries through to the operators and
+ * board seats that ended with it. */
+export function updateExitDate(organizationId: string, exitedOn: string): Promise<OrganizationRecord> {
+  return sendEvent(
+    `/api/operating-companies/${organizationId}/exit`,
+    { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ exited_on: exitedOn }) },
+    "Could not save the exit date.",
+  );
+}
+
 /** Undoes a mistaken acquisition: searchers it promoted go back to searching and the fund is unlinked.
  * The fund's ownership stake is kept unless `removeOwnership` is set. */
 export function undoAcquisition(organizationId: string, actorId: string | null, removeOwnership = false): Promise<OrganizationRecord> {

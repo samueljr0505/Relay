@@ -394,6 +394,75 @@ async def conclude_search(
     search_fund.search_end_date = effective_on
 
 
+async def correct_conclusion_date(
+    session: AsyncSession, search_fund_id: UUID, effective_on: date
+) -> None:
+    """Records (or corrects) the date a concluded search ended. Does not commit.
+
+    The date carries through to the searchers the conclusion returned to the prospect pool: their
+    closing searcher period and opening prospect period, when they held the old date. Anyone who
+    left on another date, or with the date unknown, is left alone: an unknown date can't be told
+    apart from someone who left on their own, and their dates can be set from their record.
+    """
+    search_fund = await _search_fund_for(session, search_fund_id)
+    if search_fund is None:
+        raise LifecycleError("Search fund not found.", status_code=404)
+    if search_fund.phase != SearchPhase.CLOSED:
+        raise LifecycleError(
+            "Only a concluded search has a conclusion date. An acquired fund's search ended with "
+            "its acquisition.",
+            status_code=409,
+        )
+    if effective_on > datetime.now(UTC).date():
+        raise LifecycleError(f"The conclusion date {effective_on} is in the future.")
+    if search_fund.search_start_date and effective_on < search_fund.search_start_date:
+        raise LifecycleError(
+            f"The conclusion date {effective_on} is before the search began "
+            f"({search_fund.search_start_date})."
+        )
+
+    previous_date = search_fund.search_end_date
+    if previous_date is not None and effective_on != previous_date:
+        searcher_periods = (
+            await session.scalars(
+                select(LifecyclePeriod).where(
+                    LifecyclePeriod.stage == Stage.SEARCHER,
+                    LifecyclePeriod.organization_id == search_fund_id,
+                    LifecyclePeriod.ended_on == previous_date,
+                )
+            )
+        ).all()
+        for searcher_period in searcher_periods:
+            person = await lock_person_for_lifecycle(session, searcher_period.person_id)
+            if person is None:
+                continue
+            prospect_period = next(
+                (p for p in person.lifecycle_periods if p.sequence == searcher_period.sequence + 1),
+                None,
+            )
+            if (
+                prospect_period is None
+                or prospect_period.stage != Stage.PROSPECT
+                or prospect_period.started_on != previous_date
+            ):
+                continue
+            name = f"{person.first_name} {person.last_name}"
+            if searcher_period.started_on is not None and effective_on < searcher_period.started_on:
+                raise LifecycleError(
+                    f"{name} began searching on {searcher_period.started_on}, after {effective_on}."
+                )
+            if prospect_period.ended_on is not None and effective_on > prospect_period.ended_on:
+                raise LifecycleError(
+                    f"{name} moved on from the prospect pool on {prospect_period.ended_on}, "
+                    f"before {effective_on}."
+                )
+            searcher_period.ended_on = effective_on
+            prospect_period.started_on = effective_on
+
+    search_fund.search_end_date = effective_on
+    await session.flush()
+
+
 async def build_initial_periods(
     session: AsyncSession, initial: InitialLifecycle
 ) -> list[LifecyclePeriod]:
@@ -727,6 +796,7 @@ __all__ = [
     "Transition",
     "build_initial_periods",
     "conclude_search",
+    "correct_conclusion_date",
     "correct_period_dates",
     "detach_operating_company",
     "link_operating_company",

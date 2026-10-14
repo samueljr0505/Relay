@@ -1412,3 +1412,86 @@ async def test_correcting_the_acquisition_date_leaves_later_operators_alone(
     latecomer_searcher = (await periods_of_stage(client, latecomer["id"], "searcher"))[0]
     assert latecomer_operator["started_on"] is None
     assert latecomer_searcher["ended_on"] is None
+
+
+# ---------------------------------------------------------------- correcting the exit date
+
+
+async def periods_of(client: AsyncClient, person_id: str) -> list[dict]:
+    return (await client.get(f"/api/people/{person_id}")).json()["lifecycle"]
+
+
+async def test_an_unknown_exit_date_can_be_filled_in_later(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    assert (await exit_company(client, company["id"], end_operators=True)).status_code == 200
+    assert (await company_row(client, company["id"]))["exited_on"] is None
+
+    filled = await client.patch(
+        f"/api/operating-companies/{company['id']}/exit", json={"exited_on": "2026-03-01"}
+    )
+
+    assert filled.status_code == 200, filled.text
+    assert filled.json()["exited_on"] == "2026-03-01"
+    assert (await company_row(client, company["id"]))["exited_on"] == "2026-03-01"
+    # Who left when is not guessed: the person's own dates stay unknown until set on their record.
+    operator, exited = (await periods_of(client, searcher["id"]))[-2:]
+    assert operator["ended_on"] is None and exited["started_on"] is None
+
+
+async def test_a_corrected_exit_date_carries_to_what_the_exit_ended(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    director = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "Rector"})
+    ).json()
+    await seat(client, company["id"], director["id"], starts_at="2025-10-01")
+    await exit_company(
+        client, company["id"], exited_on="2026-03-01", end_operators=True, end_board_seats=True
+    )
+
+    corrected = await client.patch(
+        f"/api/operating-companies/{company['id']}/exit", json={"exited_on": "2026-02-10"}
+    )
+
+    assert corrected.status_code == 200, corrected.text
+    assert corrected.json()["exited_on"] == "2026-02-10"
+    operator, exited = (await periods_of(client, searcher["id"]))[-2:]
+    assert (operator["stage"], operator["ended_on"]) == ("operator", "2026-02-10")
+    assert (exited["stage"], exited["started_on"]) == ("exited_operator", "2026-02-10")
+    seats = (await client.get(f"/api/organizations/{company['id']}/roles")).json()
+    assert [s["ends_at"] for s in seats] == ["2026-02-10"]
+
+
+async def test_an_exit_date_correction_is_validated_and_changes_nothing_when_refused(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    director = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "Rector"})
+    ).json()
+    await seat(client, company["id"], director["id"], starts_at="2025-10-01")
+    path = f"/api/operating-companies/{company['id']}/exit"
+
+    not_exited = await client.patch(path, json={"exited_on": "2026-03-01"})
+    assert not_exited.status_code == 409
+
+    await exit_company(
+        client, company["id"], exited_on="2026-03-01", end_operators=True, end_board_seats=True
+    )
+    future = await client.patch(path, json={"exited_on": "2999-01-01"})
+    before_acquisition = await client.patch(path, json={"exited_on": "2025-08-01"})
+    before_seat = await client.patch(path, json={"exited_on": "2025-09-20"})
+
+    assert future.status_code == 422 and "future" in future.json()["detail"]
+    assert before_acquisition.status_code == 422
+    assert before_seat.status_code == 422 and "board seat" in before_seat.json()["detail"]
+    assert (await company_row(client, company["id"]))["exited_on"] == "2026-03-01"
+    operator, exited = (await periods_of(client, searcher["id"]))[-2:]
+    assert operator["ended_on"] == "2026-03-01" and exited["started_on"] == "2026-03-01"
+    seats = (await client.get(f"/api/organizations/{company['id']}/roles")).json()
+    assert [s["ends_at"] for s in seats] == ["2026-03-01"]

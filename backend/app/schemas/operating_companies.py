@@ -65,6 +65,12 @@ class OperatingCompanyCreate(BaseModel):
     actor_id: UUID | None = None
 
 
+class ExitDateUpdate(BaseModel):
+    """Records or corrects the date an exited company exited."""
+
+    exited_on: date
+
+
 class AcquisitionDateUpdate(BaseModel):
     """Records or corrects the date a company was acquired."""
 

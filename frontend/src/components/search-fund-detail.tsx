@@ -8,6 +8,7 @@ import AddPersonModal from "@/components/add-person-modal";
 import AddPortfolioCompanyModal from "@/components/add-portfolio-company-modal";
 import AddSearcherModal from "@/components/add-searcher-modal";
 import ConcludeSearchModal from "@/components/conclude-search-modal";
+import EditConclusionDateModal from "@/components/edit-conclusion-date-modal";
 import Dropdown, { MenuItem } from "@/components/dropdown";
 import EditOperatingCompanyModal from "@/components/edit-operating-company-modal";
 import EditPersonModal from "@/components/edit-person-modal";
@@ -156,6 +157,7 @@ export default function SearchFundDetail({
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [concludeModalOpen, setConcludeModalOpen] = useState(false);
+  const [editingConclusionDate, setEditingConclusionDate] = useState(false);
   const [addSearcherOpen, setAddSearcherOpen] = useState(false);
   const [addPersonOpen, setAddPersonOpen] = useState(false);
   const [addPortfolioOpen, setAddPortfolioOpen] = useState(false);
@@ -519,6 +521,15 @@ export default function SearchFundDetail({
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Fund Status</span><span className={detail.dossierRowValue}><StatusPill phase={fund.phase} /></span></div>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Search Fund Type</span><span className={detail.dossierRowValue}>{fund.search_type ? SEARCH_TYPE_LABELS[fund.search_type] : "Not on file"}</span></div>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Launch Date</span><span className={detail.dossierRowValue}>{formatMonthYear(fund.search_start_date) ?? "Not on file"}</span></div>
+                {fund.phase === "closed" && (
+                  <div className={detail.dossierRow}>
+                    <span className={detail.dossierRowLabel}>Search Ended</span>
+                    <span className={cx(detail.dossierRowValue, detail.inlineActions)}>
+                      {formatMonthYear(fund.search_end_date) ?? "Not on file"}
+                      <button type="button" className="link-button" onClick={() => setEditingConclusionDate(true)}>{fund.search_end_date ? "Correct" : "Set date"}</button>
+                    </span>
+                  </div>
+                )}
                 {duration !== null && <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Search Duration</span><span className={detail.dossierRowValue}>{duration} {duration === 1 ? "month" : "months"} to acquisition</span></div>}
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>GAP Search Fund</span><span className={detail.dossierRowValue}>{fund.gap_search_fund ? "Yes" : "No"}</span></div>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Partnered Search</span><span className={detail.dossierRowValue}>{fund.searchers.length ? (partnered ? "Yes" : "No") : "Not on file"}</span></div>
@@ -819,6 +830,16 @@ export default function SearchFundDetail({
           fund={fund}
           onClose={() => setConcludeModalOpen(false)}
           onConcluded={() => { onFundChanged(); refreshInteractions(); showToast("Search concluded."); }}
+        />
+      )}
+
+      {editingConclusionDate && (
+        <EditConclusionDateModal
+          fundId={fund.organization_id}
+          fundName={fund.name}
+          currentDate={fund.search_end_date}
+          onClose={() => setEditingConclusionDate(false)}
+          onSaved={() => { onFundChanged(); refreshInteractions(); showToast("Search end date saved."); }}
         />
       )}
 
