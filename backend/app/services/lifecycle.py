@@ -420,13 +420,14 @@ async def build_initial_periods(
         _check_stage_fields(Stage.SEARCHER, organizations[initial.search_fund_id], None)
 
     if initial.search_fund_id is not None and organization is not None:
-        # Only the current period's date is known from the form; that's the closest fact we have
-        # to when the acquisition happened, so it stands in for the effective date here too.
+        # An operator's start is the closest fact the form has to the acquisition date. An exited
+        # operator's date is when they left, so when the company was acquired is simply unknown.
+        # Neither is ever replaced with today.
         await link_operating_company(
             session,
             initial.search_fund_id,
             organization,
-            initial.started_on or datetime.now(UTC).date(),
+            initial.started_on if initial.stage == Stage.OPERATOR else None,
         )
 
     chain: list[tuple[Stage, UUID | None]] = []
@@ -436,15 +437,16 @@ async def build_initial_periods(
         chain.append((Stage.OPERATOR, initial.organization_id))
     chain.append((initial.stage, initial.organization_id))
 
+    # Only the current period's start is known from the form. The period right before it ended
+    # that same day (as in `transition`); the earlier ones are history with unknown dates.
     return [
         LifecyclePeriod(
             sequence=index,
             stage=stage,
             organization_id=organization_id,
             prospect_score=initial.prospect_score if stage == Stage.PROSPECT else None,
-            # Only the current period's start is known from the form; earlier ones are history
-            # whose dates can be filled in later.
             started_on=initial.started_on if index == len(chain) else None,
+            ended_on=initial.started_on if index == len(chain) - 1 else None,
             is_current=index == len(chain),
         )
         for index, (stage, organization_id) in enumerate(chain, start=1)
