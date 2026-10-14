@@ -9,6 +9,7 @@ from sqlalchemy.orm import aliased, selectinload
 from app.db.session import get_db_session
 from app.models import (
     DegreeType,
+    LeadSource,
     LifecyclePeriod,
     Organization,
     OrganizationRole,
@@ -17,6 +18,7 @@ from app.models import (
     PersonEmployment,
     PersonLifecycleStage,
     School,
+    TeamMember,
 )
 from app.schemas.people import (
     LifecyclePeriodRead,
@@ -291,7 +293,16 @@ async def list_people(
                         PersonEducation.school.has(School.name.ilike(search)),
                     )
                 ),
+                Person.education.any(
+                    and_(
+                        PersonEducation.degree_type == DegreeType.UNDERGRAD,
+                        PersonEducation.school.has(School.name.ilike(search)),
+                    )
+                ),
                 Person.country.ilike(search),
+                # The Lead(s) and Lead Source columns are searchable by what they show.
+                Person.leads.any(TeamMember.name.ilike(search)),
+                Person.lead_source_ref.has(LeadSource.name.ilike(search)),
                 # The search fund or operating company from any lifecycle period (searcher/operator).
                 Person.lifecycle_periods.any(
                     LifecyclePeriod.organization.has(Organization.name.ilike(search))
