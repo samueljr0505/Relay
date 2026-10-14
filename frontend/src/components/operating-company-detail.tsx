@@ -7,6 +7,7 @@ import AddInvestorModal from "@/components/add-investor-modal";
 import AddOperatorModal from "@/components/add-operator-modal";
 import Dropdown, { MenuItem } from "@/components/dropdown";
 import EditAcquisitionDateModal from "@/components/edit-acquisition-date-modal";
+import EditExitDateModal from "@/components/edit-exit-date-modal";
 import EditBoardSeatModal from "@/components/edit-board-seat-modal";
 import EditOperatorDatesModal from "@/components/edit-operator-dates-modal";
 import EndOperatorRoleModal from "@/components/end-operator-role-modal";
@@ -164,6 +165,7 @@ export default function OperatingCompanyDetail({
   // Bumped after an event that changes seats or activity here (exit, undo), so those lists reload.
   const [relatedVersion, setRelatedVersion] = useState(0);
   const [editingAcquisitionDate, setEditingAcquisitionDate] = useState(false);
+  const [editingExitDate, setEditingExitDate] = useState(false);
   const [addOperatorModal, setAddOperatorModal] = useState(false);
   const [exitModal, setExitModal] = useState(false);
   const [confirmingUndoAcquisition, setConfirmingUndoAcquisition] = useState(false);
@@ -485,7 +487,13 @@ export default function OperatingCompanyDetail({
                   </div>
                 )}
                 {company.status === "exited" && (
-                  <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Exited On</span><span className={detail.dossierRowValue}>{formatFullDate(company.exited_on) ?? "Not on file"}</span></div>
+                  <div className={detail.dossierRow}>
+                    <span className={detail.dossierRowLabel}>Exited On</span>
+                    <span className={cx(detail.dossierRowValue, detail.inlineActions)}>
+                      {formatFullDate(company.exited_on) ?? "Not on file"}
+                      <button type="button" className="link-button" onClick={() => setEditingExitDate(true)}>{company.exited_on ? "Correct" : "Set date"}</button>
+                    </span>
+                  </div>
                 )}
                 <div className={detail.dossierRow}>
                   <span className={detail.dossierRowLabel} title="The share of this company held by its search fund — separate from each investor's own Ownership %">Search Fund Ownership %</span>
@@ -897,6 +905,15 @@ export default function OperatingCompanyDetail({
           currentDate={company.acquired_on}
           onClose={() => setEditingAcquisitionDate(false)}
           onSaved={() => companyEventRecorded("Acquisition date saved.")}
+        />
+      )}
+      {editingExitDate && (
+        <EditExitDateModal
+          companyId={company.organization_id}
+          companyName={company.name}
+          currentDate={company.exited_on}
+          onClose={() => setEditingExitDate(false)}
+          onSaved={() => companyEventRecorded("Exit date saved.")}
         />
       )}
       {addOperatorModal && (

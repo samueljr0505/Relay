@@ -134,3 +134,85 @@ async def test_a_new_fund_cannot_be_created_already_acquired_or_concluded(
 
     listed = (await client.get("/api/search-funds")).json()
     assert listed == []
+
+
+async def test_an_unknown_conclusion_date_can_be_filled_in_later(client: AsyncClient) -> None:
+    fund = await create_fund(client)
+    person = await create_searcher(client, fund, "2026-01-15")
+    await client.post(f"/api/search-funds/{fund}/conclude", json={})
+
+    filled = await client.patch(
+        f"/api/search-funds/{fund}/conclusion", json={"effective_on": "2026-03-01"}
+    )
+
+    assert filled.status_code == 200, filled.text
+    assert filled.json()["search_end_date"] == "2026-03-01"
+    # Who left when is not guessed: the person's own dates stay unknown until set on their record.
+    searcher, prospect = (await client.get(f"/api/people/{person['id']}")).json()["lifecycle"][-2:]
+    assert searcher["ended_on"] is None and prospect["started_on"] is None
+
+
+async def test_a_corrected_conclusion_date_carries_to_the_searchers_it_returned(
+    client: AsyncClient,
+) -> None:
+    fund = await create_fund(client)
+    person = await create_searcher(client, fund, "2026-01-15")
+    await client.post(f"/api/search-funds/{fund}/conclude", json={"effective_on": "2026-03-01"})
+
+    corrected = await client.patch(
+        f"/api/search-funds/{fund}/conclusion", json={"effective_on": "2026-02-20"}
+    )
+
+    assert corrected.status_code == 200, corrected.text
+    assert corrected.json()["search_end_date"] == "2026-02-20"
+    searcher, prospect = (await client.get(f"/api/people/{person['id']}")).json()["lifecycle"][-2:]
+    assert (searcher["stage"], searcher["ended_on"]) == ("searcher", "2026-02-20")
+    assert (prospect["stage"], prospect["started_on"]) == ("prospect", "2026-02-20")
+
+
+async def test_a_conclusion_date_correction_is_validated_and_changes_nothing_when_refused(
+    client: AsyncClient,
+) -> None:
+    fund = await create_fund(client, search_start_date="2026-01-01")
+    person = await create_searcher(client, fund, "2026-01-15")
+    path = f"/api/search-funds/{fund}/conclusion"
+
+    still_searching = await client.patch(path, json={"effective_on": "2026-03-01"})
+    assert still_searching.status_code == 409
+
+    await client.post(f"/api/search-funds/{fund}/conclude", json={"effective_on": "2026-03-01"})
+    future = await client.patch(path, json={"effective_on": "2999-01-01"})
+    before_search = await client.patch(path, json={"effective_on": "2025-12-01"})
+    before_searcher = await client.patch(path, json={"effective_on": "2026-01-05"})
+
+    assert future.status_code == 422 and "future" in future.json()["detail"]
+    assert (
+        before_search.status_code == 422
+        and "before the search began" in before_search.json()["detail"]
+    )
+    assert (
+        before_searcher.status_code == 422 and "began searching" in before_searcher.json()["detail"]
+    )
+    assert (await client.get(f"/api/search-funds/{fund}")).json()["search_end_date"] == "2026-03-01"
+    searcher, prospect = (await client.get(f"/api/people/{person['id']}")).json()["lifecycle"][-2:]
+    assert searcher["ended_on"] == "2026-03-01" and prospect["started_on"] == "2026-03-01"
+
+
+async def test_an_acquired_fund_has_no_conclusion_date_to_correct(client: AsyncClient) -> None:
+    fund = await create_fund(client)
+    company = (
+        await client.post(
+            "/api/organizations",
+            json={"name": "ABC Services", "organization_type": "operating_company"},
+        )
+    ).json()["id"]
+    await client.post(
+        f"/api/search-funds/{fund}/portfolio-companies",
+        json={"operating_company_id": company, "effective_on": "2026-09-01"},
+    )
+
+    response = await client.patch(
+        f"/api/search-funds/{fund}/conclusion", json={"effective_on": "2026-09-02"}
+    )
+
+    assert response.status_code == 409

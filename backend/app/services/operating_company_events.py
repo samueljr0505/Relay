@@ -360,6 +360,85 @@ async def exit_operating_company(
     await session.flush()
 
 
+async def correct_exit_date(session: AsyncSession, company: Organization, exited_on: date) -> None:
+    """Records (or corrects) the date a company exited.
+
+    The date carries through to what the exit itself ended: an operator's closing operator period
+    and opening Former Operator period, and board seats, when they held the old exit date. Anything
+    that ended on another date, or with the date unknown, is left alone: an unknown date can't be
+    told apart from someone who left on their own, and their dates can be set from their record.
+    """
+    if company.status != EXITED:
+        raise LifecycleError(f"{company.name} has not exited.", status_code=409)
+    if exited_on > _today():
+        raise LifecycleError(f"The exit date {exited_on} is in the future.")
+    if company.acquired_on is not None and exited_on < company.acquired_on:
+        raise LifecycleError(
+            f"The exit date {exited_on} is before the company was acquired ({company.acquired_on})."
+        )
+
+    previous_date = company.exited_on
+    if previous_date is not None and exited_on != previous_date:
+        operator_periods = (
+            await session.scalars(
+                select(LifecyclePeriod).where(
+                    LifecyclePeriod.stage == Stage.OPERATOR,
+                    LifecyclePeriod.organization_id == company.id,
+                    LifecyclePeriod.ended_on == previous_date,
+                )
+            )
+        ).all()
+        for operator_period in operator_periods:
+            person = await lock_person_for_lifecycle(session, operator_period.person_id)
+            if person is None:
+                continue
+            exited_period = next(
+                (p for p in person.lifecycle_periods if p.sequence == operator_period.sequence + 1),
+                None,
+            )
+            if (
+                exited_period is None
+                or exited_period.stage != Stage.EXITED_OPERATOR
+                or exited_period.organization_id != company.id
+                or exited_period.started_on != previous_date
+            ):
+                continue
+            if operator_period.started_on is not None and exited_on < operator_period.started_on:
+                raise LifecycleError(
+                    f"{_full_name(person)} began operating {company.name} on "
+                    f"{operator_period.started_on}, after {exited_on}."
+                )
+            if exited_period.ended_on is not None and exited_on > exited_period.ended_on:
+                raise LifecycleError(
+                    f"{_full_name(person)} moved on from {company.name} on "
+                    f"{exited_period.ended_on}, before {exited_on}."
+                )
+            operator_period.ended_on = exited_on
+            exited_period.started_on = exited_on
+
+        seats = (
+            await session.scalars(
+                select(OrganizationRole)
+                .where(
+                    OrganizationRole.organization_id == company.id,
+                    OrganizationRole.role_type == RoleType.BOARD_MEMBER,
+                    OrganizationRole.ends_at == previous_date,
+                )
+                .options(joinedload(OrganizationRole.person))
+            )
+        ).all()
+        for seat in seats:
+            if seat.starts_at is not None and seat.starts_at > exited_on:
+                raise LifecycleError(
+                    f"{_full_name(seat.person)}'s board seat started on {seat.starts_at}, "
+                    f"after the exit date {exited_on}."
+                )
+            seat.ends_at = exited_on
+
+    company.exited_on = exited_on
+    await session.flush()
+
+
 async def reactivate_operating_company(session: AsyncSession, company: Organization) -> None:
     """Puts an exited company back to Active and clears the exit date. People and seats that were
     ended with the exit keep their history; they are not silently restored."""

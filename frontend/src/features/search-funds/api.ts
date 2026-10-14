@@ -79,6 +79,21 @@ export async function concludeSearch(
   return response.json();
 }
 
+/** Records or corrects the date a concluded search ended; carries through to the searchers the
+ * conclusion returned to the prospect pool. */
+export async function updateConclusionDate(organizationId: string, effectiveOn: string): Promise<SearchFundRecord> {
+  const response = await request(
+    `${apiUrl}/api/search-funds/${organizationId}/conclusion`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ effective_on: effectiveOn }),
+    },
+    "Could not save the conclusion date.",
+  );
+  return response.json();
+}
+
 /** Attaches an operating company to this fund directly — not through any one searcher's own
  * transition, since a fund can't own a company while one of its searchers is still just searching:
  * every current searcher there becomes an operator of the new company automatically. */

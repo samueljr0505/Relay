@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.schemas.operating_companies import (
     AcquisitionDateUpdate,
+    ExitDateUpdate,
     CompanyOpportunityRead,
     OperatingCompanyExitRequest,
     OperatingCompanyCreate,
@@ -51,6 +52,7 @@ from app.services.operating_company_events import (
     add_operator,
     bulk_exit_operating_companies,
     correct_acquisition_date,
+    correct_exit_date,
     correct_operator_dates,
     exit_operating_company,
     reactivate_operating_company,
@@ -300,6 +302,17 @@ async def exit_company(
         end_board_seats=payload.end_board_seats,
         actor_id=payload.actor_id,
     )
+
+
+@router.patch("/operating-companies/{organization_id}/exit", response_model=OrganizationRead)
+async def update_exit_date(
+    organization_id: UUID,
+    payload: ExitDateUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Fills in or corrects the date an exited company exited."""
+    company = await require_operating_company(organization_id, session)
+    return await commit_event(session, company, correct_exit_date, payload.exited_on)
 
 
 @router.post("/operating-companies/{organization_id}/reactivate", response_model=OrganizationRead)

@@ -34,6 +34,7 @@ from app.models import (
 from app.schemas.search_funds import (
     AddPortfolioCompanyRequest,
     ConcludeSearchRequest,
+    ConclusionDateUpdate,
     PortfolioCompanyRead,
     SearcherRead,
     SearchFundBulkDeleteRequest,
@@ -43,7 +44,12 @@ from app.schemas.search_funds import (
     SearchFundUpdate,
 )
 from app.services.details import InvalidRangeError, set_search_fund_targets
-from app.services.lifecycle import LifecycleError, conclude_search, record_acquisition
+from app.services.lifecycle import (
+    LifecycleError,
+    conclude_search,
+    correct_conclusion_date,
+    record_acquisition,
+)
 from app.services.organizations import OrganizationRuleError, delete_organizations
 
 router = APIRouter(prefix="/search-funds", tags=["search-funds"])
@@ -507,6 +513,24 @@ async def conclude_search_fund(
         await session.rollback()
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
 
+    await session.commit()
+    session.expire_all()
+    return await search_fund_read(session, organization_id)
+
+
+@router.patch("/{organization_id}/conclusion", response_model=SearchFundRead)
+async def update_conclusion_date(
+    organization_id: UUID,
+    payload: ConclusionDateUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> SearchFundRead:
+    """Fills in or corrects the date a concluded search ended."""
+    await get_search_fund_or_404(organization_id, session)
+    try:
+        await correct_conclusion_date(session, organization_id, payload.effective_on)
+    except LifecycleError as error:
+        await session.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
     await session.commit()
     session.expire_all()
     return await search_fund_read(session, organization_id)
