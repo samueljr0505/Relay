@@ -44,6 +44,27 @@ def validate_home_firm(*, organization_type: OrganizationType, is_home_firm: boo
         )
 
 
+async def validate_investor_type(
+    session: AsyncSession, *, organization: Organization, new_type: OrganizationType
+) -> None:
+    """An organization with recorded investments is an investor in them, so it cannot stop being
+    one while they exist. Changing it would leave investments from something that is not an
+    investor, which the investment routes themselves refuse to record."""
+    if organization.organization_type != OrganizationType.INVESTOR:
+        return
+    if new_type == OrganizationType.INVESTOR:
+        return
+    has_investments = await session.scalar(
+        select(Investment.id).where(Investment.investor_organization_id == organization.id).limit(1)
+    )
+    if has_investments is not None:
+        raise OrganizationRuleError(
+            f"{organization.name} has recorded investments, so it has to stay an investor. "
+            "Remove those first.",
+            status_code=409,
+        )
+
+
 async def validate_parent(
     session: AsyncSession,
     *,

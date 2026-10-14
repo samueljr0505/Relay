@@ -93,6 +93,8 @@ async def create_investment(
 ) -> InvestmentRead:
     await require_organization(organization_id, session)
     await require_investor_organization(payload.investor_organization_id, session)
+    if payload.investor_organization_id == organization_id:
+        raise HTTPException(status_code=422, detail="An organization cannot invest in itself.")
     if payload.created_by_id and await session.get(TeamMember, payload.created_by_id) is None:
         raise HTTPException(status_code=422, detail="created_by_id not found.")
     identical = await session.scalar(
@@ -143,6 +145,8 @@ async def update_investment(
                 status_code=422, detail="investor_organization_id cannot be cleared."
             )
         await require_investor_organization(changes["investor_organization_id"], session)
+        if changes["investor_organization_id"] == investment.recipient_organization_id:
+            raise HTTPException(status_code=422, detail="An organization cannot invest in itself.")
     for field, value in changes.items():
         setattr(investment, field, value)
     await session.commit()

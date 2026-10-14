@@ -625,6 +625,90 @@ async def undo_last_transition(
     return previous
 
 
+async def correct_period_dates(
+    session: AsyncSession,
+    person: Person,
+    period_id: UUID,
+    *,
+    fields: set[str],
+    started_on: date | None,
+    ended_on: date | None,
+) -> LifecyclePeriod:
+    """Fills in or corrects when one stretch of a person's history began and/or ended.
+
+    Only the fields named in `fields` change; `None` for one of them means "unknown". A stage
+    change is one date shared by two periods (the end of one is the start of the next), so the
+    neighbouring period's matching date moves with it instead of leaving a gap or an overlap. The
+    stage, the organization and the order of the history never change. Does not commit.
+    """
+    period = next((p for p in person.lifecycle_periods if p.id == period_id), None)
+    if period is None:
+        raise LifecycleError("That lifecycle period was not found.", status_code=404)
+    name = f"{person.first_name} {person.last_name}"
+    today = datetime.now(UTC).date()
+
+    new_start = started_on if "started_on" in fields else period.started_on
+    new_end = ended_on if "ended_on" in fields else period.ended_on
+    for label, value in (("start", new_start), ("end", new_end)):
+        if value is not None and value > today:
+            raise LifecycleError(f"The {label} date {value} is in the future.")
+    if period.is_current and new_end is not None:
+        raise LifecycleError(
+            f"{name}'s {period.stage.value.replace('_', ' ')} stage has not ended yet. "
+            "Move them to another stage to end it."
+        )
+    if new_start is not None and new_end is not None and new_end < new_start:
+        raise LifecycleError(f"The end date {new_end} is before the start date {new_start}.")
+
+    previous = next(
+        (p for p in person.lifecycle_periods if p.sequence == period.sequence - 1), None
+    )
+    following = next(
+        (p for p in person.lifecycle_periods if p.sequence == period.sequence + 1), None
+    )
+
+    if "started_on" in fields and new_start != period.started_on:
+        if period.created_by_acquisition and period.organization_id is not None:
+            company = await session.get(Organization, period.organization_id)
+            if company is not None and company.acquired_on is not None:
+                raise LifecycleError(
+                    f"This stage began with the acquisition of {company.name}. Correct the "
+                    "acquisition date on the company instead.",
+                    status_code=409,
+                )
+        if previous is not None:
+            if (
+                new_start is not None
+                and previous.started_on is not None
+                and new_start < previous.started_on
+            ):
+                raise LifecycleError(
+                    f"{name}'s earlier stage began on {previous.started_on}, after {new_start}."
+                )
+            if previous.ended_on == period.started_on:
+                previous.ended_on = new_start
+    if "ended_on" in fields and new_end != period.ended_on and following is not None:
+        if following.created_by_acquisition and following.organization_id is not None:
+            company = await session.get(Organization, following.organization_id)
+            if company is not None and company.acquired_on is not None:
+                raise LifecycleError(
+                    f"This stage ended with the acquisition of {company.name}. Correct the "
+                    "acquisition date on the company instead.",
+                    status_code=409,
+                )
+        if new_end is not None and following.ended_on is not None and following.ended_on < new_end:
+            raise LifecycleError(
+                f"{name}'s next stage ended on {following.ended_on}, before {new_end}."
+            )
+        if following.started_on == period.ended_on:
+            following.started_on = new_end
+
+    period.started_on = new_start
+    period.ended_on = new_end
+    await session.flush()
+    return period
+
+
 def update_current_prospect_score(person: Person, prospect_score: int | None) -> None:
     """Sets the score on the current prospect period. Does not commit."""
     current = _require_current(person)
@@ -643,6 +727,7 @@ __all__ = [
     "Transition",
     "build_initial_periods",
     "conclude_search",
+    "correct_period_dates",
     "detach_operating_company",
     "link_operating_company",
     "log_lifecycle_activity",

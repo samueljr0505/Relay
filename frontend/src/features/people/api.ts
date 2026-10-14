@@ -189,6 +189,26 @@ export function undoLifecycleTransition(personId: string, actorId?: string | nul
   return postLifecycle(personId, "undo", { actor_id: actorId ?? null });
 }
 
+/** Fills in or corrects one stage's dates. Only keys that are present change; `null` means unknown. */
+export async function updateLifecyclePeriodDates(
+  personId: string,
+  periodId: string,
+  changes: { started_on?: string | null; ended_on?: string | null },
+): Promise<PersonRecord> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/people/${personId}/lifecycle/periods/${periodId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changes),
+    });
+  } catch {
+    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+  }
+  if (!response.ok) throw new Error(await errorMessage(response, "Could not save these dates."));
+  return response.json();
+}
+
 export async function deletePerson(personId: string): Promise<void> {
   const response = await fetch(`${apiUrl}/api/people/${personId}`, { method: "DELETE" });
   if (!response.ok) throw new Error("Could not delete person.");

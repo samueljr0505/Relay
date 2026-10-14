@@ -25,6 +25,7 @@ from app.services.organizations import (
     OrganizationRuleError,
     delete_organizations,
     validate_home_firm,
+    validate_investor_type,
     validate_parent,
 )
 from app.services.sectors import InvalidSectorError, normalize_sector
@@ -146,6 +147,15 @@ async def update_organization(
 ) -> Organization:
     organization = await get_organization_or_404(organization_id, session)
     changes = payload.model_dump(exclude_unset=True, mode="json")
+    if "organization_type" in changes:
+        try:
+            await validate_investor_type(
+                session,
+                organization=organization,
+                new_type=OrganizationType(changes["organization_type"]),
+            )
+        except OrganizationRuleError as error:
+            raise organization_http_error(error) from error
     if "is_home_firm" in changes or "organization_type" in changes:
         try:
             validate_home_firm(

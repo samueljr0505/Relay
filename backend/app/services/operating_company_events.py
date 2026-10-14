@@ -19,6 +19,7 @@ from app.models import (
     OrganizationRole,
     OrganizationType,
     OwnershipRelationship,
+    Person,
     RoleType,
     SearchFund,
 )
@@ -171,6 +172,27 @@ async def undo_acquisition(
         )
     fund = await session.get(Organization, fund_id)
     company_name = company.name
+
+    moved_on = (
+        await session.scalars(
+            select(Person)
+            .join(LifecyclePeriod, LifecyclePeriod.person_id == Person.id)
+            .where(
+                LifecyclePeriod.organization_id == company.id,
+                LifecyclePeriod.stage == Stage.OPERATOR,
+                LifecyclePeriod.created_by_acquisition.is_(True),
+                LifecyclePeriod.is_current.is_(False),
+            )
+            .order_by(Person.last_name, Person.first_name)
+        )
+    ).all()
+    if moved_on:
+        names = ", ".join(_full_name(person) for person in moved_on)
+        raise LifecycleError(
+            f"{names} became an operator through this acquisition and has since left the role. "
+            "Undo that stage change on their record first.",
+            status_code=409,
+        )
 
     first_reverted = None
     for person_id in await _current_operator_ids(session, company.id):
