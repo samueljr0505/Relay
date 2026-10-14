@@ -242,10 +242,19 @@ def serialize_search_fund(
     )
 
 
+STILL_SEARCHING_PHASES = (SearchPhase.PRE_SEARCH, SearchPhase.SEARCHING, SearchPhase.UNDER_LOI)
+
+
 @router.post("", response_model=SearchFundRead, status_code=status.HTTP_201_CREATED)
 async def create_search_fund(
     payload: SearchFundCreate, session: AsyncSession = Depends(get_db_session)
 ) -> SearchFundRead:
+    if payload.phase not in STILL_SEARCHING_PHASES:
+        raise HTTPException(
+            status_code=422,
+            detail="A new search fund starts out searching; it becomes Acquired or Concluded "
+            "through Record Acquisition or Conclude Search.",
+        )
     organization = Organization(
         name=payload.name,
         organization_type=OrganizationType.SEARCH_FUND,
@@ -388,6 +397,19 @@ async def update_search_fund(
             detail="A search fund becomes Concluded through Conclude Search, not by editing its status directly.",
         )
 
+    # Once a search has ended, in either way, it stays ended: reopening it by hand would leave the
+    # searchers, the operating company and the end date describing a different outcome.
+    new_phase = changes.get("phase")
+    if (
+        new_phase is not None
+        and new_phase != search_fund.phase.value
+        and search_fund.phase not in STILL_SEARCHING_PHASES
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="This search has already ended, so its status can no longer be edited.",
+        )
+
     for column, value in organization_changes.items():
         setattr(search_fund.organization, column, value)
     for column, value in changes.items():
@@ -440,9 +462,6 @@ async def add_portfolio_company(
     return await search_fund_read(session, organization_id)
 
 
-STILL_SEARCHING_PHASES = (SearchPhase.PRE_SEARCH, SearchPhase.SEARCHING, SearchPhase.UNDER_LOI)
-
-
 @router.post("/{organization_id}/conclude", response_model=SearchFundRead)
 async def conclude_search_fund(
     organization_id: UUID,
@@ -458,7 +477,17 @@ async def conclude_search_fund(
     if search_fund.phase not in STILL_SEARCHING_PHASES:
         raise HTTPException(status_code=422, detail="This search has already concluded.")
 
-    effective_on = payload.effective_on or datetime.now(UTC).date()
+    # No date given means the end date is unknown: it stays empty rather than becoming today.
+    effective_on = payload.effective_on
+    if effective_on is not None:
+        if effective_on > datetime.now(UTC).date():
+            raise HTTPException(status_code=422, detail="The conclusion date is in the future.")
+        if search_fund.search_start_date and effective_on < search_fund.search_start_date:
+            raise HTTPException(
+                status_code=422,
+                detail=f"The conclusion date {effective_on} is before the search began "
+                f"({search_fund.search_start_date}).",
+            )
     note_parts = [
         part
         for part in (f"Reason: {payload.reason}" if payload.reason else None, payload.notes)

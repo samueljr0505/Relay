@@ -352,7 +352,7 @@ async def unlink_operating_company(
 async def conclude_search(
     session: AsyncSession,
     search_fund_id: UUID,
-    effective_on: date,
+    effective_on: date | None,
     *,
     note: str | None = None,
     actor_id: UUID | None = None,
@@ -360,7 +360,8 @@ async def conclude_search(
     """The counterpart to `link_operating_company` for a search that ends without an acquisition:
     every current searcher at the fund returns to the prospect pool (already a valid move — see
     ALLOWED_TRANSITIONS) and the fund moves to Closed. Concluded is not Acquired: this never
-    touches or requires an operating company. Does not commit.
+    touches or requires an operating company. When the end date isn't known it stays empty, here
+    and on every searcher's closed period, rather than becoming today. Does not commit.
     """
     search_fund = await _search_fund_for(session, search_fund_id)
     if search_fund is None:
@@ -382,7 +383,11 @@ async def conclude_search(
             session,
             person,
             Transition(
-                stage=Stage.PROSPECT, effective_on=effective_on, note=note, actor_id=actor_id
+                stage=Stage.PROSPECT,
+                effective_on=effective_on,
+                note=note,
+                actor_id=actor_id,
+                date_unknown=effective_on is None,
             ),
         )
     search_fund.phase = SearchPhase.CLOSED
