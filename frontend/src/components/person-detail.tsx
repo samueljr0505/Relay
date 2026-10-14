@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from "react";
 
 import EmploymentModal from "@/components/add-employment-modal";
 import Dropdown, { MenuItem } from "@/components/dropdown";
+import EditStageDatesModal from "@/components/edit-stage-dates-modal";
 import EducationModal from "@/components/education-modal";
 import LogInteractionModal from "@/components/log-interaction-modal";
 import { showToast } from "@/components/toast";
@@ -109,7 +110,7 @@ type PhaseStatus = "completed" | "active" | "planned";
 /** One entry in the Activity feed: a real, editable interaction or a read-only lifecycle event. */
 type FeedItem =
   | { kind: "interaction"; date: string; interaction: Interaction }
-  | { kind: "lifecycle"; date: string; id: string; subtitle: string; actorName: string | null };
+  | { kind: "lifecycle"; date: string; dateKnown: boolean; id: string; subtitle: string; actorName: string | null };
 
 function EditableDossierRow({ label, value, placeholder, onSave }: { label: string; value: string | null; placeholder: string; onSave: (value: string) => Promise<void> }) {
   const [editing, setEditing] = useState(false);
@@ -227,7 +228,7 @@ function FeedRow({ item, showHeader, label, onEdit, onDelete }: { item: FeedItem
           <div>
             <div className={detail.activityStreamHead}>
               <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}><Sym name="timeline" size={13} /> Lifecycle Event</b>
-              <span>{relativeTime(item.date)}</span>
+              <span>{item.dateKnown ? relativeTime(item.date) : "Date unknown"}</span>
             </div>
             <p>{item.subtitle}</p>
             {item.actorName && <p>{item.actorName}</p>}
@@ -238,7 +239,7 @@ function FeedRow({ item, showHeader, label, onEdit, onDelete }: { item: FeedItem
   );
 }
 
-export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRecordLifecycleEvent, onDelete, onOpenSearchFund }: { person: PersonRecord; searchFunds: SearchFundRecord[]; onBack: () => void; onEdit: (personId: string) => void; onRecordLifecycleEvent: (personId: string) => void; onDelete: (personId: string) => void; onOpenSearchFund: (organizationId: string) => void }) {
+export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRecordLifecycleEvent, onDelete, onOpenSearchFund, onPersonChanged }: { person: PersonRecord; searchFunds: SearchFundRecord[]; onBack: () => void; onEdit: (personId: string) => void; onRecordLifecycleEvent: (personId: string) => void; onDelete: (personId: string) => void; onOpenSearchFund: (organizationId: string) => void; onPersonChanged: (person: PersonRecord) => void }) {
   const workspaceName = useWorkspaceName();
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [interactions, setInteractions] = useState<Interaction[]>([]);
@@ -256,6 +257,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   const [editingInteraction, setEditingInteraction] = useState<Interaction | null>(null);
   const [pendingDeleteInteraction, setPendingDeleteInteraction] = useState<Interaction | null>(null);
   const [deleteInteractionError, setDeleteInteractionError] = useState("");
+  const [editingStagePeriod, setEditingStagePeriod] = useState<{ period: LifecyclePeriod; label: string } | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -417,21 +419,23 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
     return "planned";
   }
 
-  // A period without an explicit started_on still really happened — fall back to when the record
-  // was created rather than claiming the stage was "Not reached" while it's shown as current/completed.
+  // Only dates that are on file are shown: a missing start reads "unknown", never the time the
+  // record happened to be created.
   function stageDateLabel(period: LifecyclePeriod | undefined): string | null {
     if (!period) return null;
-    const started = formatMonthYear(period.started_on ?? period.created_at);
-    const ended = period.ended_on ? formatMonthYear(period.ended_on) : null;
-    return ended ? `Started ${started} – Ended ${ended}` : `Started ${started}`;
+    const started = formatMonthYear(period.started_on);
+    const ended = formatMonthYear(period.ended_on);
+    const startText = started ? `Started ${started}` : "Start date unknown";
+    return ended ? `${startText} – Ended ${ended}` : startText;
   }
 
   // Compact ETA Journey timeline: one entry per lifecycle phase, with only the facts that are
   // actually on file — never invented. A stage only reads "Not reached"/"Future" when no period
   // for it exists at all; if a period exists (current or historical), its real dates are shown.
-  const journeyStages: { key: string; label: string; status: PhaseStatus; date: string | null; notReachedLabel: string; meta: string[] }[] = [
+  const journeyStages: { key: string; label: string; status: PhaseStatus; date: string | null; notReachedLabel: string; meta: string[]; period: LifecyclePeriod | undefined }[] = [
     {
       key: "prospect",
+      period: prospectPeriod,
       label: "Prospect",
       status: phaseStatus(0),
       date: stageDateLabel(prospectPeriod),
@@ -440,6 +444,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
     },
     {
       key: "searcher",
+      period: searcherPeriod,
       label: "Searcher",
       status: phaseStatus(1),
       date: stageDateLabel(searcherPeriod),
@@ -448,6 +453,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
     },
     {
       key: "operator",
+      period: operatorPeriod,
       label: "Operator",
       status: phaseStatus(2),
       date: stageDateLabel(operatorPeriod),
@@ -456,6 +462,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
     },
     {
       key: "exited",
+      period: exitedPeriod,
       label: "Exited",
       status: exitedPeriod ? "completed" : phaseStatus(3),
       date: stageDateLabel(exitedPeriod),
@@ -471,7 +478,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
       return [
         current,
         { label: "Search Fund", value: searcherPeriod?.organization_name ?? "Not on file" },
-        { label: "Launch Date", value: searcherPeriod?.started_on ? formatMonthYear(searcherPeriod.started_on) : "Not on file" },
+        { label: "Search Started", value: searcherPeriod?.started_on ? formatMonthYear(searcherPeriod.started_on) : "Not on file" },
         { label: "Country", value: person.country ?? "Not on file" },
       ];
     }
@@ -516,7 +523,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
     const previous = sortedLifecycle[index];
     const transition = `${titleCase(previous.stage.replace("_operator", " operator"))} → ${titleCase(period.stage.replace("_operator", " operator"))}`;
     const orgNote = period.organization_name ? `Linked ${period.organization_name}` : null;
-    return { kind: "lifecycle", date: period.started_on ?? period.created_at, id: period.id, subtitle: [transition, orgNote].filter(Boolean).join(" · "), actorName: period.created_by_name };
+    return { kind: "lifecycle", date: period.started_on ?? period.created_at, dateKnown: period.started_on !== null, id: period.id, subtitle: [transition, orgNote].filter(Boolean).join(" · "), actorName: period.created_by_name };
   });
   const activityFeed: FeedItem[] = [
     ...interactions.map((item): FeedItem => ({ kind: "interaction", date: item.occurred_at, interaction: item })),
@@ -779,6 +786,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
                   </div>
                   <div className={detail.etaStageDate}>{item.date ?? item.notReachedLabel}</div>
                   {item.meta.length > 0 && <div className={detail.etaStageMeta}>{item.meta.join(" · ")}</div>}
+                  {item.period && <div className={detail.etaStageAction}><button type="button" className="link-button" onClick={() => setEditingStagePeriod({ period: item.period as LifecyclePeriod, label: item.label })}>Edit dates</button></div>}
                 </div>
               ))}
             </div>
@@ -878,6 +886,15 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
             )}
           </Section>
         </>
+      )}
+      {editingStagePeriod && (
+        <EditStageDatesModal
+          personId={person.id}
+          stageLabel={editingStagePeriod.label}
+          period={editingStagePeriod.period}
+          onClose={() => setEditingStagePeriod(null)}
+          onSaved={(updated) => { onPersonChanged(updated); showToast("Stage dates updated."); }}
+        />
       )}
       {interactionModal && (
         <LogInteractionModal

@@ -19,6 +19,7 @@ from app.db.session import get_db_session
 from app.models import Person
 from app.schemas.people import (
     LifecyclePeriodRead,
+    LifecyclePeriodDatesUpdate,
     LifecycleTransitionCreate,
     LifecycleUndoRequest,
     PersonRead,
@@ -26,6 +27,7 @@ from app.schemas.people import (
 from app.services.lifecycle import (
     LifecycleError,
     Transition,
+    correct_period_dates,
     lock_person_for_lifecycle,
     transition,
     undo_last_transition,
@@ -88,6 +90,32 @@ async def undo_transition(
     actor_id = payload.actor_id if payload is not None else None
     try:
         await undo_last_transition(session, person, actor_id=actor_id)
+    except LifecycleError as error:
+        await session.rollback()
+        raise lifecycle_http_error(error) from error
+    await session.commit()
+    return serialize_person(await get_person_or_404(person_id, session))
+
+
+@router.patch("/periods/{period_id}", response_model=PersonRead)
+async def update_period_dates(
+    person_id: UUID,
+    period_id: UUID,
+    payload: LifecyclePeriodDatesUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> PersonRead:
+    """Fills in or corrects an unknown or wrong date on one stage of the person's history. The
+    neighbouring stage's shared date moves with it. All or nothing."""
+    person = await lock_person_or_404(person_id, session)
+    try:
+        await correct_period_dates(
+            session,
+            person,
+            period_id,
+            fields=set(payload.model_fields_set),
+            started_on=payload.started_on,
+            ended_on=payload.ended_on,
+        )
     except LifecycleError as error:
         await session.rollback()
         raise lifecycle_http_error(error) from error

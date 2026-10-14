@@ -547,6 +547,10 @@ button.relationshipCardTitle:hover {
   margin-top: 2px;
 }
 
+.etaStageAction {
+  margin-top: 4px;
+}
+
 .etaStageMeta {
   color: var(--ink-variant);
   font-size: 12px;

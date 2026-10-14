@@ -58,6 +58,14 @@ class LifecycleUndoRequest(BaseModel):
     actor_id: UUID | None = None
 
 
+class LifecyclePeriodDatesUpdate(BaseModel):
+    """Fills in or corrects a stage's dates. Only keys that are sent change: omit one to leave it,
+    send `null` to mark it unknown."""
+
+    started_on: date | None = None
+    ended_on: date | None = None
+
+
 class LifecyclePeriodRead(BaseModel):
     id: UUID
     sequence: int

@@ -147,7 +147,12 @@ async def load_investors(
         )
         .join(Organization, Organization.id == Investment.investor_organization_id)
         .where(Investment.recipient_organization_id.in_(organization_ids))
-        .order_by(Organization.name)
+        # Newest first within an investor, so the firm's own status is its latest investment's.
+        .order_by(
+            Organization.name,
+            Investment.invested_at.desc().nullslast(),
+            Investment.created_at.desc(),
+        )
     )
     summaries: dict[UUID, InvestorSummary] = {}
     seen: dict[UUID, set[UUID]] = {}

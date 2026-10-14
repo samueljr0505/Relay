@@ -1115,6 +1115,30 @@ async def test_undoing_an_acquisition_reverses_only_what_the_acquisition_created
     assert (await client.get(f"/api/people/{director['id']}")).status_code == 200
 
 
+async def test_an_acquisition_cannot_be_undone_after_its_operator_has_exited(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    exited = await exit_company(client, company["id"], exited_on="2026-03-01", end_operators=True)
+    assert exited.status_code == 200, exited.text
+
+    refused = await client.delete(f"/api/operating-companies/{company['id']}/acquisition")
+
+    assert refused.status_code == 409
+    assert "Chen" in refused.json()["detail"] and "Undo" in refused.json()["detail"]
+    assert (await company_row(client, company["id"]))["acquired_on"] == "2025-09-01"
+    assert await current_stage(client, searcher["id"]) == "exited_operator"
+
+    # Undoing the person's exit first makes the acquisition undoable again.
+    assert (await client.post(f"/api/people/{searcher['id']}/lifecycle/undo")).status_code == 200
+    assert (
+        await client.delete(f"/api/operating-companies/{company['id']}/acquisition")
+    ).status_code == 200
+    assert await current_stage(client, searcher["id"]) == "searcher"
+
+
 async def test_undoing_an_acquisition_can_also_remove_the_ownership_stake(
     client: AsyncClient,
 ) -> None:
