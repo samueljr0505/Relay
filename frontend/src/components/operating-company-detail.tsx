@@ -171,6 +171,9 @@ export default function OperatingCompanyDetail({
   const [confirmingUndoAcquisition, setConfirmingUndoAcquisition] = useState(false);
   const [undoAcquisitionError, setUndoAcquisitionError] = useState("");
   const [removeStakeOnUndo, setRemoveStakeOnUndo] = useState(false);
+  const [confirmingReactivate, setConfirmingReactivate] = useState(false);
+  const [restoreRolesOnReactivate, setRestoreRolesOnReactivate] = useState(true);
+  const [reactivateError, setReactivateError] = useState("");
   const fundStake = ownershipHistory.some((stake) => stake.owner_organization_id === company.parent_organization_id);
   const [endingOperator, setEndingOperator] = useState<{ personId: string; name: string } | null>(null);
   const [acquisitionModal, setAcquisitionModal] = useState(false);
@@ -281,12 +284,20 @@ export default function OperatingCompanyDetail({
     }
   }
 
-  async function reactivate() {
+  function closeReactivate() {
+    setConfirmingReactivate(false);
+    setRestoreRolesOnReactivate(true);
+    setReactivateError("");
+  }
+
+  async function confirmReactivate() {
+    setReactivateError("");
     try {
-      await reactivateOperatingCompany(company.organization_id);
+      await reactivateOperatingCompany(company.organization_id, restoreRolesOnReactivate, actingTeamMemberId);
+      closeReactivate();
       companyEventRecorded("Company reactivated.");
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Could not reactivate this company.");
+      setReactivateError(error instanceof Error ? error.message : "Could not reactivate this company.");
     }
   }
 
@@ -422,7 +433,7 @@ export default function OperatingCompanyDetail({
             menuClassName={detail.moreMenu}
           >
             {company.status === "exited" ? (
-              <button type="button" onClick={() => { setMoreMenuOpen(false); reactivate(); }}>
+              <button type="button" onClick={() => { setMoreMenuOpen(false); setReactivateError(""); setConfirmingReactivate(true); }}>
                 <Sym name="undo" size={15} /> Reactivate
               </button>
             ) : (
@@ -945,6 +956,18 @@ export default function OperatingCompanyDetail({
           </div>
         )}>
           {company.name} stops being recorded as acquired by {company.parent_organization_name}. Searchers the acquisition turned into operators go back to searching, and the fund returns to Searching if this was its only company. The company and its other records stay.
+        </ConfirmDialog>
+      )}
+      {confirmingReactivate && (
+        <ConfirmDialog eyebrow="REACTIVATE" title="Reactivate this company?" error={reactivateError} confirmLabel="Reactivate" onCancel={closeReactivate} onConfirm={confirmReactivate} options={(
+          <div className={form.checkboxGroup}>
+            <label className={form.checkboxOption}>
+              <input type="checkbox" checked={restoreRolesOnReactivate} onChange={(event) => setRestoreRolesOnReactivate(event.target.checked)} />
+              <span>Also restore the operators and board seats that ended with the exit</span>
+            </label>
+          </div>
+        )}>
+          {company.name} goes back to Active and its exit date is cleared. Restoring puts the operators who left with the company back in their role and reopens the board seats that ended on the exit date. People who had already left on their own stay gone.
         </ConfirmDialog>
       )}
       {endingOperator && (
