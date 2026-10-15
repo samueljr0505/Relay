@@ -245,7 +245,9 @@ async def test_bulk_delete_removes_unused_companies_and_is_all_or_nothing(
 
 async def test_a_company_can_be_marked_exited(client: AsyncClient) -> None:
     company = await create_org(client, "ABC Fire & Safety", "operating_company")
-    updated = await client.patch(f"/api/organizations/{company['id']}", json={"status": "exited"})
+    updated = await client.post(
+        f"/api/operating-companies/{company['id']}/exit", json={"exited_on": "2026-03-01"}
+    )
     assert updated.status_code == 200, updated.text
     row = next(c for c in await list_companies(client) if c["organization_id"] == company["id"])
     assert row["status"] == "exited"

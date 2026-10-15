@@ -180,6 +180,16 @@ async def update_organization(
             )
         except OrganizationRuleError as error:
             raise organization_http_error(error) from error
+    if (
+        "status" in changes
+        and organization.organization_type == OrganizationType.OPERATING_COMPANY
+        and (changes["status"] == "exited") != (organization.status == "exited")
+    ):
+        # Exiting and reactivating are events (a date, operators, board seats), not a field edit.
+        raise HTTPException(
+            status_code=409,
+            detail="Use Mark as Exited or Reactivate to change whether a company has exited.",
+        )
     change_industry = "industry" in changes
     industry = changes.pop("industry", None)
     ends_as_company = (
@@ -199,8 +209,6 @@ async def update_organization(
         parent_change = UUID(str(parent_change)) if parent_change else None
     for field, value in changes.items():
         setattr(organization, field, value)
-    if "status" in changes and changes["status"] != "exited":
-        organization.exited_on = None  # An exit date only belongs to an exited company.
     if change_industry:
         await set_organization_industry(session, organization, industry)
     if ends_as_company and "parent_organization_id" in payload.model_fields_set:
