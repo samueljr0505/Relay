@@ -3,20 +3,21 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ReactivateCompanyDialog from "@/components/reactivate-company-dialog";
-import { reactivateOperatingCompany } from "@/features/operating-companies/api";
+import { bulkReactivateOperatingCompanies, reactivateOperatingCompany } from "@/features/operating-companies/api";
 
-vi.mock("@/features/operating-companies/api", () => ({ reactivateOperatingCompany: vi.fn() }));
+vi.mock("@/features/operating-companies/api", () => ({ reactivateOperatingCompany: vi.fn(), bulkReactivateOperatingCompanies: vi.fn() }));
 
-function renderDialog() {
+function renderDialog(companyIds = ["c1"]) {
   const onClose = vi.fn();
   const onReactivated = vi.fn();
-  render(<ReactivateCompanyDialog companyId="c1" companyName="Summit Co" actorId="t1" onClose={onClose} onReactivated={onReactivated} />);
+  render(<ReactivateCompanyDialog companyIds={companyIds} companyName="Summit Co" actorId="t1" onClose={onClose} onReactivated={onReactivated} />);
   return { onClose, onReactivated, user: userEvent.setup() };
 }
 
 describe("ReactivateCompanyDialog", () => {
   beforeEach(() => {
     vi.mocked(reactivateOperatingCompany).mockReset();
+    vi.mocked(bulkReactivateOperatingCompanies).mockReset();
   });
 
   it("restores the roles the exit ended unless told not to", async () => {
@@ -59,5 +60,29 @@ describe("ReactivateCompanyDialog", () => {
 
     expect(onClose).toHaveBeenCalled();
     expect(reactivateOperatingCompany).not.toHaveBeenCalled();
+  });
+
+  it("reactivates a whole selection in one request, naming how many", async () => {
+    vi.mocked(bulkReactivateOperatingCompanies).mockResolvedValue(3);
+    const { user, onClose, onReactivated } = renderDialog(["c1", "c2", "c3"]);
+
+    expect(screen.getByText("Reactivate 3 companies?")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Reactivate" }));
+
+    await waitFor(() => expect(onReactivated).toHaveBeenCalled());
+    expect(bulkReactivateOperatingCompanies).toHaveBeenCalledWith(["c1", "c2", "c3"], false, "t1");
+    expect(reactivateOperatingCompany).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("shows which company stopped a bulk reactivation and stays open", async () => {
+    vi.mocked(bulkReactivateOperatingCompanies).mockRejectedValue(new Error("Live Co has not exited."));
+    const { user, onReactivated } = renderDialog(["c1", "c2"]);
+
+    await user.click(screen.getByRole("button", { name: "Reactivate" }));
+
+    expect(await screen.findByText("Live Co has not exited.")).toBeInTheDocument();
+    expect(onReactivated).not.toHaveBeenCalled();
   });
 });

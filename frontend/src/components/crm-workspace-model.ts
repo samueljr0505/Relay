@@ -7,18 +7,12 @@ export type View = "people" | "funds" | "companies";
 export type MenuName = "filter" | "company-filters";
 
 export type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string; backedByHomeFirm?: boolean; searchText?: string; sortKeys?: Record<string, string> };
-export type PageConfig = { title: string; count: string; description: string; tabs: string[]; columns: string[]; placeholder: string; action: string };
+export type PageConfig = { title: string; description: string; tabs: string[]; columns: string[]; placeholder: string; action: string };
 
 export const configs: Record<View, PageConfig> = {
-  people: { title: "People", count: "0", description: "Searchers, operators, prospects, and ETA ecosystem talent", tabs: ["All", "Prospects", "Searchers", "Operators", "Exited Operators"], columns: ["Name", "Email", "LinkedIn", "ETA Stage", "Country", "Lead(s)", "Last Contact", "Prospect Score", "Lead Source", "Search Fund", "Fund Stage", "Launch Date", "Operating Co", "Sector", "Acquisition Date"], placeholder: "Search by name, MBA school, search fund, firm...", action: "Add Person" },
-  funds: { title: "Search Funds", count: "0", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "{firm} Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered search", "Commitment status", "Investors", "Operating Companies"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund" },
-  companies: { title: "Operating Companies", count: "0", description: "Portfolio & target companies acquired via Entrepreneurship Through Acquisition (ETA).", tabs: ["All", "Active", "{firm} Backed", "Exited"], columns: ["Company name", "Search fund", "Operator(s)", "Acquired on", "Investors", "Board members", "Sector", "Headquarters", "Website"], placeholder: "Search operating companies, sectors, operators...", action: "Add Company" },
-};
-
-export const rows: Record<View, Row[]> = {
-  people: [],
-  funds: [],
-  companies: [],
+  people: { title: "People", description: "Searchers, operators, prospects, and ETA ecosystem talent", tabs: ["All", "Prospects", "Searchers", "Operators", "Exited Operators"], columns: ["Name", "Email", "LinkedIn", "ETA Stage", "Country", "Lead(s)", "Last Contact", "Prospect Score", "Lead Source", "Search Fund", "Fund Stage", "Launch Date", "Operating Co", "Sector", "Acquisition Date"], placeholder: "Search by name, MBA school, search fund, firm...", action: "Add Person" },
+  funds: { title: "Search Funds", description: "Traditional, self-funded, accelerator & alternative search vehicles across North America & Europe", tabs: ["All", "Searching", "Acquired", "Concluded", "GAP Search Funds", "{firm} Invested"], columns: ["Search fund name", "Searcher(s)", "Status", "Search fund type", "Launch date", "GAP search fund", "Partnered search", "Commitment status", "Investors", "Operating Companies"], placeholder: "Search search fund name, searchers, location, investors...", action: "Add Search Fund" },
+  companies: { title: "Operating Companies", description: "Portfolio & target companies acquired via Entrepreneurship Through Acquisition (ETA).", tabs: ["All", "Active", "{firm} Backed", "Exited"], columns: ["Company name", "Search fund", "Operator(s)", "Acquired on", "Investors", "Board members", "Sector", "Headquarters", "Website"], placeholder: "Search operating companies, sectors, operators...", action: "Add Company" },
 };
 
 /** One predicate per Operating Companies tab, in the same order as `configs.companies.tabs`. */
@@ -216,3 +210,27 @@ export function compareCompanyRows(a: Row, b: Row, column: string, direction: "a
 export type CompanyFilters = { fund: string; sector: string; operators: "" | "with" | "without"; investor: string };
 /** `fund` is "" for any, "none" for companies no fund has acquired, otherwise a fund's organization id. */
 export const NO_COMPANY_FILTERS: CompanyFilters = { fund: "", sector: "", operators: "", investor: "" };
+
+export type DeleteKind = "people" | "funds" | "companies";
+
+const DELETE_NOUNS: Record<DeleteKind, [string, string]> = {
+  people: ["person", "people"],
+  funds: ["search fund", "search funds"],
+  companies: ["operating company", "operating companies"],
+};
+
+export function bulkDeleteMessage(kind: DeleteKind, count: number): string {
+  const [one, many] = DELETE_NOUNS[kind];
+  const note = kind === "funds" ? " Their operating companies are kept but unlinked." : "";
+  return `Delete ${count} ${count === 1 ? one : many}?${note} This cannot be undone.`;
+}
+
+export function deleteOneMessage(name: string, note = ""): string {
+  return `Delete ${name}? ${note}This cannot be undone.`;
+}
+
+/** What happens to a search fund's operating companies when it is deleted, or "" when it has none. */
+export function fundCompaniesNote(companyNames: string[]): string {
+  if (!companyNames.length) return "";
+  return `${companyNames.join(", ")} ${companyNames.length === 1 ? "is" : "are"} kept but unlinked from this fund. `;
+}

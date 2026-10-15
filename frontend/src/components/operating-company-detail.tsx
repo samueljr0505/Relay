@@ -941,7 +941,7 @@ export default function OperatingCompanyDetail({
         </ConfirmDialog>
       )}
       {confirmingReactivate && (
-        <ReactivateCompanyDialog companyId={company.organization_id} companyName={company.name} actorId={actingTeamMemberId} onClose={() => setConfirmingReactivate(false)} onReactivated={() => companyEventRecorded("Company reactivated.")} />
+        <ReactivateCompanyDialog companyIds={[company.organization_id]} companyName={company.name} actorId={actingTeamMemberId} onClose={() => setConfirmingReactivate(false)} onReactivated={() => companyEventRecorded("Company reactivated.")} />
       )}
       {endingOperator && (
         <EndOperatorRoleModal

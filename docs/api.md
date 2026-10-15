@@ -47,7 +47,10 @@ docker compose -f infrastructure/compose.yml exec -T postgres psql -U crm -d crm
 ```
 
 `DATABASE_URL` overrides the API's connection and `MIGRATION_DATABASE_URL` overrides
-Alembic's. Both default to the local Docker database.
+Alembic's. Both default to the local Docker database. `CORS_ALLOWED_ORIGINS` is a
+comma-separated list of the browser origins allowed to call the API (default: the local dev
+frontend on `localhost`/`127.0.0.1` ports 3000 and 3001); `*` is rejected because the API
+allows credentials.
 
 Keep this terminal running. Do not start a second Uvicorn process on port 8000.
 The interactive API documentation is available at:

@@ -154,6 +154,10 @@ class OperatingCompanyBulkExitRequest(OperatingCompanyExitRequest):
     organization_ids: list[UUID] = Field(min_length=1, max_length=100)
 
 
+class OperatingCompanyBulkReactivateRequest(OperatingCompanyReactivateRequest):
+    organization_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
 class OperatingCompanyBulkSectorRequest(BaseModel):
     organization_ids: list[UUID] = Field(min_length=1, max_length=100)
     # Null clears the sector.

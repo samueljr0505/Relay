@@ -4,17 +4,18 @@ import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import form from "@/components/ui/form.module.css";
-import { reactivateOperatingCompany } from "@/features/operating-companies/api";
+import { bulkReactivateOperatingCompanies, reactivateOperatingCompany } from "@/features/operating-companies/api";
 
-/** Puts an exited company back to Active, optionally reversing what its exit ended. */
+/** Puts one or several exited companies back to Active, optionally reversing what their exit ended. */
 export default function ReactivateCompanyDialog({
-  companyId,
+  companyIds,
   companyName,
   actorId,
   onClose,
   onReactivated,
 }: {
-  companyId: string;
+  companyIds: string[];
+  /** Named in the message when a single company is reactivated. */
   companyName: string;
   actorId: string | null;
   onClose: () => void;
@@ -22,22 +23,24 @@ export default function ReactivateCompanyDialog({
 }) {
   const [restoreRoles, setRestoreRoles] = useState(true);
   const [error, setError] = useState("");
+  const bulk = companyIds.length > 1;
 
   async function confirm() {
     setError("");
     try {
-      await reactivateOperatingCompany(companyId, restoreRoles, actorId);
+      if (bulk) await bulkReactivateOperatingCompanies(companyIds, restoreRoles, actorId);
+      else await reactivateOperatingCompany(companyIds[0], restoreRoles, actorId);
       onClose();
       onReactivated();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not reactivate this company.");
+      setError(reason instanceof Error ? reason.message : bulk ? "Could not reactivate these companies." : "Could not reactivate this company.");
     }
   }
 
   return (
     <ConfirmDialog
       eyebrow="REACTIVATE"
-      title="Reactivate this company?"
+      title={bulk ? `Reactivate ${companyIds.length} companies?` : "Reactivate this company?"}
       error={error}
       confirmLabel="Reactivate"
       onCancel={onClose}
@@ -51,7 +54,7 @@ export default function ReactivateCompanyDialog({
         </div>
       }
     >
-      {companyName} goes back to Active and its exit date is cleared. Restoring puts the operators who left with the company back in their role and reopens the board seats that ended on the exit date. People who had already left on their own stay gone.
+      {bulk ? `${companyIds.length} companies go` : `${companyName} goes`} back to Active and {bulk ? "their exit dates are" : "its exit date is"} cleared. Restoring puts the operators who left with {bulk ? "each company" : "the company"} back in their role and reopens the board seats that ended on the exit date. People who had already left on their own stay gone.
     </ConfirmDialog>
   );
 }
