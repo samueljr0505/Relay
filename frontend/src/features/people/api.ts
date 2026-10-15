@@ -229,6 +229,18 @@ export async function bulkDeletePeople(personIds: string[]): Promise<number> {
   return result.deleted_count;
 }
 
+/** Adds the named team members as leads on every listed person, keeping the leads they already have. */
+export async function bulkAddPeopleLeads(personIds: string[], leads: string[]): Promise<number> {
+  const response = await fetch(`${apiUrl}/api/people/bulk`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ person_ids: personIds, add_leads: leads }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, "Could not add the leads."));
+  const result: { updated_count: number } = await response.json();
+  return result.updated_count;
+}
+
 export async function fetchPerson(personId: string): Promise<PersonRecord> {
   const response = await fetch(`${apiUrl}/api/people/${personId}`);
   if (!response.ok) throw new Error("Could not load this person.");

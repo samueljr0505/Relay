@@ -345,6 +345,21 @@ Deleting an individual person also removes their organization roles, lifecycle h
 education, leads, jobs and interactions. The shared lists (schools, lead sources) and the
 team roster are not touched.
 
+PATCH is partial. For example:
+
+```json
+{
+  "linkedin_url": "https://www.linkedin.com/in/sarah-chen-updated",
+  "prospect_score": 4
+}
+```
+
+`mba_school` can also be updated (send `null` to clear it).
+
+`prospect_score` updates the current prospect stage; sending a non-null score for
+someone who is not a prospect returns `409`. PATCH cannot change the stage. Use a
+transition.
+
 ### Delete multiple people
 
 ```http
@@ -366,20 +381,27 @@ database transaction and returns the number deleted:
 The request accepts between 1 and 100 IDs. Unknown IDs are ignored; the
 response reports only records that existed and were deleted.
 
-PATCH is partial. For example:
+### Add leads to multiple people
 
-```json
-{
-  "linkedin_url": "https://www.linkedin.com/in/sarah-chen-updated",
-  "prospect_score": 4
-}
+```http
+PATCH /api/people/bulk
+Content-Type: application/json
 ```
 
-`mba_school` can also be updated (send `null` to clear it).
+```json
+{"person_ids": ["PERSON_ID_1", "PERSON_ID_2"], "add_leads": ["Alex Vance"]}
+```
 
-`prospect_score` updates the current prospect stage; sending a non-null score for
-someone who is not a prospect returns `409`. PATCH cannot change the stage. Use a
-transition.
+Adds the named team members as leads on every listed person and returns the number updated:
+
+```json
+{"updated_count": 2}
+```
+
+Leads a person already has are kept, and naming one again changes nothing, so this never removes
+a lead. It is all or nothing: an ID that does not exist returns `404`, and a name that is not a
+team member returns `422` naming it, in both cases without changing any person. The request
+accepts between 1 and 100 IDs and at least one lead name.
 
 ## Lifecycle transitions
 

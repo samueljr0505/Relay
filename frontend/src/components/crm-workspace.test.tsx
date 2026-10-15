@@ -2,72 +2,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OperatingCompanyRecord } from "@/features/operating-companies/types";
+import { company, fakeApi } from "@/test/fake-api";
 
 import CrmWorkspace from "./crm-workspace";
-
-function company(name: string, overrides: Partial<OperatingCompanyRecord> = {}): OperatingCompanyRecord {
-  return {
-    organization_id: `id-${name.toLowerCase().replace(/\s+/g, "-")}`,
-    name,
-    industry: null,
-    industry_detail: null,
-    website: null,
-    headquarters_display: null,
-    status: "active",
-    parent_organization_id: null,
-    parent_organization_name: null,
-    acquired_on: null,
-    exited_on: null,
-    operators: [],
-    investor_count: 0,
-    investors: [],
-    backed_by_home_firm: false,
-    board_member_count: 0,
-    board_members: [],
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-    ...overrides,
-  };
-}
-
-type Call = { method: string; path: string; body: unknown };
-
-/** A tiny in-memory stand-in for the API: it lists companies and applies bulk exit, reactivate and delete. */
-function fakeApi(initial: OperatingCompanyRecord[], options: { deleteFails?: string } = {}) {
-  let companies = initial;
-  const calls: Call[] = [];
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-
-  const handler = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input));
-    const method = init?.method ?? "GET";
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    if (method !== "GET") calls.push({ method, path: url.pathname, body });
-
-    if (url.pathname === "/api/team-members") return json([]);
-    if (url.pathname === "/api/people") return json({ items: [], total: 0, lifecycle_counts: {}, page: 1, page_size: 25, has_next: false });
-    if (url.pathname === "/api/search-funds") return json([]);
-    if (url.pathname === "/api/operating-companies" && method === "GET") return json(companies);
-
-    const ids: string[] = body?.organization_ids ?? [];
-    const update = (changes: Partial<OperatingCompanyRecord>) => {
-      companies = companies.map((item) => (ids.includes(item.organization_id) ? { ...item, ...changes } : item));
-      return json({ updated_count: ids.length });
-    };
-    if (url.pathname === "/api/operating-companies/bulk-exit") return update({ status: "exited", exited_on: body.exited_on });
-    if (url.pathname === "/api/operating-companies/bulk-reactivate") return update({ status: "active", exited_on: null });
-    if (url.pathname === "/api/operating-companies/bulk" && method === "DELETE") {
-      if (options.deleteFails) return json({ detail: options.deleteFails }, 409);
-      companies = companies.filter((item) => !ids.includes(item.organization_id));
-      return json({ deleted_count: ids.length });
-    }
-    throw new Error(`Unexpected request: ${method} ${url.pathname}`);
-  };
-
-  vi.stubGlobal("fetch", vi.fn(handler));
-  return { calls };
-}
 
 async function openCompanies(user: ReturnType<typeof userEvent.setup>) {
   render(<CrmWorkspace />);
@@ -87,7 +24,7 @@ describe("CrmWorkspace operating companies", () => {
 
   it("marks selected companies exited, then reactivates them", async () => {
     const user = userEvent.setup();
-    const api = fakeApi([company("Alpha Co"), company("Beta Co"), company("Gamma Co")]);
+    const api = fakeApi({ companies: [company("Alpha Co"), company("Beta Co"), company("Gamma Co")] });
     await openCompanies(user);
     await screen.findByText("Alpha Co");
 
@@ -125,7 +62,7 @@ describe("CrmWorkspace operating companies", () => {
 
   it("offers neither exit nor reactivate when the selection mixes active and exited companies", async () => {
     const user = userEvent.setup();
-    fakeApi([company("Alpha Co", { status: "exited", exited_on: "2026-05-01" }), company("Beta Co")]);
+    fakeApi({ companies: [company("Alpha Co", { status: "exited", exited_on: "2026-05-01" }), company("Beta Co")] });
     await openCompanies(user);
     await screen.findByText("Alpha Co");
 
@@ -147,7 +84,7 @@ describe("CrmWorkspace operating companies", () => {
 
   it("deletes the selected companies after confirming", async () => {
     const user = userEvent.setup();
-    const api = fakeApi([company("Alpha Co"), company("Beta Co")]);
+    const api = fakeApi({ companies: [company("Alpha Co"), company("Beta Co")] });
     await openCompanies(user);
     await screen.findByText("Alpha Co");
 
@@ -166,7 +103,7 @@ describe("CrmWorkspace operating companies", () => {
 
   it("keeps the delete dialog open with the reason when the server refuses", async () => {
     const user = userEvent.setup();
-    fakeApi([company("Alpha Co")], { deleteFails: "Alpha Co still has operators." });
+    fakeApi({ companies: [company("Alpha Co")] }, { companies: "Alpha Co still has operators." });
     await openCompanies(user);
     await screen.findByText("Alpha Co");
 

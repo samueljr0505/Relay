@@ -9,6 +9,7 @@ import EditPersonModal from "@/components/edit-person-modal";
 import ActingMemberPrompt from "@/components/acting-member-prompt";
 import ExitCompanyModal from "@/components/exit-company-modal";
 import ReactivateCompanyDialog from "@/components/reactivate-company-dialog";
+import AddLeadsModal from "@/components/add-leads-modal";
 import SetSectorModal from "@/components/set-sector-modal";
 import OperatingCompanyDetail from "@/components/operating-company-detail";
 import PersonDetail from "@/components/person-detail";
@@ -32,6 +33,8 @@ import {
   personRow,
 } from "@/components/crm-workspace-model";
 import { useIdSelection } from "@/lib/use-id-selection";
+import { useClientPaging } from "@/components/use-client-paging";
+import { useOpenRecords } from "@/components/use-open-records";
 import { CompanySelectionBar } from "@/components/company-selection-bar";
 import { useColumnSort } from "@/components/use-column-sort";
 import { useColumnVisibility } from "@/components/use-column-visibility";
@@ -51,8 +54,8 @@ import form from "@/components/ui/form.module.css";
 import { useOperatingCompanies } from "@/features/operating-companies/use-operating-companies";
 import { fetchOrganization, OrganizationRecord } from "@/features/organizations/api";
 import { PEOPLE_PAGE_SIZE, usePeople } from "@/features/people/use-people";
-import { fetchPerson, fetchTeamMembers, PeopleSort } from "@/features/people/api";
-import { PersonRecord, TeamMember } from "@/features/people/types";
+import { fetchTeamMembers, PeopleSort } from "@/features/people/api";
+import { TeamMember } from "@/features/people/types";
 import { useSearchFunds } from "@/features/search-funds/use-search-funds";
 import { SearchFundRecord } from "@/features/search-funds/types";
 import { useActingTeamMember } from "@/features/people/view-preferences";
@@ -78,17 +81,12 @@ export default function CrmWorkspace() {
   const [view, setView] = useState<View>("people");
   const [query, setQuery] = useState("");
   const [editPersonId, setEditPersonId] = useState<string | null>(null);
-  const [openPersonId, setOpenPersonId] = useState<string | null>(null);
-  const [openPersonFallback, setOpenPersonFallback] = useState<PersonRecord | null>(null);
-  const [openFundId, setOpenFundId] = useState<string | null>(null);
   const [lifecycleStage, setLifecycleStage] = useState("");
   const [missingDatesOnly, setMissingDatesOnly] = useState(false);
   const [fundsTabIndex, setFundsTabIndex] = useState(0);
   const fundsSort = useColumnSort("Launch date", "desc", "Launch date");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const people = useIdSelection();
-  const [fundsPageRaw, setFundsPage] = useState(1);
-  const [fundsPageSize, setFundsPageSize] = useState<number>(PEOPLE_PAGE_SIZE);
   const funds = useIdSelection();
   const [addPersonOpen, setAddPersonOpen] = useState(false);
   const [stagePersonId, setStagePersonId] = useState<string | null>(null);
@@ -101,12 +99,12 @@ export default function CrmWorkspace() {
     const base = configs[view];
     return { ...base, tabs: base.tabs.map((tab) => withFirmName(tab, workspaceName)) };
   }, [view, workspaceName]);
-  const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, add: addPerson, remove: removePeople, replace: replacePerson, applyStageChange, error: peopleError } = usePeople(query, lifecycleStage, peopleSort, peoplePageSize, missingDatesOnly);
+  const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, add: addPerson, remove: removePeople, replace: replacePerson, applyStageChange, refresh: refreshPeople, error: peopleError } = usePeople(query, lifecycleStage, peopleSort, peoplePageSize, missingDatesOnly);
   const { items: fundRecords, error: fundsError, save: saveSearchFund, remove: removeSearchFunds, refresh: refreshSearchFunds } = useSearchFunds();
   const fundRows = useMemo(() => fundRecords.map(fundRow), [fundRecords]);
   const { items: companyRecords, loaded: companiesLoaded, error: companiesError, remove: removeCompanies, refresh: refreshCompanies } = useOperatingCompanies();
   const companyRows = useMemo(() => companyRecords.map(companyRow), [companyRecords]);
-  const [openCompanyId, setOpenCompanyId] = useState<string | null>(null);
+  const { openPersonId, setOpenPersonId, openPersonFallback, openFundId, setOpenFundId, openCompanyId, setOpenCompanyId, closeAll: closeOpenRecords } = useOpenRecords({ setView, peopleRecords, companiesLoaded, companyRecords });
   const companiesSort = useColumnSort("Company name", "asc", "Acquired on");
   const [companyFilters, setCompanyFilters] = useState<CompanyFilters>(NO_COMPANY_FILTERS);
   const { fundOptions: companyFundOptions, sectorOptions: companySectorOptions, investorOptions: companyInvestorOptions, matchingIds: companyFilterMatches, activeCount: activeCompanyFilterCount } = useCompanyFilterOptions(companyRecords, companyFilters);
@@ -114,6 +112,7 @@ export default function CrmWorkspace() {
   const [addCompanyOpen, setAddCompanyOpen] = useState(false);
   const [bulkExitOpen, setBulkExitOpen] = useState(false);
   const [bulkSectorOpen, setBulkSectorOpen] = useState(false);
+  const [addLeadsOpen, setAddLeadsOpen] = useState(false);
   const [bulkReactivateOpen, setBulkReactivateOpen] = useState(false);
   const [editingCompanyOrg, setEditingCompanyOrg] = useState<OrganizationRecord | null>(null);
   const openCompany = view === "companies" && openCompanyId ? companyRecords.find((company) => company.organization_id === openCompanyId) : undefined;
@@ -137,51 +136,6 @@ export default function CrmWorkspace() {
     },
   });
 
-  // Restore a deep link (?person=<id>, ?fund=<id> or ?company=<id>) on first load, e.g. from a copied link. This
-  // has to run after mount (the URL isn't known during server rendering), so it syncs from
-  // `window` once rather than computing state during render.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const personId = params.get("person");
-    const fundId = params.get("fund");
-    const companyId = params.get("company");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the initial browser URL, not a derived-state loop
-    if (personId) setOpenPersonId(personId);
-    if (fundId) { setOpenFundId(fundId); setView("funds"); }
-    if (companyId) { setOpenCompanyId(companyId); setView("companies"); }
-  }, []);
-
-  // A link to a company that no longer exists (deleted, or a mistyped id) would otherwise leave an
-  // open-but-empty state behind the list and keep the dead id in the address bar.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears a stale id once the list has loaded and doesn't contain it
-    if (companiesLoaded && openCompanyId && !companyRecords.some((company) => company.organization_id === openCompanyId)) setOpenCompanyId(null);
-  }, [companiesLoaded, openCompanyId, companyRecords]);
-
-  // The open person may not be on the currently loaded page of results (always true for a fresh
-  // deep link, since the list starts empty): fetch it directly so the detail page still resolves.
-  useEffect(() => {
-    if (!openPersonId || peopleRecords?.some((person) => person.id === openPersonId)) return;
-    if (openPersonFallback?.id === openPersonId) return;
-    let cancelled = false;
-    fetchPerson(openPersonId)
-      .then((person) => { if (!cancelled) setOpenPersonFallback(person); })
-      .catch(() => { if (!cancelled) setOpenPersonId(null); });
-    return () => { cancelled = true; };
-  }, [openPersonId, peopleRecords, openPersonFallback]);
-
-  // Keep the URL in sync so the address bar (and a "Copy Link") always points back to what's open.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (openPersonId) params.set("person", openPersonId);
-    else params.delete("person");
-    if (openFundId) params.set("fund", openFundId);
-    else params.delete("fund");
-    if (openCompanyId) params.set("company", openCompanyId);
-    else params.delete("company");
-    const query = params.toString();
-    window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
-  }, [openPersonId, openFundId, openCompanyId]);
   const filteredRows = useMemo(() => {
     const matched = (view === "people" ? peopleRows : view === "funds" ? fundRows : companyRows).filter((row) => {
       if (view === "people") return true;
@@ -205,20 +159,19 @@ export default function CrmWorkspace() {
     .toLocaleString();
   const peoplePageCount = Math.max(1, Math.ceil(peopleTotal / peoplePageSize));
   // Funds are loaded in full and filtered in the browser, so they page over the filtered list.
-  const fundsPageCount = Math.max(1, Math.ceil(filteredRows.length / fundsPageSize));
-  const fundsPage = Math.min(fundsPageRaw, fundsPageCount);
-  const pageRows = (view === "funds" || view === "companies") ? filteredRows.slice((fundsPage - 1) * fundsPageSize, fundsPage * fundsPageSize) : filteredRows;
-  const footerPage = view === "people" ? peoplePage : fundsPage;
-  const footerPageSize = view === "people" ? peoplePageSize : fundsPageSize;
-  const footerPageCount = view === "people" ? peoplePageCount : fundsPageCount;
-  const footerHasNext = view === "people" ? peopleHasNext : fundsPage < fundsPageCount;
+  const clientPaging = useClientPaging(filteredRows.length);
+  const pageRows = (view === "funds" || view === "companies") ? clientPaging.slice(filteredRows) : filteredRows;
+  const footerPage = view === "people" ? peoplePage : clientPaging.page;
+  const footerPageSize = view === "people" ? peoplePageSize : clientPaging.pageSize;
+  const footerPageCount = view === "people" ? peoplePageCount : clientPaging.pageCount;
+  const footerHasNext = view === "people" ? peopleHasNext : clientPaging.hasNext;
   const footerTotal = view === "people" ? peopleCountLabel : filteredRows.length.toLocaleString();
-  function goToPage(page: number) { if (view === "people") setPeoplePage(page); else setFundsPage(page); }
-  function changePageSize(size: number) { if (view === "people") { setPeoplePageSize(size); setPeoplePage(1); } else { setFundsPageSize(size); setFundsPage(1); } }
+  function goToPage(page: number) { if (view === "people") setPeoplePage(page); else clientPaging.setPage(page); }
+  function changePageSize(size: number) { if (view === "people") { setPeoplePageSize(size); setPeoplePage(1); } else clientPaging.setPageSize(size); }
   const { isColumnVisible, toggleColumn, displayedColumns } = useColumnVisibility(view, config.columns, lifecycleStage);
   function toggleMenu(menu: MenuName) { setOpenMenu((current) => current === menu ? null : menu); }
   function closeMenu() { setOpenMenu(null); }
-  function changeCompanyFilters(next: Partial<CompanyFilters>) { setCompanyFilters((current) => ({ ...current, ...next })); setFundsPage(1); companies.clear(); }
+  function changeCompanyFilters(next: Partial<CompanyFilters>) { setCompanyFilters((current) => ({ ...current, ...next })); clientPaging.setPage(1); companies.clear(); }
   function togglePeopleSort(column: string) {
     const key = PEOPLE_SORTABLE_COLUMNS[column];
     if (!key) return;
@@ -309,11 +262,9 @@ export default function CrmWorkspace() {
   }
   function selectView(next: View) {
     setView(next);
-    setOpenPersonId(null);
-    setOpenFundId(null);
-    setOpenCompanyId(null);
+    closeOpenRecords();
     setFundsTabIndex(0);
-    setFundsPage(1);
+    clientPaging.setPage(1);
   }
   function selectTab(index: number) {
     if (view === "people") {
@@ -321,7 +272,7 @@ export default function CrmWorkspace() {
       setPeoplePage(1);
     } else {
       setFundsTabIndex(index);
-      setFundsPage(1);
+      clientPaging.setPage(1);
       if (view === "companies") companies.clear();
     }
   }
@@ -336,8 +287,8 @@ export default function CrmWorkspace() {
   function changeSearch(value: string) {
     setQuery(value);
     if (view === "people") { setPeoplePage(1); people.clear(); }
-    else if (view === "funds") { setFundsPage(1); funds.clear(); }
-    else { setFundsPage(1); companies.clear(); }
+    else if (view === "funds") { clientPaging.setPage(1); funds.clear(); }
+    else { clientPaging.setPage(1); companies.clear(); }
   }
   const recordCount = view === "people" ? peopleCountLabel : view === "funds" ? fundRecords.length.toLocaleString() : companyRecords.length.toLocaleString();
   const viewError = view === "people" ? peopleError : view === "funds" ? fundsError : companiesError;
@@ -446,7 +397,10 @@ export default function CrmWorkspace() {
               onDelete={() => deleteSelected("companies")}
             />
           ) : view !== "companies" && selectedIds.length > 0 && (
-            <button type="button" className="danger-action" onClick={() => deleteSelected(view === "people" ? "people" : "funds")}>Delete {selectedIds.length}</button>
+            <div className={styles.selectionActions}>
+              {view === "people" && <button type="button" className="light-action" onClick={() => setAddLeadsOpen(true)}>Add Lead(s)</button>}
+              <button type="button" className="danger-action" onClick={() => deleteSelected(view === "people" ? "people" : "funds")}>Delete {selectedIds.length}</button>
+            </div>
           )}
         </div>
         {viewError && <p className={form.formError}>{viewError}</p>}
@@ -485,6 +439,7 @@ export default function CrmWorkspace() {
     {bulkReactivateOpen && <ReactivateCompanyDialog companyIds={companies.ids} companyName={companyRecords.find((company) => company.organization_id === companies.ids[0])?.name ?? "This company"} actorId={actingTeamMemberId} onClose={() => setBulkReactivateOpen(false)} onReactivated={() => { refreshCompanies(); companies.clear(); showToast(companies.ids.length === 1 ? "Company reactivated." : "Companies reactivated."); }} />}
     {bulkSectorOpen && <SetSectorModal companyIds={companies.ids} onClose={() => setBulkSectorOpen(false)} onSaved={(count) => { refreshCompanies(); companies.clear(); showToast(`Sector updated on ${count} ${count === 1 ? "company" : "companies"}.`); }} />}
     {addCompanyOpen && <AddOperatingCompanyModal funds={fundRecords} onClose={() => setAddCompanyOpen(false)} onCreated={() => { refreshCompanies(); refreshSearchFunds(); }} />}
+    {addLeadsOpen && <AddLeadsModal personIds={people.ids} onClose={() => setAddLeadsOpen(false)} onSaved={(count) => { refreshPeople(); people.clear(); showToast(`Leads added to ${count} ${count === 1 ? "person" : "people"}.`); }} />}
     {pendingDelete && <ConfirmDialog error={deleteError} onCancel={cancelDelete} onConfirm={confirmDelete}>{pendingDelete.message}</ConfirmDialog>}
     {stagePerson && <LifecycleModal person={stagePerson} onClose={() => setStagePersonId(null)} onChanged={(person) => { applyStageChange(person); showToast("Stage updated."); }} />}
     {fundModal && <SearchFundModal key={fundModal.fund?.organization_id ?? "new"} fund={fundModal.fund} existingFunds={fundRecords} onClose={() => setFundModal(null)} onSave={saveSearchFund} onFundChanged={refreshSearchFunds} onViewExisting={(organizationId) => { setFundModal(null); setView("funds"); setOpenFundId(organizationId); }} />}

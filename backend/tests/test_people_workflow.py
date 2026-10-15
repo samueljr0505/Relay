@@ -3,6 +3,8 @@ date."""
 
 from httpx import AsyncClient
 
+MISSING_ID = "00000000-0000-0000-0000-000000000000"
+
 
 async def create_org(client: AsyncClient, name: str, organization_type: str) -> str:
     response = await client.post(
@@ -178,3 +180,67 @@ async def test_people_can_be_filtered_to_those_with_unknown_stage_dates(
     ).json()["total"] == 0
     everyone = (await client.get("/api/people")).json()
     assert everyone["total"] == 3
+
+
+# ---- bulk add leads
+
+
+async def lead_names(client: AsyncClient, person_id: str) -> list[str]:
+    response = await client.get(f"/api/people/{person_id}")
+    assert response.status_code == 200, response.text
+    return response.json()["leads"] or []
+
+
+async def test_bulk_add_leads_keeps_existing_leads_and_ignores_repeats(client: AsyncClient) -> None:
+    ann = await create_person(client, "Ann", leads=["Sarah Jenkins"])
+    bo = await create_person(client, "Bo")
+
+    response = await client.patch(
+        "/api/people/bulk",
+        json={"person_ids": [ann["id"], bo["id"]], "add_leads": ["Alex Vance", "sarah jenkins"]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"updated_count": 2}
+    assert await lead_names(client, ann["id"]) == ["Alex Vance", "Sarah Jenkins"]
+    assert await lead_names(client, bo["id"]) == ["Alex Vance", "Sarah Jenkins"]
+
+
+async def test_bulk_add_leads_changes_nothing_when_a_person_is_missing(client: AsyncClient) -> None:
+    ann = await create_person(client, "Ann")
+
+    response = await client.patch(
+        "/api/people/bulk",
+        json={"person_ids": [ann["id"], MISSING_ID], "add_leads": ["Alex Vance"]},
+    )
+
+    assert response.status_code == 404
+    assert await lead_names(client, ann["id"]) == []
+
+
+async def test_bulk_add_leads_changes_nothing_for_an_unknown_team_member(
+    client: AsyncClient,
+) -> None:
+    ann = await create_person(client, "Ann")
+    bo = await create_person(client, "Bo")
+
+    response = await client.patch(
+        "/api/people/bulk",
+        json={"person_ids": [ann["id"], bo["id"]], "add_leads": ["Alex Vance", "Nobody Here"]},
+    )
+
+    assert response.status_code == 422
+    assert "Nobody Here" in response.json()["detail"]
+    assert await lead_names(client, ann["id"]) == []
+    assert await lead_names(client, bo["id"]) == []
+
+
+async def test_bulk_add_leads_needs_people_and_leads(client: AsyncClient) -> None:
+    ann = await create_person(client, "Ann")
+
+    assert (
+        await client.patch("/api/people/bulk", json={"person_ids": [], "add_leads": ["Alex Vance"]})
+    ).status_code == 422
+    assert (
+        await client.patch("/api/people/bulk", json={"person_ids": [ann["id"]], "add_leads": []})
+    ).status_code == 422
