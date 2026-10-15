@@ -272,6 +272,7 @@ async def create_person(
 async def list_people(
     q: str | None = Query(default=None, max_length=120),
     lifecycle_stage: PersonLifecycleStage | None = None,
+    missing_dates: bool = False,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
     sort: PersonSort = "newest",
@@ -309,6 +310,23 @@ async def list_people(
                 ),
                 # A job outside the ETA lifecycle, e.g. "McKinsey".
                 Person.employment.any(PersonEmployment.employer_name.ilike(search)),
+            )
+        )
+    if missing_dates:
+        # A stage that ended on an unknown date, or a Searcher/Operator/Former Operator stage that
+        # began on one. A Prospect period never has a start date, by design, so that alone doesn't count.
+        filters.append(
+            Person.lifecycle_periods.any(
+                or_(
+                    and_(
+                        LifecyclePeriod.is_current.is_(False),
+                        LifecyclePeriod.ended_on.is_(None),
+                    ),
+                    and_(
+                        LifecyclePeriod.stage != PersonLifecycleStage.PROSPECT,
+                        LifecyclePeriod.started_on.is_(None),
+                    ),
+                )
             )
         )
     facet_filters = list(filters)

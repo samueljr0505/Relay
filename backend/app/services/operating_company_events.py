@@ -439,11 +439,67 @@ async def correct_exit_date(session: AsyncSession, company: Organization, exited
     await session.flush()
 
 
-async def reactivate_operating_company(session: AsyncSession, company: Organization) -> None:
-    """Puts an exited company back to Active and clears the exit date. People and seats that were
-    ended with the exit keep their history; they are not silently restored."""
+async def reactivate_operating_company(
+    session: AsyncSession,
+    company: Organization,
+    *,
+    restore_roles: bool = False,
+    actor_id: UUID | None = None,
+) -> None:
+    """Puts an exited company back to Active and clears the exit date.
+
+    With `restore_roles`, what the exit itself ended is reversed: operators whose Former Operator
+    period is the one the exit created go back to Operator (the exit is removed from their history
+    with the usual correction record), and board seats that ended on the exit date reopen. Anyone
+    who had already left on their own, or has since moved on, is left as they are. Without it,
+    ended roles keep their history and nothing is restored.
+    """
     if company.status != EXITED:
         raise LifecycleError(f"{company.name} has not exited.", status_code=409)
+
+    if restore_roles:
+        matches_exit = LifecyclePeriod.note == f"{company.name} exited."
+        if company.exited_on is not None:
+            matches_exit = or_(matches_exit, LifecyclePeriod.started_on == company.exited_on)
+        left_with_company = (
+            await session.scalars(
+                select(LifecyclePeriod.person_id).where(
+                    LifecyclePeriod.is_current.is_(True),
+                    LifecyclePeriod.stage == Stage.EXITED_OPERATOR,
+                    LifecyclePeriod.organization_id == company.id,
+                    matches_exit,
+                )
+            )
+        ).all()
+        for person_id in left_with_company:
+            person = await lock_person_for_lifecycle(session, person_id)
+            if person is None or person.current_period is None:
+                continue
+            current = person.current_period
+            previous = next(
+                (p for p in person.lifecycle_periods if p.sequence == current.sequence - 1), None
+            )
+            if (
+                previous is None
+                or previous.stage != Stage.OPERATOR
+                or previous.organization_id != company.id
+            ):
+                continue
+            await undo_last_transition(session, person, actor_id)
+
+        if company.exited_on is not None:
+            seats = (
+                await session.scalars(
+                    select(OrganizationRole).where(
+                        OrganizationRole.organization_id == company.id,
+                        OrganizationRole.role_type == RoleType.BOARD_MEMBER,
+                        OrganizationRole.ends_at == company.exited_on,
+                    )
+                )
+            ).all()
+            for seat in seats:
+                seat.ends_at = None
+
     company.status = ACTIVE
     company.exited_on = None
     await session.flush()

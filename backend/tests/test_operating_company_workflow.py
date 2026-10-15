@@ -1495,3 +1495,93 @@ async def test_an_exit_date_correction_is_validated_and_changes_nothing_when_ref
     assert operator["ended_on"] == "2026-03-01" and exited["started_on"] == "2026-03-01"
     seats = (await client.get(f"/api/organizations/{company['id']}/roles")).json()
     assert [s["ends_at"] for s in seats] == ["2026-03-01"]
+
+
+async def test_reactivating_can_restore_what_the_exit_ended(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    earlier = (
+        await client.post("/api/people", json={"first_name": "Early", "last_name": "Leaver"})
+    ).json()
+    added = await client.post(
+        f"/api/operating-companies/{company['id']}/operators",
+        json={"person_id": earlier["id"], "started_on": "2025-10-01"},
+    )
+    assert added.status_code == 201, added.text
+    left = await client.post(
+        f"/api/people/{earlier['id']}/lifecycle/transitions",
+        json={
+            "stage": "exited_operator",
+            "organization_id": company["id"],
+            "effective_on": "2025-12-01",
+        },
+    )
+    assert left.status_code == 201, left.text
+    director = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "Rector"})
+    ).json()
+    await seat(client, company["id"], director["id"], starts_at="2025-10-01")
+    await exit_company(
+        client, company["id"], exited_on="2026-03-01", end_operators=True, end_board_seats=True
+    )
+    assert await current_stage(client, searcher["id"]) == "exited_operator"
+
+    back = await client.post(
+        f"/api/operating-companies/{company['id']}/reactivate", json={"restore_roles": True}
+    )
+
+    assert back.status_code == 200, back.text
+    assert back.json()["status"] == "active" and back.json()["exited_on"] is None
+    # Whoever left with the company is an operator again, with the exit removed from their history.
+    assert await current_stage(client, searcher["id"]) == "operator"
+    restored = await periods_of(client, searcher["id"])
+    assert [p["stage"] for p in restored] == ["prospect", "searcher", "operator"]
+    assert restored[-1]["ended_on"] is None
+    # Whoever had already left on their own stays gone.
+    assert await current_stage(client, earlier["id"]) == "exited_operator"
+    assert (await periods_of(client, earlier["id"]))[-1]["started_on"] == "2025-12-01"
+    seats = (await client.get(f"/api/organizations/{company['id']}/roles")).json()
+    assert [s["ends_at"] for s in seats] == [None]
+    row = await company_row(client, company["id"])
+    assert [o["person_id"] for o in row["operators"]] == [searcher["id"]]
+
+
+async def test_restoring_roles_works_when_the_exit_date_was_unknown(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    await exit_company(client, company["id"], end_operators=True)
+    assert await current_stage(client, searcher["id"]) == "exited_operator"
+
+    back = await client.post(
+        f"/api/operating-companies/{company['id']}/reactivate", json={"restore_roles": True}
+    )
+
+    assert back.status_code == 200, back.text
+    assert await current_stage(client, searcher["id"]) == "operator"
+
+
+async def test_restoring_roles_leaves_people_who_moved_on_alone(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    await exit_company(client, company["id"], exited_on="2026-03-01", end_operators=True)
+    other = await create_org(client, "Next Fund", "search_fund")
+    moved = await client.post(
+        f"/api/people/{searcher['id']}/lifecycle/transitions",
+        json={"stage": "searcher", "organization_id": other["id"], "effective_on": "2026-04-01"},
+    )
+    assert moved.status_code == 201, moved.text
+
+    back = await client.post(
+        f"/api/operating-companies/{company['id']}/reactivate", json={"restore_roles": True}
+    )
+
+    assert back.status_code == 200, back.text
+    assert await current_stage(client, searcher["id"]) == "searcher"
+    assert [p["stage"] for p in await periods_of(client, searcher["id"])][-3:] == [
+        "operator",
+        "exited_operator",
+        "searcher",
+    ]

@@ -31,6 +31,7 @@ from app.schemas.operating_companies import (
     ExitDateUpdate,
     CompanyOpportunityRead,
     OperatingCompanyExitRequest,
+    OperatingCompanyReactivateRequest,
     OperatingCompanyCreate,
     OperatingCompanyBulkDeleteRequest,
     OperatingCompanyBulkExitRequest,
@@ -317,10 +318,19 @@ async def update_exit_date(
 
 @router.post("/operating-companies/{organization_id}/reactivate", response_model=OrganizationRead)
 async def reactivate_company(
-    organization_id: UUID, session: AsyncSession = Depends(get_db_session)
+    organization_id: UUID,
+    payload: OperatingCompanyReactivateRequest | None = None,
+    session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     company = await require_operating_company(organization_id, session)
-    return await commit_event(session, company, reactivate_operating_company)
+    options = payload or OperatingCompanyReactivateRequest()
+    return await commit_event(
+        session,
+        company,
+        reactivate_operating_company,
+        restore_roles=options.restore_roles,
+        actor_id=options.actor_id,
+    )
 
 
 @router.get(

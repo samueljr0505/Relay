@@ -159,8 +159,13 @@ export function exitOperatingCompany(organizationId: string, payload: ExitPayloa
   );
 }
 
-export function reactivateOperatingCompany(organizationId: string): Promise<OrganizationRecord> {
-  return sendEvent(`/api/operating-companies/${organizationId}/reactivate`, { method: "POST" }, "Could not reactivate this company.");
+/** Puts an exited company back to Active; `restoreRoles` also reverses the operators and board seats its exit ended. */
+export function reactivateOperatingCompany(organizationId: string, restoreRoles: boolean, actorId: string | null): Promise<OrganizationRecord> {
+  return sendEvent(
+    `/api/operating-companies/${organizationId}/reactivate`,
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ restore_roles: restoreRoles, actor_id: actorId }) },
+    "Could not reactivate this company.",
+  );
 }
 
 /** Everything that happened to the company, newest first, with undated events last. */
