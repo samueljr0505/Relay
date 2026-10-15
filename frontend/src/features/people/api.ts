@@ -241,6 +241,18 @@ export async function bulkAddPeopleLeads(personIds: string[], leads: string[]): 
   return result.updated_count;
 }
 
+/** Sets the same lead source on every listed person, or clears it when blank. */
+export async function bulkSetPeopleLeadSource(personIds: string[], leadSource: string | null): Promise<number> {
+  const response = await fetch(`${apiUrl}/api/people/bulk/lead-source`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ person_ids: personIds, lead_source: leadSource }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, "Could not set the lead source."));
+  const result: { updated_count: number } = await response.json();
+  return result.updated_count;
+}
+
 export async function fetchPerson(personId: string): Promise<PersonRecord> {
   const response = await fetch(`${apiUrl}/api/people/${personId}`);
   if (!response.ok) throw new Error("Could not load this person.");

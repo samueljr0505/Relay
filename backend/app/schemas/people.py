@@ -179,3 +179,13 @@ class PersonBulkLeadsRequest(BaseModel):
 
 class PersonBulkLeadsResponse(BaseModel):
     updated_count: int
+
+
+class PersonBulkLeadSourceRequest(BaseModel):
+    person_ids: list[UUID] = Field(min_length=1, max_length=100)
+    # A blank or null source clears it.
+    lead_source: str | None = Field(default=None, max_length=150)
+
+
+class PersonBulkLeadSourceResponse(BaseModel):
+    updated_count: int

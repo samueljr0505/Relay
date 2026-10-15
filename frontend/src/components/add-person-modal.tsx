@@ -11,8 +11,7 @@ import {
   LeadsPicker,
   MBA_SCHOOLS,
   normalizeLinkedIn,
-  Section,
-} from "@/components/person-form-shared";
+  Section, LEAD_SOURCES } from "@/components/person-form-shared";
 import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createPerson, NewPersonLifecycle } from "@/features/people/api";
@@ -32,7 +31,6 @@ const STAGE_TABS: { value: Stage; label: string; tone: string }[] = [
   { value: "exited_operator", label: "Exited", tone: "exited" },
 ];
 
-const LEAD_SOURCES = ["Stanford GSB Referral", "Harvard MBA ETA Conference", "Wharton Inbound", "Searcher Network", "Partner Referral", "Booth Alumni Network", "General Inbound"];
 
 export default function AddPersonModal({
   onClose,

@@ -72,6 +72,38 @@ describe("CrmWorkspace people", () => {
     expect(screen.getByRole("checkbox", { name: "Select Ann Chen" })).toBeChecked();
   });
 
+  it("sets one lead source on the selected people, and clears it when left blank", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ people: [person("Ann", { lead_source: "Referral" }), person("Bo"), person("Cy", { lead_source: "Conference" })] });
+    await openPeople(user);
+    // Lead Source is a column of the Prospects tab, not of All.
+    await user.click(screen.getByRole("button", { name: /^Prospects/ }));
+    await screen.findByRole("columnheader", { name: /Lead Source/ });
+
+    await tick(user, "Ann Chen");
+    await tick(user, "Bo Chen");
+    await user.click(screen.getByRole("button", { name: "Set Lead Source" }));
+    const modal = screen.getByRole("dialog", { name: "Set Lead Source" });
+    expect(within(modal).getByText("2 selected people")).toBeInTheDocument();
+    await user.type(within(modal).getByLabelText("Lead Source"), "  LinkedIn ");
+    await user.click(within(modal).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("Lead source updated on 2 people.")).toBeInTheDocument();
+    expect(api.calls).toEqual([{ method: "PATCH", path: "/api/people/bulk/lead-source", body: { person_ids: ["id-ann", "id-bo"], lead_source: "LinkedIn" } }]);
+    await waitFor(() => expect(within(rowFor("Bo Chen")).getByText("LinkedIn")).toBeInTheDocument());
+    expect(within(rowFor("Ann Chen")).getByText("LinkedIn")).toBeInTheDocument();
+    expect(within(rowFor("Cy Chen")).getByText("Conference")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await tick(user, "Cy Chen");
+    await user.click(screen.getByRole("button", { name: "Set Lead Source" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Set Lead Source" })).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("Lead source updated on 1 person.")).toBeInTheDocument();
+    expect(api.calls.at(-1)).toEqual({ method: "PATCH", path: "/api/people/bulk/lead-source", body: { person_ids: ["id-cy"], lead_source: null } });
+    await waitFor(() => expect(within(rowFor("Cy Chen")).queryByText("Conference")).not.toBeInTheDocument());
+  });
+
   it("deletes the selected people after confirming", async () => {
     const user = userEvent.setup();
     const api = fakeApi({ people: [person("Ann"), person("Bo"), person("Cy")] });

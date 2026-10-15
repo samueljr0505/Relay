@@ -26,6 +26,8 @@ from app.schemas.people import (
     PersonBulkDeleteResponse,
     PersonBulkLeadsRequest,
     PersonBulkLeadsResponse,
+    PersonBulkLeadSourceRequest,
+    PersonBulkLeadSourceResponse,
     PersonCreate,
     PersonListResponse,
     PersonRead,
@@ -423,6 +425,28 @@ async def bulk_add_people_leads(
         ) from error
     await session.commit()
     return PersonBulkLeadsResponse(updated_count=len(people))
+
+
+@router.patch("/bulk/lead-source", response_model=PersonBulkLeadSourceResponse)
+async def bulk_set_people_lead_source(
+    payload: PersonBulkLeadSourceRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> PersonBulkLeadSourceResponse:
+    """Sets the lead source of every listed person, or clears it. All or nothing."""
+    ids = set(payload.person_ids)
+    people = list(
+        (
+            await session.scalars(
+                select(Person).where(Person.id.in_(ids)).with_for_update(of=Person)
+            )
+        ).all()
+    )
+    if len(people) != len(ids):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    for person in people:
+        await set_lead_source(session, person, payload.lead_source)
+    await session.commit()
+    return PersonBulkLeadSourceResponse(updated_count=len(people))
 
 
 @router.get("/{person_id}", response_model=PersonRead)

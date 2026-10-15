@@ -11,8 +11,9 @@ import { showToast } from "@/components/toast";
 import detail from "@/components/detail/detail.module.css";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StagePill } from "@/components/ui/stage-pill";
-import { deleteEducation, deleteEmployment, deleteInteraction, fetchEducation, fetchEmployment, fetchInteractions, fetchTeamMembers } from "@/features/people/api";
-import { Education, Employment, Interaction, InteractionType, LifecyclePeriod, PersonRecord, TeamMember } from "@/features/people/types";
+import { deleteEducation, deleteEmployment, deleteInteraction, fetchEducation, fetchEmployment, fetchInteractions } from "@/features/people/api";
+import { Education, Employment, Interaction, InteractionType, LifecyclePeriod, PersonRecord } from "@/features/people/types";
+import { useTeamMembers } from "@/features/people/use-team-members";
 import { usePersonBookmarks } from "@/features/people/view-preferences";
 import { updateOrganization } from "@/features/organizations/api";
 import { FUND_PHASE_LABEL, SearchFundRecord } from "@/features/search-funds/types";
@@ -252,7 +253,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   const [educationModal, setEducationModal] = useState<{ record?: Education } | null>(null);
   const [pendingDeleteEducation, setPendingDeleteEducation] = useState<Education | null>(null);
   const [deleteEducationError, setDeleteEducationError] = useState("");
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const { teamMembers } = useTeamMembers();
   const [interactionModal, setInteractionModal] = useState<InteractionType | null>(null);
   const [editingInteraction, setEditingInteraction] = useState<Interaction | null>(null);
   const [pendingDeleteInteraction, setPendingDeleteInteraction] = useState<Interaction | null>(null);
@@ -345,7 +346,6 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
       .finally(() => { if (!cancelled) setInteractionsLoaded(true); });
     fetchEmployment(person.id).then((items) => { if (!cancelled) setEmployment(items); }).catch(() => undefined);
     fetchEducation(person.id).then((items) => { if (!cancelled) setEducation(items); }).catch(() => undefined);
-    fetchTeamMembers().then((items) => { if (!cancelled) setTeamMembers(items); }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [person.id]);
 
