@@ -584,11 +584,40 @@ async def bulk_exit_operating_companies(
     can't exit (already exited, a seat that started after the date, ...) stops the lot, and the
     caller rolls everything back."""
     for company in companies:
-        await exit_operating_company(
-            session,
-            company,
-            exited_on,
-            end_operators=end_operators,
-            end_board_seats=end_board_seats,
-            actor_id=actor_id,
-        )
+        try:
+            await exit_operating_company(
+                session,
+                company,
+                exited_on,
+                end_operators=end_operators,
+                end_board_seats=end_board_seats,
+                actor_id=actor_id,
+            )
+        except LifecycleError as error:
+            if len(companies) > 1 and company.name not in error.message:
+                raise LifecycleError(
+                    f"{company.name}: {error.message}", status_code=error.status_code
+                ) from error
+            raise
+
+
+async def bulk_reactivate_operating_companies(
+    session: AsyncSession,
+    companies: list[Organization],
+    *,
+    restore_roles: bool,
+    actor_id: UUID | None = None,
+) -> None:
+    """Puts several exited companies back to Active. All or nothing: the first company that can't
+    be reactivated (it hasn't exited) stops the lot, and the caller rolls everything back."""
+    for company in companies:
+        try:
+            await reactivate_operating_company(
+                session, company, restore_roles=restore_roles, actor_id=actor_id
+            )
+        except LifecycleError as error:
+            if len(companies) > 1 and company.name not in error.message:
+                raise LifecycleError(
+                    f"{company.name}: {error.message}", status_code=error.status_code
+                ) from error
+            raise

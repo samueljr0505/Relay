@@ -25,7 +25,6 @@ export default function EditOperatingCompanyModal({
   const [headquartersCity, setHeadquartersCity] = useState(company.headquarters_city ?? "");
   const [headquartersStateRegion, setHeadquartersStateRegion] = useState(company.headquarters_state_region ?? "");
   const [headquartersCountry, setHeadquartersCountry] = useState(company.headquarters_country ?? "");
-  const [status, setStatus] = useState(company.status ?? "active");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -46,7 +45,6 @@ export default function EditOperatingCompanyModal({
         headquarters_city: headquartersCity.trim() || null,
         headquarters_state_region: headquartersStateRegion.trim() || null,
         headquarters_country: headquartersCountry.trim() || null,
-        status,
       });
       onSaved(updated);
       onClose();
@@ -84,12 +82,15 @@ export default function EditOperatingCompanyModal({
             </div>
             <div className={form.field}>
               <label htmlFor="eoc-status">Status</label>
-              <select id="eoc-status" value={status} disabled={company.status !== "exited"} onChange={(event) => setStatus(event.target.value)}>
+              <select id="eoc-status" value={company.status === "exited" ? "exited" : "active"} disabled>
                 <option value="active">Active</option>
                 <option value="exited">Exited</option>
-                {status !== "active" && status !== "exited" && <option value={status}>{status}</option>}
               </select>
-              {company.status !== "exited" && <span className={form.fieldHint}>To mark a company exited, use Mark as Exited on its page — it records the date and can end its operators and board seats.</span>}
+              <span className={form.fieldHint}>
+                {company.status === "exited"
+                  ? "To put this company back to Active, use Reactivate on its page."
+                  : "To mark a company exited, use Mark as Exited on its page — it records the date and can end its operators and board seats."}
+              </span>
             </div>
           </div>
           <div className={cx(form.grid, form.three)}>

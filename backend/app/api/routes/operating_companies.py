@@ -35,6 +35,7 @@ from app.schemas.operating_companies import (
     OperatingCompanyCreate,
     OperatingCompanyBulkDeleteRequest,
     OperatingCompanyBulkExitRequest,
+    OperatingCompanyBulkReactivateRequest,
     OperatingCompanyBulkResult,
     OperatingCompanyBulkSectorRequest,
     OperatingCompanyBulkDeleteResponse,
@@ -52,6 +53,7 @@ from app.services.company_timeline import build_company_timeline
 from app.services.operating_company_events import (
     add_operator,
     bulk_exit_operating_companies,
+    bulk_reactivate_operating_companies,
     correct_acquisition_date,
     correct_exit_date,
     correct_operator_dates,
@@ -516,6 +518,23 @@ async def bulk_exit_companies(
             end_operators=payload.end_operators,
             end_board_seats=payload.end_board_seats,
             actor_id=payload.actor_id,
+        )
+    except LifecycleError as error:
+        await session.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    await session.commit()
+    return OperatingCompanyBulkResult(updated_count=len(companies))
+
+
+@router.post("/operating-companies/bulk-reactivate", response_model=OperatingCompanyBulkResult)
+async def bulk_reactivate_companies(
+    payload: OperatingCompanyBulkReactivateRequest, session: AsyncSession = Depends(get_db_session)
+) -> OperatingCompanyBulkResult:
+    """Puts every selected exited company back to Active — all of them, or none."""
+    companies = await load_operating_companies(payload.organization_ids, session)
+    try:
+        await bulk_reactivate_operating_companies(
+            session, companies, restore_roles=payload.restore_roles, actor_id=payload.actor_id
         )
     except LifecycleError as error:
         await session.rollback()

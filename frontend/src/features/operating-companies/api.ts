@@ -218,6 +218,17 @@ export async function bulkExitOperatingCompanies(organizationIds: string[], payl
   return result.updated_count;
 }
 
+/** Puts several exited companies back to Active — all of them, or none. Returns how many. */
+export async function bulkReactivateOperatingCompanies(organizationIds: string[], restoreRoles: boolean, actorId: string | null): Promise<number> {
+  const result = await sendJson<{ updated_count: number }>(
+    "/api/operating-companies/bulk-reactivate",
+    "POST",
+    { organization_ids: organizationIds, restore_roles: restoreRoles, actor_id: actorId },
+    "Could not reactivate these companies.",
+  );
+  return result.updated_count;
+}
+
 /** Sets (or, with null, clears) the sector on several companies — all of them, or none. */
 export async function bulkSetSector(organizationIds: string[], sector: string | null): Promise<number> {
   const result = await sendJson<{ updated_count: number }>(

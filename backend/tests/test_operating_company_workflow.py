@@ -623,10 +623,29 @@ async def test_reactivating_clears_the_exit_date_but_keeps_history(client: Async
         await client.post(f"/api/operating-companies/{company['id']}/reactivate")
     ).status_code == 409
 
-    # Moving the status away from exited through the generic update clears the date too.
+
+async def test_exiting_and_reactivating_cannot_be_done_by_editing_the_status(
+    client: AsyncClient,
+) -> None:
+    company = await add_company(client)
+    edit = f"/api/organizations/{company['id']}"
+
+    # Marking exited by field edit would skip the date, the operators and the seats.
+    refused = await client.patch(edit, json={"status": "exited"})
+    assert refused.status_code == 409
+    assert (await company_row(client, company["id"]))["status"] == "active"
+
     await exit_company(client, company["id"], exited_on="2026-04-01")
-    patched = await client.patch(f"/api/organizations/{company['id']}", json={"status": "active"})
-    assert patched.status_code == 200 and patched.json()["exited_on"] is None
+    # ...and reactivating that way would skip the choice about restoring roles.
+    refused = await client.patch(edit, json={"status": "active"})
+    assert refused.status_code == 409
+    row = await company_row(client, company["id"])
+    assert row["status"] == "exited" and row["exited_on"] == "2026-04-01"
+
+    # Saving the form with the status unchanged, or renaming, still works.
+    assert (
+        await client.patch(edit, json={"status": "exited", "name": "Renamed"})
+    ).status_code == 200
 
 
 async def test_a_seat_ended_today_is_no_longer_current(client: AsyncClient) -> None:
@@ -851,6 +870,141 @@ async def test_bulk_exit_is_all_or_nothing(client: AsyncClient) -> None:
         "/api/operating-companies/bulk-exit", json={"organization_ids": [c["id"], MISSING_ID]}
     )
     assert missing.status_code == 404
+
+
+async def test_bulk_exit_can_end_operators_and_board_seats_on_every_company(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    other_fund = await create_org(client, "Harbor", "search_fund")
+    first = await create_searcher(client, fund["id"], first="Ann")
+    second = await create_searcher(client, other_fund["id"], first="Bea")
+    a = await add_company(client, name="A", search_fund_id=fund["id"], acquired_on="2025-06-01")
+    b = await add_company(
+        client, name="B", search_fund_id=other_fund["id"], acquired_on="2025-07-01"
+    )
+    director = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "R"})
+    ).json()
+    await seat(client, a["id"], director["id"], starts_at="2025-08-01", title="Chair")
+    await seat(client, b["id"], director["id"], starts_at="2025-08-01", title="Chair")
+
+    ok = await client.post(
+        "/api/operating-companies/bulk-exit",
+        json={
+            "organization_ids": [a["id"], b["id"], a["id"]],
+            "exited_on": "2026-02-01",
+            "end_operators": True,
+            "end_board_seats": True,
+        },
+    )
+    assert ok.status_code == 200, ok.text
+    # A repeated id is one company, not two.
+    assert ok.json()["updated_count"] == 2
+    assert await current_stage(client, first["id"]) == "exited_operator"
+    assert await current_stage(client, second["id"]) == "exited_operator"
+    for company in (a, b):
+        row = await company_row(client, company["id"])
+        assert row["status"] == "exited" and row["exited_on"] == "2026-02-01"
+        assert row["operators"] == []
+        seats = (await client.get(f"/api/organizations/{company['id']}/roles")).json()
+        assert [seat_row["ends_at"] for seat_row in seats] == ["2026-02-01"]
+
+
+async def test_bulk_exit_with_one_bad_date_changes_nothing_and_names_the_company(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    early = await add_company(
+        client, name="Early Co", search_fund_id=fund["id"], acquired_on="2025-06-01"
+    )
+    other_fund = await create_org(client, "Harbor", "search_fund")
+    late = await add_company(
+        client, name="Late Co", search_fund_id=other_fund["id"], acquired_on="2026-03-01"
+    )
+
+    refused = await client.post(
+        "/api/operating-companies/bulk-exit",
+        json={
+            "organization_ids": [early["id"], late["id"]],
+            "exited_on": "2026-01-01",
+            "end_operators": True,
+        },
+    )
+    assert refused.status_code == 422
+    assert "Late Co" in refused.json()["detail"]
+    assert "before the company was acquired" in refused.json()["detail"]
+    assert {c["name"]: c["status"] for c in await list_all(client)} == {
+        "Early Co": "active",
+        "Late Co": "active",
+    }
+    assert await current_stage(client, searcher["id"]) == "operator"
+
+    # A seat that started after the exit date stops the whole batch as well.
+    director = (
+        await client.post("/api/people", json={"first_name": "Di", "last_name": "R"})
+    ).json()
+    await seat(client, late["id"], director["id"], starts_at="2026-03-05")
+    seat_refused = await client.post(
+        "/api/operating-companies/bulk-exit",
+        json={
+            "organization_ids": [early["id"], late["id"]],
+            "exited_on": "2026-03-02",
+            "end_operators": True,
+            "end_board_seats": True,
+        },
+    )
+    assert seat_refused.status_code == 422
+    assert {c["name"]: c["status"] for c in await list_all(client)} == {
+        "Early Co": "active",
+        "Late Co": "active",
+    }
+    assert await current_stage(client, searcher["id"]) == "operator"
+
+
+async def test_bulk_exit_names_an_already_exited_company_in_a_mixed_selection(
+    client: AsyncClient,
+) -> None:
+    done = await add_company(client, name="Done Co")
+    assert (await exit_company(client, done["id"], exited_on="2026-01-01")).status_code == 200
+    live = await add_company(client, name="Live Co")
+
+    refused = await client.post(
+        "/api/operating-companies/bulk-exit",
+        json={"organization_ids": [live["id"], done["id"]], "exited_on": "2026-02-01"},
+    )
+    assert refused.status_code == 409
+    assert "Done Co has already exited" in refused.json()["detail"]
+    states = {c["name"]: (c["status"], c["exited_on"]) for c in await list_all(client)}
+    assert states == {"Done Co": ("exited", "2026-01-01"), "Live Co": ("active", None)}
+
+
+async def test_bulk_delete_is_all_or_nothing_and_ignores_other_organization_types(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    in_use = await add_company(
+        client, name="In Use", search_fund_id=fund["id"], acquired_on="2025-06-01"
+    )
+    free = await add_company(client, name="Free")
+    path = "/api/operating-companies/bulk"
+
+    # The operator still points at "In Use", so nothing at all is deleted.
+    blocked = await client.request(
+        "DELETE", path, json={"organization_ids": [free["id"], in_use["id"]]}
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert {c["name"] for c in await list_all(client)} == {"Free", "In Use"}
+    assert await current_stage(client, searcher["id"]) == "operator"
+
+    # Ids that are not operating companies (here a search fund) are skipped, not deleted.
+    ok = await client.request("DELETE", path, json={"organization_ids": [free["id"], fund["id"]]})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["deleted_count"] == 1
+    assert {c["name"] for c in await list_all(client)} == {"In Use"}
+    assert (await client.get(f"/api/search-funds/{fund['id']}")).status_code == 200
 
 
 async def list_all(client: AsyncClient) -> list[dict]:
@@ -1585,3 +1739,83 @@ async def test_restoring_roles_leaves_people_who_moved_on_alone(client: AsyncCli
         "exited_operator",
         "searcher",
     ]
+
+
+async def test_bulk_reactivate_restores_roles_on_every_company(client: AsyncClient) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    other_fund = await create_org(client, "Harbor", "search_fund")
+    first_searcher = await create_searcher(client, fund["id"], first="Ann")
+    second_searcher = await create_searcher(client, other_fund["id"], first="Bea")
+    first = await add_company(
+        client, name="First Co", search_fund_id=fund["id"], acquired_on="2025-09-01"
+    )
+    second = await add_company(
+        client, name="Second Co", search_fund_id=other_fund["id"], acquired_on="2025-09-01"
+    )
+    for company in (first, second):
+        await exit_company(client, company["id"], exited_on="2026-03-01", end_operators=True)
+    assert await current_stage(client, first_searcher["id"]) == "exited_operator"
+
+    back = await client.post(
+        "/api/operating-companies/bulk-reactivate",
+        json={"organization_ids": [first["id"], second["id"]], "restore_roles": True},
+    )
+
+    assert back.status_code == 200, back.text
+    assert back.json()["updated_count"] == 2
+    assert {c["status"] for c in await list_all(client)} == {"active"}
+    assert await current_stage(client, first_searcher["id"]) == "operator"
+    assert await current_stage(client, second_searcher["id"]) == "operator"
+
+
+async def test_bulk_reactivate_without_restoring_roles_keeps_exited_operators(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
+    await exit_company(client, company["id"], exited_on="2026-03-01", end_operators=True)
+
+    back = await client.post(
+        "/api/operating-companies/bulk-reactivate", json={"organization_ids": [company["id"]]}
+    )
+
+    assert back.status_code == 200, back.text
+    assert (await company_row(client, company["id"]))["status"] == "active"
+    assert await current_stage(client, searcher["id"]) == "exited_operator"
+
+
+async def test_bulk_reactivate_with_an_active_company_changes_nothing_and_names_it(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit", "search_fund")
+    searcher = await create_searcher(client, fund["id"])
+    done = await add_company(
+        client, name="Done Co", search_fund_id=fund["id"], acquired_on="2025-09-01"
+    )
+    await exit_company(client, done["id"], exited_on="2026-03-01", end_operators=True)
+    live = await add_company(client, name="Live Co")
+
+    refused = await client.post(
+        "/api/operating-companies/bulk-reactivate",
+        json={"organization_ids": [done["id"], live["id"]], "restore_roles": True},
+    )
+
+    assert refused.status_code == 409
+    assert "Live Co has not exited" in refused.json()["detail"]
+    states = {c["name"]: c["status"] for c in await list_all(client)}
+    assert states == {"Done Co": "exited", "Live Co": "active"}
+    assert await current_stage(client, searcher["id"]) == "exited_operator"
+
+
+async def test_bulk_reactivate_rejects_unknown_ids_and_empty_selections(
+    client: AsyncClient,
+) -> None:
+    company = await add_company(client)
+    path = "/api/operating-companies/bulk-reactivate"
+
+    missing = await client.post(
+        path, json={"organization_ids": [company["id"], "00000000-0000-0000-0000-000000000000"]}
+    )
+    assert missing.status_code == 404
+    assert (await client.post(path, json={"organization_ids": []})).status_code == 422
