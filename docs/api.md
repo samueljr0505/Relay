@@ -503,6 +503,79 @@ point at a fund, nothing is deleted and the response is `409` naming the fund; a
 is all-or-nothing. A fund's operating company is kept and unlinked. Ids that are not search
 funds are ignored.
 
+## Operating companies
+
+An operating company is an organization of type `operating_company`; every route below is keyed
+by its **organization id**. Errors from the lifecycle rules carry a plain-language `detail` that
+names the company. Bulk routes take `organization_ids` (1 to 100) and are **all or nothing**: if
+any company is refused, the transaction is rolled back and nothing changes. When more than one
+company is selected, the error names the one that stopped the batch. An unknown id is a `404`.
+
+```http
+GET    /api/operating-companies
+GET    /api/operating-companies/sectors
+POST   /api/operating-companies
+PATCH  /api/operating-companies/{organization_id}/acquisition
+DELETE /api/operating-companies/{organization_id}/acquisition
+POST   /api/operating-companies/{organization_id}/exit
+PATCH  /api/operating-companies/{organization_id}/exit
+POST   /api/operating-companies/{organization_id}/reactivate
+GET    /api/operating-companies/{organization_id}/operators
+POST   /api/operating-companies/{organization_id}/operators
+PATCH  /api/operating-companies/{organization_id}/operator-periods/{period_id}
+GET    /api/operating-companies/{organization_id}/timeline
+GET    /api/operating-companies/{organization_id}/opportunities
+POST   /api/operating-companies/bulk-exit
+POST   /api/operating-companies/bulk-reactivate
+PATCH  /api/operating-companies/bulk
+DELETE /api/operating-companies/bulk
+```
+
+### Exit and reactivate
+
+A company's status is changed only through these events, never by editing it, so its history
+and its operators and board seats stay consistent. (`PATCH /api/organizations/{id}` answers
+`409` if it is asked to move an operating company to or from `exited`.)
+
+`POST .../exit` marks the company exited:
+
+```json
+{"exited_on": "2026-03-01", "end_operators": true, "end_board_seats": true, "actor_id": null}
+```
+
+`exited_on` may be `null` when the date is not known (it can be filled in later with
+`PATCH .../exit`). `end_operators` moves the current operators to Former Operator;
+`end_board_seats` closes the open board seats and needs a date. A date in the future, before the
+acquisition, or before a seat started is `422`; a company that has already exited is `409`.
+
+`POST .../reactivate` puts an exited company back to Active and clears the exit date. The body
+is optional:
+
+```json
+{"restore_roles": true, "actor_id": null}
+```
+
+With `restore_roles`, what the exit itself ended is reversed: operators who left with the company
+go back to Operator (the exit is removed from their history with the usual correction record)
+and board seats that ended on the exit date reopen. People who had already left on their own, or
+have since moved on, are left as they are. Without it, ended roles keep their history. A company
+that has not exited is `409`.
+
+### Bulk routes
+
+| Route | Body | Result |
+| --- | --- | --- |
+| `POST /bulk-exit` | the exit body above plus `organization_ids` | `{"updated_count": n}` |
+| `POST /bulk-reactivate` | the reactivate body above plus `organization_ids` | `{"updated_count": n}` |
+| `PATCH /bulk` | `{"organization_ids": [...], "sector": "Healthcare"}` (`null` clears it) | `{"updated_count": n}` |
+| `DELETE /bulk` | `{"organization_ids": [...]}` | `{"deleted_count": n}` |
+
+`bulk-exit` refuses the whole selection if any company has already exited or any date is
+invalid; `bulk-reactivate` refuses it if any company has not exited. `PATCH /bulk` validates the
+sector against `GET /operating-companies/sectors` (`422`). `DELETE /bulk` deletes nothing and
+answers `409` if any company is still referenced by people, investments, roles or ownership; ids
+that are not operating companies are ignored.
+
 ## Team members
 
 ```http

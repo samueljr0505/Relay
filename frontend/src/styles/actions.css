@@ -19,6 +19,15 @@
   background: var(--surface-low);
 }
 
+.light-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.light-action:disabled:hover {
+  background: #fff;
+}
+
 .dark-action {
   align-items: center;
   background: #050505;

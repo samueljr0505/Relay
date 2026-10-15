@@ -197,6 +197,11 @@
   background: #ffe3dc;
 }
 
+.confirm :global(.dark-action) {
+  height: 34px;
+  justify-content: center;
+}
+
 @media (max-width: 720px) {
   .wide {
     width: 94vw;

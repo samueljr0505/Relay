@@ -16,27 +16,27 @@ import { CompanyFilterMenu } from "@/components/company-filter-menu";
 import {
   COMPANY_TAB_FILTERS,
   CompanyFilters,
-  DeleteKind,
   FUND_TAB_FILTERS,
   MenuName,
   NO_COMPANY_FILTERS,
   PEOPLE_SORTABLE_COLUMNS,
   PEOPLE_TAB_STAGES,
-  PEOPLE_TAB_COLUMNS,
   PINNED_COLUMN_INDEX,
   Row,
   View,
-  bulkDeleteMessage,
   companyRow,
   compareCompanyRows,
   compareFundRows,
   configs,
-  deleteOneMessage,
-  fundCompaniesNote,
   fundRow,
   personRow,
 } from "@/components/crm-workspace-model";
 import { useIdSelection } from "@/lib/use-id-selection";
+import { CompanySelectionBar } from "@/components/company-selection-bar";
+import { useColumnSort } from "@/components/use-column-sort";
+import { useColumnVisibility } from "@/components/use-column-visibility";
+import { useCompanyFilterOptions } from "@/components/use-company-filter-options";
+import { useDeleteFlow } from "@/components/use-delete-flow";
 import Dropdown, { MenuHeading, MenuItem } from "@/components/dropdown";
 import LifecycleModal from "@/components/lifecycle-modal";
 import SearchFundModal from "@/components/search-fund-modal";
@@ -55,7 +55,7 @@ import { fetchPerson, fetchTeamMembers, PeopleSort } from "@/features/people/api
 import { PersonRecord, TeamMember } from "@/features/people/types";
 import { useSearchFunds } from "@/features/search-funds/use-search-funds";
 import { SearchFundRecord } from "@/features/search-funds/types";
-import { useActingTeamMember, useOperatingCompanyColumnPreference, usePeopleColumnPreference, useSearchFundColumnPreference } from "@/features/people/view-preferences";
+import { useActingTeamMember } from "@/features/people/view-preferences";
 import { useWorkspaceName } from "@/features/workspace/workspace-context";
 import { withFirmName } from "@/features/workspace/labels";
 import { cx } from "@/lib/cx";
@@ -84,12 +84,9 @@ export default function CrmWorkspace() {
   const [lifecycleStage, setLifecycleStage] = useState("");
   const [missingDatesOnly, setMissingDatesOnly] = useState(false);
   const [fundsTabIndex, setFundsTabIndex] = useState(0);
-  const [fundsSortColumn, setFundsSortColumn] = useState("Launch date");
-  const [fundsSortDirection, setFundsSortDirection] = useState<"asc" | "desc">("desc");
+  const fundsSort = useColumnSort("Launch date", "desc", "Launch date");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const people = useIdSelection();
-  const [pendingDelete, setPendingDelete] = useState<{ kind: DeleteKind; ids: string[]; message: string } | null>(null);
-  const [deleteError, setDeleteError] = useState("");
   const [fundsPageRaw, setFundsPage] = useState(1);
   const [fundsPageSize, setFundsPageSize] = useState<number>(PEOPLE_PAGE_SIZE);
   const funds = useIdSelection();
@@ -99,8 +96,6 @@ export default function CrmWorkspace() {
   const [peopleSort, setPeopleSort] = useState<PeopleSort>("newest");
   const [peoplePageSize, setPeoplePageSize] = useState<number>(PEOPLE_PAGE_SIZE);
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
-  const [visiblePeopleColumns, setVisiblePeopleColumns] = usePeopleColumnPreference(configs.people.columns);
-  const [visibleFundColumns, setVisibleFundColumns] = useSearchFundColumnPreference(configs.funds.columns);
   const workspaceName = useWorkspaceName();
   const config = useMemo(() => {
     const base = configs[view];
@@ -112,36 +107,14 @@ export default function CrmWorkspace() {
   const { items: companyRecords, loaded: companiesLoaded, error: companiesError, remove: removeCompanies, refresh: refreshCompanies } = useOperatingCompanies();
   const companyRows = useMemo(() => companyRecords.map(companyRow), [companyRecords]);
   const [openCompanyId, setOpenCompanyId] = useState<string | null>(null);
-  const [companiesSortColumn, setCompaniesSortColumn] = useState("Company name");
-  const [companiesSortDirection, setCompaniesSortDirection] = useState<"asc" | "desc">("asc");
+  const companiesSort = useColumnSort("Company name", "asc", "Acquired on");
   const [companyFilters, setCompanyFilters] = useState<CompanyFilters>(NO_COMPANY_FILTERS);
-  const activeCompanyFilterCount = Object.values(companyFilters).filter(Boolean).length;
-  const companyFundOptions = useMemo(
-    () => Array.from(new Map(companyRecords.flatMap((company) => company.parent_organization_id && company.parent_organization_name ? [[company.parent_organization_id, company.parent_organization_name] as const] : [])).entries()).sort((a, b) => a[1].localeCompare(b[1])),
-    [companyRecords],
-  );
-  const companySectorOptions = useMemo(
-    () => Array.from(new Set(companyRecords.flatMap((company) => company.industry ? [company.industry] : []))).sort((a, b) => a.localeCompare(b)),
-    [companyRecords],
-  );
-  const companyInvestorOptions = useMemo(
-    () => Array.from(new Set(companyRecords.flatMap((company) => company.investors))).sort((a, b) => a.localeCompare(b)),
-    [companyRecords],
-  );
-  const companyFilterMatches = useMemo(() => new Set(companyRecords.filter((company) => {
-    if (companyFilters.fund === "none" ? company.parent_organization_id : companyFilters.fund && company.parent_organization_id !== companyFilters.fund) return false;
-    if (companyFilters.sector && company.industry !== companyFilters.sector) return false;
-    if (companyFilters.operators === "with" && company.operators.length === 0) return false;
-    if (companyFilters.operators === "without" && company.operators.length > 0) return false;
-    if (companyFilters.investor === "none" ? company.investors.length > 0 : companyFilters.investor === "any" ? company.investors.length === 0 : companyFilters.investor && !company.investors.includes(companyFilters.investor)) return false;
-    return true;
-  }).map((company) => company.organization_id)), [companyRecords, companyFilters]);
+  const { fundOptions: companyFundOptions, sectorOptions: companySectorOptions, investorOptions: companyInvestorOptions, matchingIds: companyFilterMatches, activeCount: activeCompanyFilterCount } = useCompanyFilterOptions(companyRecords, companyFilters);
   const companies = useIdSelection();
   const [addCompanyOpen, setAddCompanyOpen] = useState(false);
   const [bulkExitOpen, setBulkExitOpen] = useState(false);
   const [bulkSectorOpen, setBulkSectorOpen] = useState(false);
   const [bulkReactivateOpen, setBulkReactivateOpen] = useState(false);
-  const [visibleCompanyColumns, setVisibleCompanyColumns] = useOperatingCompanyColumnPreference(configs.companies.columns);
   const [editingCompanyOrg, setEditingCompanyOrg] = useState<OrganizationRecord | null>(null);
   const openCompany = view === "companies" && openCompanyId ? companyRecords.find((company) => company.organization_id === openCompanyId) : undefined;
   const searchFundsByOrgId = useMemo(() => new Map(fundRecords.map((fund) => [fund.organization_id, fund])), [fundRecords]);
@@ -152,6 +125,17 @@ export default function CrmWorkspace() {
     ? peopleRecords?.find((person) => person.id === openPersonId) ?? (openPersonFallback?.id === openPersonId ? openPersonFallback : undefined)
     : undefined;
   const openFund = view === "funds" && openFundId ? fundRecords.find((fund) => fund.organization_id === openFundId) : undefined;
+  const { pendingDelete, deleteError, cancelDelete, confirmDelete, deleteSelected, deleteOnePerson, deleteOneFund, deleteOneCompany } = useDeleteFlow({
+    selections: { people, funds, companies },
+    remove: { people: removePeople, funds: removeSearchFunds, companies: removeCompanies },
+    fundRecords,
+    onDeleted: (kind, ids) => {
+      const closeIfDeleted = (current: string | null) => (current && ids.includes(current) ? null : current);
+      if (kind === "funds") setOpenFundId(closeIfDeleted);
+      else if (kind === "companies") setOpenCompanyId(closeIfDeleted);
+      else setOpenPersonId(closeIfDeleted);
+    },
+  });
 
   // Restore a deep link (?person=<id>, ?fund=<id> or ?company=<id>) on first load, e.g. from a copied link. This
   // has to run after mount (the URL isn't known during server rendering), so it syncs from
@@ -206,10 +190,10 @@ export default function CrmWorkspace() {
       if (view === "companies" && !companyFilterMatches.has(row.id ?? "")) return false;
       return `${row.name} ${row.values.join(" ")} ${row.searchText ?? ""}`.toLowerCase().includes(query.toLowerCase());
     });
-    if (view === "companies") return [...matched].sort((a, b) => compareCompanyRows(a, b, companiesSortColumn, companiesSortDirection));
+    if (view === "companies") return [...matched].sort((a, b) => compareCompanyRows(a, b, companiesSort.column, companiesSort.direction));
     if (view !== "funds") return matched;
-    return [...matched].sort((a, b) => compareFundRows(a, b, fundsSortColumn, fundsSortDirection));
-  }, [peopleRows, fundRows, companyRows, companyFilterMatches, query, view, fundsTabIndex, fundsSortColumn, fundsSortDirection, companiesSortColumn, companiesSortDirection]);
+    return [...matched].sort((a, b) => compareFundRows(a, b, fundsSort.column, fundsSort.direction));
+  }, [peopleRows, fundRows, companyRows, companyFilterMatches, query, view, fundsTabIndex, fundsSort.column, fundsSort.direction, companiesSort.column, companiesSort.direction]);
   const navigation = [{ view: "people" as const, label: "People", icon: "users" as const }, { view: "funds" as const, label: "Search Funds", icon: "clock" as const }, { view: "companies" as const, label: "Operating Companies", icon: "building" as const }];
   const peopleCountLabel = peopleTotal.toLocaleString();
   // The "All" tab's count must stay the grand total regardless of which tab is selected — summing
@@ -231,91 +215,9 @@ export default function CrmWorkspace() {
   const footerTotal = view === "people" ? peopleCountLabel : filteredRows.length.toLocaleString();
   function goToPage(page: number) { if (view === "people") setPeoplePage(page); else setFundsPage(page); }
   function changePageSize(size: number) { if (view === "people") { setPeoplePageSize(size); setPeoplePage(1); } else { setFundsPageSize(size); setFundsPage(1); } }
-  function requestDelete(kind: DeleteKind, ids: string[], message: string) {
-    setDeleteError("");
-    setPendingDelete({ kind, ids, message });
-  }
-  function deleteSelected() {
-    if (people.ids.length) requestDelete("people", people.ids, bulkDeleteMessage("people", people.ids.length));
-  }
-  function deleteSelectedFunds() {
-    if (funds.ids.length) requestDelete("funds", funds.ids, bulkDeleteMessage("funds", funds.ids.length));
-  }
-  function deleteSelectedCompanies() {
-    if (companies.ids.length) requestDelete("companies", companies.ids, bulkDeleteMessage("companies", companies.ids.length));
-  }
-  function deleteOne(personId: string, name: string) {
-    requestDelete("people", [personId], deleteOneMessage(name));
-  }
-  function deleteOneFund(organizationId: string, name: string) {
-    const portfolio = fundRecords.find((fund) => fund.organization_id === organizationId)?.portfolio_companies ?? [];
-    requestDelete("funds", [organizationId], deleteOneMessage(name, fundCompaniesNote(portfolio.map((company) => company.name))));
-  }
-  function deleteOneCompany(organizationId: string, name: string) {
-    requestDelete("companies", [organizationId], deleteOneMessage(name));
-  }
-  async function confirmDelete() {
-    if (!pendingDelete) return;
-    setDeleteError("");
-    try {
-      if (pendingDelete.kind === "funds") {
-        await removeSearchFunds(pendingDelete.ids);
-        funds.drop(pendingDelete.ids);
-        setOpenFundId((current) => (current && pendingDelete.ids.includes(current) ? null : current));
-        showToast(pendingDelete.ids.length > 1 ? "Search funds deleted." : "Search fund deleted.");
-      } else if (pendingDelete.kind === "companies") {
-        await removeCompanies(pendingDelete.ids);
-        companies.drop(pendingDelete.ids);
-        setOpenCompanyId((current) => (current && pendingDelete.ids.includes(current) ? null : current));
-        showToast(pendingDelete.ids.length > 1 ? "Operating companies deleted." : "Operating company deleted.");
-      } else {
-        await removePeople(pendingDelete.ids);
-        people.drop(pendingDelete.ids);
-        setOpenPersonId((current) => (current && pendingDelete.ids.includes(current) ? null : current));
-        showToast(pendingDelete.ids.length > 1 ? "People deleted." : "Person deleted.");
-      }
-      setPendingDelete(null);
-    } catch (error) {
-      // Stay open so the reason (e.g. a fund that still has people linked) is visible.
-      setDeleteError(error instanceof Error ? error.message : "Could not delete.");
-    }
-  }
-  function toggleColumn(column: string) {
-    if (column === config.columns[PINNED_COLUMN_INDEX]) return;
-    // Re-add in the canonical order so toggling a column back does not reshuffle the table.
-    if (view === "people") setVisiblePeopleColumns(visiblePeopleColumns.includes(column) ? visiblePeopleColumns.filter((item) => item !== column) : configs.people.columns.filter((item) => item === column || visiblePeopleColumns.includes(item)));
-    else if (view === "companies") setVisibleCompanyColumns(visibleCompanyColumns.includes(column) ? visibleCompanyColumns.filter((item) => item !== column) : configs.companies.columns.filter((item) => item === column || visibleCompanyColumns.includes(item)));
-    else if (view === "funds") setVisibleFundColumns(visibleFundColumns.includes(column) ? visibleFundColumns.filter((item) => item !== column) : configs.funds.columns.filter((item) => item === column || visibleFundColumns.includes(item)));
-  }
-  const visiblePeopleColumnSet = useMemo(() => new Set(visiblePeopleColumns), [visiblePeopleColumns]);
-  const visibleFundColumnSet = useMemo(() => new Set(visibleFundColumns), [visibleFundColumns]);
-  const visibleCompanyColumnSet = useMemo(() => new Set(visibleCompanyColumns), [visibleCompanyColumns]);
-  const isColumnVisible = (index: number) => {
-    if (index === PINNED_COLUMN_INDEX) return true;
-    const column = config.columns[index];
-    if (view === "companies") return visibleCompanyColumnSet.has(column);
-    if (view === "people") {
-      // Each People tab prioritizes a different column set; a column not relevant to the active
-      // tab (e.g. Prospect Score outside Prospects, Fund Stage outside Searchers) stays hidden
-      // even if the user's column preference has it checked.
-      const allowedForTab = PEOPLE_TAB_COLUMNS[lifecycleStage] ?? PEOPLE_TAB_COLUMNS[""];
-      return allowedForTab.includes(column) && visiblePeopleColumnSet.has(column);
-    }
-    return visibleFundColumnSet.has(column);
-  };
-  const displayedColumns = config.columns.filter((_, index) => isColumnVisible(index));
+  const { isColumnVisible, toggleColumn, displayedColumns } = useColumnVisibility(view, config.columns, lifecycleStage);
   function toggleMenu(menu: MenuName) { setOpenMenu((current) => current === menu ? null : menu); }
   function closeMenu() { setOpenMenu(null); }
-  function toggleFundsSort(column: string) {
-    if (fundsSortColumn === column) { setFundsSortDirection((direction) => direction === "asc" ? "desc" : "asc"); return; }
-    setFundsSortColumn(column);
-    setFundsSortDirection(column === "Launch date" ? "desc" : "asc");
-  }
-  function toggleCompaniesSort(column: string) {
-    if (companiesSortColumn === column) { setCompaniesSortDirection((direction) => direction === "asc" ? "desc" : "asc"); return; }
-    setCompaniesSortColumn(column);
-    setCompaniesSortDirection(column === "Acquired on" ? "desc" : "asc");
-  }
   function changeCompanyFilters(next: Partial<CompanyFilters>) { setCompanyFilters((current) => ({ ...current, ...next })); setFundsPage(1); companies.clear(); }
   function togglePeopleSort(column: string) {
     const key = PEOPLE_SORTABLE_COLUMNS[column];
@@ -324,7 +226,7 @@ export default function CrmWorkspace() {
     setPeopleSort(next);
     setPeoplePage(1);
   }
-  const selectedCompaniesAllExited = companies.ids.length > 0 && companies.ids.every((id) => companyRecords.find((company) => company.organization_id === id)?.status === "exited");
+  const selectedExitedCount = companies.ids.filter((id) => companyRecords.find((company) => company.organization_id === id)?.status === "exited").length;
   const selectedIds = view === "people" ? people.ids : view === "funds" ? funds.ids : companies.ids;
   const pageIds = view === "people" ? peopleRecords.map((person) => person.id) : pageRows.flatMap((row) => (row.id ? [row.id] : []));
   const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
@@ -349,14 +251,14 @@ export default function CrmWorkspace() {
       const active = peopleSort.startsWith(`${key}_`);
       return { active, arrow: active ? (peopleSort.endsWith("_asc") ? "↑" : "↓") : "↕" };
     }
-    const [sortColumn, direction] = view === "funds" ? [fundsSortColumn, fundsSortDirection] : [companiesSortColumn, companiesSortDirection];
+    const [sortColumn, direction] = view === "funds" ? [fundsSort.column, fundsSort.direction] : [companiesSort.column, companiesSort.direction];
     const active = sortColumn === column;
     return { active, arrow: active ? (direction === "asc" ? "↑" : "↓") : "↕" };
   }
   function sortBy(column: string) {
     if (view === "people") togglePeopleSort(column);
-    else if (view === "funds") toggleFundsSort(column);
-    else toggleCompaniesSort(column);
+    else if (view === "funds") fundsSort.toggle(column);
+    else companiesSort.toggle(column);
   }
   function renderCell(row: Row, value: string, column: string): ReactNode {
     if (view === "people") {
@@ -374,7 +276,7 @@ export default function CrmWorkspace() {
         aria-label={`Delete ${row.name}`}
         onClick={() => {
           close();
-          if (view === "people") deleteOne(id, row.name);
+          if (view === "people") deleteOnePerson(id, row.name);
           else if (view === "funds") deleteOneFund(id, row.name);
           else deleteOneCompany(id, row.name);
         }}
@@ -454,7 +356,7 @@ export default function CrmWorkspace() {
           onBack={() => setOpenPersonId(null)}
           onEdit={(personId) => setEditPersonId(personId)}
           onRecordLifecycleEvent={(personId) => setStagePersonId(personId)}
-          onDelete={(personId) => deleteOne(personId, `${openPerson.first_name} ${openPerson.last_name}`)}
+          onDelete={(personId) => deleteOnePerson(personId, `${openPerson.first_name} ${openPerson.last_name}`)}
           onOpenSearchFund={(organizationId) => { setView("funds"); setOpenFundId(organizationId); }}
           onPersonChanged={replacePerson}
         />
@@ -535,15 +437,16 @@ export default function CrmWorkspace() {
             />
           )}
           {view === "companies" && companies.ids.length > 0 ? (
-            <div className={styles.selectionActions}>
-              <button type="button" className="light-action" onClick={() => setBulkSectorOpen(true)}>Set Sector</button>
-              {selectedCompaniesAllExited
-                ? <button type="button" className="light-action" onClick={() => setBulkReactivateOpen(true)}>Reactivate</button>
-                : <button type="button" className="light-action" onClick={() => setBulkExitOpen(true)}>Mark as Exited</button>}
-              <button type="button" className="danger-action" onClick={deleteSelectedCompanies}>Delete {companies.ids.length}</button>
-            </div>
+            <CompanySelectionBar
+              selectedCount={companies.ids.length}
+              exitedCount={selectedExitedCount}
+              onSetSector={() => setBulkSectorOpen(true)}
+              onExit={() => setBulkExitOpen(true)}
+              onReactivate={() => setBulkReactivateOpen(true)}
+              onDelete={() => deleteSelected("companies")}
+            />
           ) : view !== "companies" && selectedIds.length > 0 && (
-            <button type="button" className="danger-action" onClick={view === "people" ? deleteSelected : deleteSelectedFunds}>Delete {selectedIds.length}</button>
+            <button type="button" className="danger-action" onClick={() => deleteSelected(view === "people" ? "people" : "funds")}>Delete {selectedIds.length}</button>
           )}
         </div>
         {viewError && <p className={form.formError}>{viewError}</p>}
@@ -582,7 +485,7 @@ export default function CrmWorkspace() {
     {bulkReactivateOpen && <ReactivateCompanyDialog companyIds={companies.ids} companyName={companyRecords.find((company) => company.organization_id === companies.ids[0])?.name ?? "This company"} actorId={actingTeamMemberId} onClose={() => setBulkReactivateOpen(false)} onReactivated={() => { refreshCompanies(); companies.clear(); showToast(companies.ids.length === 1 ? "Company reactivated." : "Companies reactivated."); }} />}
     {bulkSectorOpen && <SetSectorModal companyIds={companies.ids} onClose={() => setBulkSectorOpen(false)} onSaved={(count) => { refreshCompanies(); companies.clear(); showToast(`Sector updated on ${count} ${count === 1 ? "company" : "companies"}.`); }} />}
     {addCompanyOpen && <AddOperatingCompanyModal funds={fundRecords} onClose={() => setAddCompanyOpen(false)} onCreated={() => { refreshCompanies(); refreshSearchFunds(); }} />}
-    {pendingDelete && <ConfirmDialog error={deleteError} onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete}>{pendingDelete.message}</ConfirmDialog>}
+    {pendingDelete && <ConfirmDialog error={deleteError} onCancel={cancelDelete} onConfirm={confirmDelete}>{pendingDelete.message}</ConfirmDialog>}
     {stagePerson && <LifecycleModal person={stagePerson} onClose={() => setStagePersonId(null)} onChanged={(person) => { applyStageChange(person); showToast("Stage updated."); }} />}
     {fundModal && <SearchFundModal key={fundModal.fund?.organization_id ?? "new"} fund={fundModal.fund} existingFunds={fundRecords} onClose={() => setFundModal(null)} onSave={saveSearchFund} onFundChanged={refreshSearchFunds} onViewExisting={(organizationId) => { setFundModal(null); setView("funds"); setOpenFundId(organizationId); }} />}
     {addPersonOpen && <AddPersonModal onClose={() => setAddPersonOpen(false)} onCreated={(person) => addPerson(person)} />}
