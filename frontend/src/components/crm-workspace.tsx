@@ -274,6 +274,7 @@ export default function CrmWorkspace() {
   const [openPersonFallback, setOpenPersonFallback] = useState<PersonRecord | null>(null);
   const [openFundId, setOpenFundId] = useState<string | null>(null);
   const [lifecycleStage, setLifecycleStage] = useState("");
+  const [missingDatesOnly, setMissingDatesOnly] = useState(false);
   const [fundsTabIndex, setFundsTabIndex] = useState(0);
   const [fundsSortColumn, setFundsSortColumn] = useState("Launch date");
   const [fundsSortDirection, setFundsSortDirection] = useState<"asc" | "desc">("desc");
@@ -298,7 +299,7 @@ export default function CrmWorkspace() {
     const base = configs[view];
     return { ...base, tabs: base.tabs.map((tab) => withFirmName(tab, workspaceName)) };
   }, [view, workspaceName]);
-  const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, add: addPerson, remove: removePeople, replace: replacePerson, applyStageChange, error: peopleError } = usePeople(query, lifecycleStage, peopleSort, peoplePageSize);
+  const { items: peopleRecords, total: peopleTotal, lifecycle_counts: lifecycleCounts, page: peoplePage, has_next: peopleHasNext, setPage: setPeoplePage, add: addPerson, remove: removePeople, replace: replacePerson, applyStageChange, error: peopleError } = usePeople(query, lifecycleStage, peopleSort, peoplePageSize, missingDatesOnly);
   const { items: fundRecords, error: fundsError, save: saveSearchFund, remove: removeSearchFunds, refresh: refreshSearchFunds } = useSearchFunds();
   const fundRows = useMemo(() => fundRecords.map(fundRow), [fundRecords]);
   const { items: companyRecords, loaded: companiesLoaded, error: companiesError, remove: removeCompanies, refresh: refreshCompanies } = useOperatingCompanies();
@@ -547,9 +548,13 @@ export default function CrmWorkspace() {
       <div className={styles.tabsBand}>{config.tabs.map((tab, index) => { const stage = view === "people" ? (["", "prospect", "searcher", "operator", "exited_operator"] as const)[index] : ""; const active = view === "people" ? lifecycleStage === stage : (view === "funds" || view === "companies") ? index === fundsTabIndex : index === 0; const count = view === "people" ? (index === 0 ? peopleAllCountLabel : (lifecycleCounts[stage] ?? 0).toLocaleString()) : view === "funds" ? String(fundRows.filter(FUND_TAB_FILTERS[index]).length) : view === "companies" ? String(companyRows.filter(COMPANY_TAB_FILTERS[index]).length) : config.count; return <button key={tab} className={active ? styles.selected : undefined} onClick={() => { if (view === "people") { setLifecycleStage(stage); setPeoplePage(1); } else if (view === "funds" || view === "companies") { setFundsTabIndex(index); setFundsPage(1); if (view === "companies") setSelectedCompanyIds([]); } }}>{tab}<span>{count}</span></button>; })}</div>
       <div className={styles.controlRow}><label className={styles.tableSearch}><Icon name="search" /><input value={query} onChange={(event) => { setQuery(event.target.value); if (view === "people") { setPeoplePage(1); setSelectedPersonIds([]); } else if (view === "funds") { setFundsPage(1); setSelectedFundIds([]); } else if (view === "companies") { setFundsPage(1); setSelectedCompanyIds([]); } }} placeholder={config.placeholder} /></label>
         {(view === "people" || view === "funds" || view === "companies") &&
-          <Dropdown open={openMenu === "filter"} onToggle={() => toggleMenu("filter")} onDismiss={closeMenu} menuClassName={styles.columnMenu} label={<><Icon name={view === "companies" ? "layout" : "filter"} />{view === "companies" ? "Columns" : "Filter"} <b>{displayedColumns.length}/{config.columns.length}</b></>}>
+          <Dropdown open={openMenu === "filter"} onToggle={() => toggleMenu("filter")} onDismiss={closeMenu} menuClassName={styles.columnMenu} label={<><Icon name={view === "companies" ? "layout" : "filter"} />{view === "companies" ? "Columns" : "Filter"} <b>{displayedColumns.length}/{config.columns.length}</b>{view === "people" && missingDatesOnly && <b>Unknown dates</b>}</>}>
               <MenuHeading>Visible columns</MenuHeading>
               {config.columns.map((column, index) => <label key={column}><input type="checkbox" checked={isColumnVisible(index)} disabled={index === PINNED_COLUMN_INDEX} onChange={() => toggleColumn(column)} />{column}{index === PINNED_COLUMN_INDEX && <small>Pinned</small>}</label>)}
+              {view === "people" && <>
+                <MenuHeading>Show only</MenuHeading>
+                <label><input type="checkbox" checked={missingDatesOnly} onChange={(event) => { setMissingDatesOnly(event.target.checked); setPeoplePage(1); setSelectedPersonIds([]); }} />Unknown stage dates</label>
+              </>}
             </Dropdown>}
         {view === "companies" &&
           <Dropdown open={openMenu === "company-filters"} onToggle={() => toggleMenu("company-filters")} onDismiss={closeMenu} menuClassName={styles.filterMenu} label={<><Icon name="filter" />Filter{activeCompanyFilterCount > 0 && <b>{activeCompanyFilterCount}</b>}</>}>

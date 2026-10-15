@@ -20,7 +20,9 @@ function lastPageFor(total: number, pageSize: number) {
 }
 
 /** Mirrors the backend list filters so an optimistic insert only happens when the record belongs in the current view. */
-function matchesActiveFilters(person: PersonRecord, query: string, lifecycleStage: string) {
+function matchesActiveFilters(person: PersonRecord, query: string, lifecycleStage: string, missingDates: boolean) {
+  // Whether a new person has unknown stage dates is for the server to say.
+  if (missingDates) return false;
   if (lifecycleStage && person.lifecycle_stage !== lifecycleStage) return false;
   const search = query.trim().toLowerCase();
   if (!search) return true;
@@ -29,7 +31,7 @@ function matchesActiveFilters(person: PersonRecord, query: string, lifecycleStag
   );
 }
 
-export function usePeople(query: string, lifecycleStage: string, sort: PeopleSort, pageSize: number = PEOPLE_PAGE_SIZE) {
+export function usePeople(query: string, lifecycleStage: string, sort: PeopleSort, pageSize: number = PEOPLE_PAGE_SIZE, missingDates = false) {
   const [response, setResponse] = useState<PeopleResponse>(EMPTY_RESPONSE);
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
@@ -37,7 +39,7 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchPeople(page, pageSize, query, lifecycleStage, sort, controller.signal)
+    fetchPeople(page, pageSize, query, lifecycleStage, sort, controller.signal, missingDates)
       .then((next) => {
         setResponse(next);
         setError("");
@@ -46,7 +48,7 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
         if (reason instanceof Error && reason.name !== "AbortError") setError(reason.message);
       });
     return () => controller.abort();
-  }, [lifecycleStage, page, pageSize, query, refreshToken, sort]);
+  }, [lifecycleStage, missingDates, page, pageSize, query, refreshToken, sort]);
 
   function refresh() {
     setRefreshToken((token) => token + 1);
@@ -62,7 +64,7 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
    * on (which refetches) or refreshes the facet counts.
    */
   function add(person: PersonRecord) {
-    if (!matchesActiveFilters(person, query, lifecycleStage)) {
+    if (!matchesActiveFilters(person, query, lifecycleStage, missingDates)) {
       refresh();
       return;
     }

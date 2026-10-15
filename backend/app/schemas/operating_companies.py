@@ -71,6 +71,15 @@ class ExitDateUpdate(BaseModel):
     exited_on: date
 
 
+class OperatingCompanyReactivateRequest(BaseModel):
+    """Puts an exited company back to Active."""
+
+    # Also reverse what the exit ended: its operators go back to Operator and the board seats
+    # that ended with it reopen. Roles that ended any other way are left alone.
+    restore_roles: bool = False
+    actor_id: UUID | None = None
+
+
 class AcquisitionDateUpdate(BaseModel):
     """Records or corrects the date a company was acquired."""
 

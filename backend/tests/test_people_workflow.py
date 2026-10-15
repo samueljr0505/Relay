@@ -142,3 +142,39 @@ async def test_an_exited_operator_does_not_pass_their_exit_date_off_as_the_acqui
         ("exited_operator", "2026-09-15", None),
     ]
     assert await acquisition_dates(client, fund, company) == (None, None)
+
+
+async def test_people_can_be_filtered_to_those_with_unknown_stage_dates(
+    client: AsyncClient,
+) -> None:
+    fund = await create_org(client, "Summit Search", "search_fund")
+    await create_person(client, "Prospect", lifecycle={"stage": "prospect"})
+    known = await create_person(client, "Dated", lifecycle={"stage": "prospect"})
+    unknown = await create_person(client, "Unknown", lifecycle={"stage": "prospect"})
+    for person, body in (
+        (known, {"effective_on": "2025-01-15"}),
+        (unknown, {"date_unknown": True}),
+    ):
+        moved = await client.post(
+            f"/api/people/{person['id']}/lifecycle/transitions",
+            json={"stage": "searcher", "organization_id": fund, **body},
+        )
+        assert moved.status_code == 201, moved.text
+
+    response = await client.get("/api/people", params={"missing_dates": True})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    # A prospect never has a start date, by design, so only the searcher with an unknown date shows.
+    assert [person["first_name"] for person in body["items"]] == ["Unknown"]
+    assert body["total"] == 1
+    assert body["lifecycle_counts"] == {"searcher": 1}
+
+    # It combines with the stage tabs and search.
+    assert (
+        await client.get(
+            "/api/people", params={"missing_dates": True, "lifecycle_stage": "operator"}
+        )
+    ).json()["total"] == 0
+    everyone = (await client.get("/api/people")).json()
+    assert everyone["total"] == 3

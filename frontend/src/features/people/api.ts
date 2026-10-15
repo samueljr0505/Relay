@@ -26,10 +26,11 @@ async function errorMessage(response: Response, fallback: string): Promise<strin
   return fallback;
 }
 
-export function peopleUrl(page: number, pageSize: number, query: string, lifecycleStage: string, sort: PeopleSort) {
+export function peopleUrl(page: number, pageSize: number, query: string, lifecycleStage: string, sort: PeopleSort, missingDates = false) {
   const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
   if (query.trim()) params.set("q", query.trim());
   if (lifecycleStage) params.set("lifecycle_stage", lifecycleStage);
+  if (missingDates) params.set("missing_dates", "true");
   params.set("sort", sort);
   return `${apiUrl}/api/people?${params.toString()}`;
 }
@@ -41,8 +42,9 @@ export async function fetchPeople(
   lifecycleStage: string,
   sort: PeopleSort,
   signal?: AbortSignal,
+  missingDates = false,
 ): Promise<PeopleResponse> {
-  const response = await fetch(peopleUrl(page, pageSize, query, lifecycleStage, sort), { signal });
+  const response = await fetch(peopleUrl(page, pageSize, query, lifecycleStage, sort, missingDates), { signal });
   if (!response.ok) throw new Error("Could not load people.");
   return response.json();
 }

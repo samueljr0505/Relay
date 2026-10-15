@@ -91,7 +91,7 @@ export default function ExitCompanyModal({
           </div>
           {companyIds.length > 1 && <p className={form.fieldHint}>All {companyIds.length} companies are marked exited together. If any can&apos;t be (for example one has already exited), none are changed.</p>}
           <p className={form.fieldHint}>By default operators are left as they are, so they can stay on after the company exits; end an individual role later with End Role. Ending a role keeps it in their history.</p>
-          <p className={form.fieldHint}>Nothing is deleted. You can reactivate the company later; people and seats ended here keep their history.</p>
+          <p className={form.fieldHint}>Nothing is deleted. You can reactivate the company later and choose whether to restore the operators and seats ended here.</p>
           {error && <p className={form.formError}>{error}</p>}
         </ModalBody>
         <ModalFooter>
