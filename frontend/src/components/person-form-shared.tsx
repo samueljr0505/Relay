@@ -8,6 +8,9 @@ import { TeamMember } from "@/features/people/types";
 
 import styles from "./person-form-shared.module.css";
 
+/** Suggested lead sources; the field also takes any other text. */
+export const LEAD_SOURCES = ["Stanford GSB Referral", "Harvard MBA ETA Conference", "Wharton Inbound", "Searcher Network", "Partner Referral", "Booth Alumni Network", "General Inbound"];
+
 export const MBA_SCHOOLS = ["Stanford GSB", "Harvard Business School", "Wharton", "Kellogg (Northwestern)", "Booth (Chicago)", "Columbia Business School", "MIT Sloan", "Tuck (Dartmouth)"];
 export const COUNTRIES = ["United States", "United Kingdom", "Canada", "Germany", "France", "Spain"];
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -9,8 +9,7 @@ import {
   isValidLinkedIn,
   LeadsPicker,
   normalizeLinkedIn,
-  Section,
-} from "@/components/person-form-shared";
+  Section, LEAD_SOURCES } from "@/components/person-form-shared";
 import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { updatePerson } from "@/features/people/api";
@@ -20,7 +19,6 @@ import { firmLabel } from "@/features/workspace/labels";
 import { useWorkspaceName } from "@/features/workspace/workspace-context";
 import { cx } from "@/lib/cx";
 
-const LEAD_SOURCES = ["Stanford GSB Referral", "Harvard MBA ETA Conference", "Wharton Inbound", "Searcher Network", "Partner Referral", "Booth Alumni Network", "General Inbound"];
 
 type EditPersonModalProps = {
   person: PersonRecord;

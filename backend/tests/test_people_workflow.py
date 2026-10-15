@@ -244,3 +244,57 @@ async def test_bulk_add_leads_needs_people_and_leads(client: AsyncClient) -> Non
     assert (
         await client.patch("/api/people/bulk", json={"person_ids": [ann["id"]], "add_leads": []})
     ).status_code == 422
+
+
+# ---- bulk lead source
+
+
+async def lead_source_of(client: AsyncClient, person_id: str) -> str | None:
+    response = await client.get(f"/api/people/{person_id}")
+    assert response.status_code == 200, response.text
+    return response.json()["lead_source"]
+
+
+async def test_bulk_set_lead_source_replaces_it_and_can_clear_it(client: AsyncClient) -> None:
+    ann = await create_person(client, "Ann", lead_source="Referral")
+    bo = await create_person(client, "Bo")
+    ids = [ann["id"], bo["id"]]
+
+    response = await client.patch(
+        "/api/people/bulk/lead-source", json={"person_ids": ids, "lead_source": " LinkedIn "}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"updated_count": 2}
+    assert await lead_source_of(client, ann["id"]) == "LinkedIn"
+    assert await lead_source_of(client, bo["id"]) == "LinkedIn"
+
+    cleared = await client.patch(
+        "/api/people/bulk/lead-source", json={"person_ids": ids, "lead_source": None}
+    )
+
+    assert cleared.status_code == 200, cleared.text
+    assert await lead_source_of(client, ann["id"]) is None
+    assert await lead_source_of(client, bo["id"]) is None
+
+
+async def test_bulk_set_lead_source_changes_nothing_when_a_person_is_missing(
+    client: AsyncClient,
+) -> None:
+    ann = await create_person(client, "Ann", lead_source="Referral")
+
+    response = await client.patch(
+        "/api/people/bulk/lead-source",
+        json={"person_ids": [ann["id"], MISSING_ID], "lead_source": "LinkedIn"},
+    )
+
+    assert response.status_code == 404
+    assert await lead_source_of(client, ann["id"]) == "Referral"
+
+
+async def test_bulk_set_lead_source_needs_people(client: AsyncClient) -> None:
+    assert (
+        await client.patch(
+            "/api/people/bulk/lead-source", json={"person_ids": [], "lead_source": "LinkedIn"}
+        )
+    ).status_code == 422

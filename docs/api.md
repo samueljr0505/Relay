@@ -108,6 +108,15 @@ Current resources:
 /api/employment/{id}               (delete only)
 ```
 
+### Bulk routes
+
+Every `/bulk` route takes between 1 and 100 ids and runs in one transaction. Bulk **edits**
+(exit, reactivate, sector, add leads, lead source) are all or nothing: one missing id (`404`), conflicting
+record (`409`) or invalid value (`422`) rejects the whole request and changes nothing. Bulk
+**deletes** are idempotent: ids that no longer exist are ignored and the response counts only
+what was deleted, so retrying a delete after a partial refresh is safe. A delete that a rule
+forbids (for example a company still referenced elsewhere) deletes nothing and answers `409`.
+
 ## Database migrations
 
 The schema is owned by Alembic. Bring a database up to date before starting the API,
@@ -345,6 +354,8 @@ Deleting an individual person also removes their organization roles, lifecycle h
 education, leads, jobs and interactions. The shared lists (schools, lead sources) and the
 team roster are not touched.
 
+A person with no leads reports `"leads": null` (not `[]`), which the UI shows as "Not on file".
+
 PATCH is partial. For example:
 
 ```json
@@ -402,6 +413,22 @@ Leads a person already has are kept, and naming one again changes nothing, so th
 a lead. It is all or nothing: an ID that does not exist returns `404`, and a name that is not a
 team member returns `422` naming it, in both cases without changing any person. The request
 accepts between 1 and 100 IDs and at least one lead name.
+
+### Set the lead source of multiple people
+
+```http
+PATCH /api/people/bulk/lead-source
+Content-Type: application/json
+```
+
+```json
+{"person_ids": ["PERSON_ID_1", "PERSON_ID_2"], "lead_source": "Partner Referral"}
+```
+
+Replaces the lead source of every listed person and returns `{"updated_count": 2}`. A blank or
+`null` `lead_source` clears it. A lead source that does not exist yet is created. It is all or
+nothing: an ID that does not exist returns `404` without changing any person. The request accepts
+between 1 and 100 IDs.
 
 ## Lifecycle transitions
 
