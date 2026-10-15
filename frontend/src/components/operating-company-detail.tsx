@@ -19,10 +19,11 @@ import RecordPursuitModal from "@/components/record-pursuit-modal";
 import { showToast } from "@/components/toast";
 import detail from "@/components/detail/detail.module.css";
 import form from "@/components/ui/form.module.css";
+import ReactivateCompanyDialog from "@/components/reactivate-company-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { deleteInvestment, fetchInvestments } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
-import { fetchCompanyOpportunities, fetchCompanyTimeline, fetchOperatorHistory, reactivateOperatingCompany, undoAcquisition } from "@/features/operating-companies/api";
+import { fetchCompanyOpportunities, fetchCompanyTimeline, fetchOperatorHistory, undoAcquisition } from "@/features/operating-companies/api";
 import { CompanyOpportunity, OperatingCompanyRecord, OperatorPeriod, TimelineEvent } from "@/features/operating-companies/types";
 import { OPPORTUNITY_SOURCE_LABELS, OPPORTUNITY_STAGE_LABELS } from "@/features/opportunities/types";
 import { deleteOrganizationRole, fetchOrganizationRoles, OrganizationRoleRecord, updateOrganizationRole } from "@/features/organizations/api";
@@ -172,8 +173,6 @@ export default function OperatingCompanyDetail({
   const [undoAcquisitionError, setUndoAcquisitionError] = useState("");
   const [removeStakeOnUndo, setRemoveStakeOnUndo] = useState(false);
   const [confirmingReactivate, setConfirmingReactivate] = useState(false);
-  const [restoreRolesOnReactivate, setRestoreRolesOnReactivate] = useState(true);
-  const [reactivateError, setReactivateError] = useState("");
   const fundStake = ownershipHistory.some((stake) => stake.owner_organization_id === company.parent_organization_id);
   const [endingOperator, setEndingOperator] = useState<{ personId: string; name: string } | null>(null);
   const [acquisitionModal, setAcquisitionModal] = useState(false);
@@ -281,23 +280,6 @@ export default function OperatingCompanyDetail({
       companyEventRecorded("Acquisition undone.");
     } catch (error) {
       setUndoAcquisitionError(error instanceof Error ? error.message : "Could not undo this acquisition.");
-    }
-  }
-
-  function closeReactivate() {
-    setConfirmingReactivate(false);
-    setRestoreRolesOnReactivate(true);
-    setReactivateError("");
-  }
-
-  async function confirmReactivate() {
-    setReactivateError("");
-    try {
-      await reactivateOperatingCompany(company.organization_id, restoreRolesOnReactivate, actingTeamMemberId);
-      closeReactivate();
-      companyEventRecorded("Company reactivated.");
-    } catch (error) {
-      setReactivateError(error instanceof Error ? error.message : "Could not reactivate this company.");
     }
   }
 
@@ -433,7 +415,7 @@ export default function OperatingCompanyDetail({
             menuClassName={detail.moreMenu}
           >
             {company.status === "exited" ? (
-              <button type="button" onClick={() => { setMoreMenuOpen(false); setReactivateError(""); setConfirmingReactivate(true); }}>
+              <button type="button" onClick={() => { setMoreMenuOpen(false); setConfirmingReactivate(true); }}>
                 <Sym name="undo" size={15} /> Reactivate
               </button>
             ) : (
@@ -959,16 +941,7 @@ export default function OperatingCompanyDetail({
         </ConfirmDialog>
       )}
       {confirmingReactivate && (
-        <ConfirmDialog eyebrow="REACTIVATE" title="Reactivate this company?" error={reactivateError} confirmLabel="Reactivate" onCancel={closeReactivate} onConfirm={confirmReactivate} options={(
-          <div className={form.checkboxGroup}>
-            <label className={form.checkboxOption}>
-              <input type="checkbox" checked={restoreRolesOnReactivate} onChange={(event) => setRestoreRolesOnReactivate(event.target.checked)} />
-              <span>Also restore the operators and board seats that ended with the exit</span>
-            </label>
-          </div>
-        )}>
-          {company.name} goes back to Active and its exit date is cleared. Restoring puts the operators who left with the company back in their role and reopens the board seats that ended on the exit date. People who had already left on their own stay gone.
-        </ConfirmDialog>
+        <ReactivateCompanyDialog companyId={company.organization_id} companyName={company.name} actorId={actingTeamMemberId} onClose={() => setConfirmingReactivate(false)} onReactivated={() => companyEventRecorded("Company reactivated.")} />
       )}
       {endingOperator && (
         <EndOperatorRoleModal
