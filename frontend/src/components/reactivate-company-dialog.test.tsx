@@ -24,6 +24,7 @@ describe("ReactivateCompanyDialog", () => {
     vi.mocked(reactivateOperatingCompany).mockResolvedValue({} as never);
     const { user, onClose, onReactivated } = renderDialog();
 
+    expect(screen.getByRole("heading", { name: "Reactivate Summit Co?" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox")).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Reactivate" }));
 

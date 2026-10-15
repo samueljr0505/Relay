@@ -40,9 +40,10 @@ export default function ReactivateCompanyDialog({
   return (
     <ConfirmDialog
       eyebrow="REACTIVATE"
-      title={bulk ? `Reactivate ${companyIds.length} companies?` : "Reactivate this company?"}
+      title={bulk ? `Reactivate ${companyIds.length} companies?` : `Reactivate ${companyName}?`}
       error={error}
       confirmLabel="Reactivate"
+      confirmTone="neutral"
       onCancel={onClose}
       onConfirm={confirm}
       options={
@@ -51,10 +52,11 @@ export default function ReactivateCompanyDialog({
             <input type="checkbox" checked={restoreRoles} onChange={(event) => setRestoreRoles(event.target.checked)} />
             <span>Also restore the operators and board seats that ended with the exit</span>
           </label>
+          <span className={form.fieldHint}>People who had already left on their own stay gone.</span>
         </div>
       }
     >
-      {bulk ? `${companyIds.length} companies go` : `${companyName} goes`} back to Active and {bulk ? "their exit dates are" : "its exit date is"} cleared. Restoring puts the operators who left with {bulk ? "each company" : "the company"} back in their role and reopens the board seats that ended on the exit date. People who had already left on their own stay gone.
+      {bulk ? `${companyIds.length} companies go` : `${companyName} goes`} back to Active and {bulk ? "their exit dates are" : "its exit date is"} cleared.
     </ConfirmDialog>
   );
 }

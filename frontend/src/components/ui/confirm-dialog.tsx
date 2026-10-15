@@ -16,12 +16,14 @@ type ConfirmDialogProps = {
   /** Why the last attempt failed; the dialog stays open so it can be read. */
   error?: string;
   confirmLabel?: string;
+  /** "danger" (default) for destructive actions; "neutral" for ones that undo or restore something. */
+  confirmTone?: "danger" | "neutral";
   onCancel: () => void;
   onConfirm: () => void;
 };
 
-/** "Are you sure?" dialog for a destructive action. */
-export function ConfirmDialog({ eyebrow = "CONFIRM DELETE", title = "Are you sure?", children, options, error, confirmLabel = "Delete", onCancel, onConfirm }: ConfirmDialogProps) {
+/** "Are you sure?" dialog, red by default because most uses are destructive. */
+export function ConfirmDialog({ eyebrow = "CONFIRM DELETE", title = "Are you sure?", children, options, error, confirmLabel = "Delete", confirmTone = "danger", onCancel, onConfirm }: ConfirmDialogProps) {
   return (
     <Modal size="dialog" confirm role="alertdialog" onClose={onCancel}>
       <ModalHeader eyebrow={eyebrow} title={title} onClose={onCancel} />
@@ -30,7 +32,7 @@ export function ConfirmDialog({ eyebrow = "CONFIRM DELETE", title = "Are you sur
       {error && <p className={form.formError}>{error}</p>}
       <ModalButtons>
         <button type="button" className="light-action" onClick={onCancel}>Cancel</button>
-        <button type="button" className="danger-action" onClick={onConfirm}>{confirmLabel}</button>
+        <button type="button" className={confirmTone === "danger" ? "danger-action" : "dark-action"} onClick={onConfirm}>{confirmLabel}</button>
       </ModalButtons>
     </Modal>
   );
