@@ -24,6 +24,8 @@ from app.schemas.people import (
     LifecyclePeriodRead,
     PersonBulkDeleteRequest,
     PersonBulkDeleteResponse,
+    PersonBulkLeadsRequest,
+    PersonBulkLeadsResponse,
     PersonCreate,
     PersonListResponse,
     PersonRead,
@@ -388,6 +390,39 @@ async def bulk_delete_people(
     await session.execute(delete(Person).where(Person.id.in_(people)))
     await session.commit()
     return PersonBulkDeleteResponse(deleted_count=len(people))
+
+
+@router.patch("/bulk", response_model=PersonBulkLeadsResponse)
+async def bulk_add_people_leads(
+    payload: PersonBulkLeadsRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> PersonBulkLeadsResponse:
+    """Adds leads to every listed person, keeping the leads they already have. All or nothing."""
+    ids = set(payload.person_ids)
+    people = list(
+        (
+            await session.scalars(
+                select(Person)
+                .where(Person.id.in_(ids))
+                .options(selectinload(Person.leads))
+                .with_for_update(of=Person)
+            )
+        ).all()
+    )
+    if len(people) != len(ids):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    try:
+        for person in people:
+            await set_leads(
+                session, person, [*(lead.name for lead in person.leads), *payload.add_leads]
+            )
+    except UnknownTeamMemberError as error:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
+        ) from error
+    await session.commit()
+    return PersonBulkLeadsResponse(updated_count=len(people))
 
 
 @router.get("/{person_id}", response_model=PersonRead)

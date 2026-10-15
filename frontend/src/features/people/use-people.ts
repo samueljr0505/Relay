@@ -115,5 +115,5 @@ export function usePeople(query: string, lifecycleStage: string, sort: PeopleSor
     refresh();
   }
 
-  return { ...response, page, error, setPage, save, add, remove, replace, applyStageChange };
+  return { ...response, page, error, setPage, save, add, remove, replace, applyStageChange, refresh };
 }
