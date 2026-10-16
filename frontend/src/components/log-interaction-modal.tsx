@@ -6,8 +6,8 @@ import { Field, Section } from "@/components/person-form-shared";
 import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createInteraction, createOrganizationInteraction, updateInteraction } from "@/features/people/api";
-import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
-import { useActingTeamMember } from "@/features/people/view-preferences";
+import { Interaction, InteractionType } from "@/features/people/types";
+import { useSignedInMember } from "@/features/workspace/workspace-context";
 import { cx } from "@/lib/cx";
 
 const TYPE_LABELS: Record<InteractionType, string> = {
@@ -50,12 +50,11 @@ type LogInteractionModalProps = {
    * (`defaultOrganizationId`): it stays linked and cannot be unticked, and choosing a person is
    * optional. The same single record is added to the person's activity when one is chosen. */
   organizationScoped?: boolean;
-  teamMembers: TeamMember[];
   onClose: () => void;
   onLogged: (interaction: Interaction) => void;
 };
 
-export default function LogInteractionModal({ personId, people, interaction, initialType, relatedOrganizations, defaultOrganizationId, organizationScoped = false, teamMembers, onClose, onLogged }: LogInteractionModalProps) {
+export default function LogInteractionModal({ personId, people, interaction, initialType, relatedOrganizations, defaultOrganizationId, organizationScoped = false, onClose, onLogged }: LogInteractionModalProps) {
   const summaryRef = useRef<HTMLTextAreaElement>(null);
   const [interactionType, setInteractionType] = useState<InteractionType>(interaction?.interaction_type ?? initialType ?? "call");
   const [occurredAt, setOccurredAt] = useState(interaction ? toLocalInput(interaction.occurred_at) : nowForInput());
@@ -69,10 +68,10 @@ export default function LogInteractionModal({ personId, people, interaction, ini
     ...(interaction?.organizations ?? []).filter((org) => !relatedOrganizations.some((related) => related.id === org.id)),
   ];
   const [selectedPersonId, setSelectedPersonId] = useState(interaction?.person_id ?? personId ?? (organizationScoped ? "" : people?.[0]?.id) ?? "");
-  const [actingTeamMemberId] = useActingTeamMember();
-  // Who logs a new activity is whoever this browser is acting as, not a choice on the form; editing
-  // keeps the original logger.
-  const loggedByName = interaction ? interaction.logged_by_name : teamMembers.find((member) => member.id === actingTeamMemberId)?.name ?? null;
+  // Who logs a new activity is whoever is signed in, not a choice on the form; editing keeps the
+  // original logger.
+  const signedInMember = useSignedInMember();
+  const loggedByName = interaction ? interaction.logged_by_name : signedInMember?.team_member_name ?? null;
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -99,10 +98,6 @@ export default function LogInteractionModal({ personId, people, interaction, ini
       setSubmitError("Select who this is about.");
       return;
     }
-    if (!interaction && !actingTeamMemberId) {
-      setSubmitError("Choose who you are acting as before logging an activity.");
-      return;
-    }
     setSubmitError("");
     setSubmitting(true);
     try {
@@ -114,8 +109,8 @@ export default function LogInteractionModal({ personId, people, interaction, ini
       };
       let saved: Interaction;
       if (interaction) saved = await updateInteraction(interaction.id, payload);
-      else if (organizationScoped && defaultOrganizationId) saved = await createOrganizationInteraction(defaultOrganizationId, { ...payload, person_id: selectedPersonId || null }, actingTeamMemberId!);
-      else saved = await createInteraction(selectedPersonId, payload, actingTeamMemberId!);
+      else if (organizationScoped && defaultOrganizationId) saved = await createOrganizationInteraction(defaultOrganizationId, { ...payload, person_id: selectedPersonId || null });
+      else saved = await createInteraction(selectedPersonId, payload);
       onLogged(saved);
       onClose();
     } catch (error) {
@@ -179,8 +174,7 @@ export default function LogInteractionModal({ personId, people, interaction, ini
               </div>
               <div className={form.field}>
                 <span className={form.staticLabel}>Logged By</span>
-                <p className={form.staticValue}>{loggedByName ?? "Not set"}</p>
-                {!interaction && !actingTeamMemberId && <span className={form.fieldHint}>Choose who you are acting as first.</span>}
+                <p className={form.staticValue}>{loggedByName ?? "—"}</p>
               </div>
             </div>
           </Section>

@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The first workspace, created by migration 3b24070173dd with every pre-existing record in it.
@@ -15,9 +16,15 @@ class Settings(BaseSettings):
     )
     # Alembic runs as the schema owner, which creates tables, policies and the `crm_app` role.
     migration_database_url: str = "postgresql+asyncpg://crm:crm-local-password@localhost:5432/crm"
-    # There is no sign-in yet, so a deployment serves the one workspace named here. Authentication
-    # replaces this with the signed-in user's membership (see app.db.session.current_workspace_id).
-    workspace_id: UUID = ENDURANCE_WORKSPACE_ID
+
+    # Sign-in is through WorkOS (see docs/multi-tenancy.md, "Sign-in"). Each environment (staging,
+    # production) has its own client ID and API key, from the WorkOS dashboard. The client ID is
+    # public; the API key is a secret and is only used server-side.
+    workos_client_id: str | None = None
+    workos_api_key: SecretStr | None = None
+    workos_api_url: str = "https://api.workos.com"
+    # Who issues access tokens. WorkOS's own domain unless the environment uses a custom auth domain.
+    workos_issuer: str = "https://api.workos.com"
 
     # Browser origins allowed to call the API, comma-separated. The default is the local dev
     # frontend; a deployment sets CORS_ALLOWED_ORIGINS to its own site(s).
@@ -33,6 +40,15 @@ class Settings(BaseSettings):
         if "*" in origins:
             raise ValueError("CORS_ALLOWED_ORIGINS must list explicit origins, not '*'.")
         return origins
+
+    @property
+    def workos_jwks_url(self) -> str:
+        """WorkOS's public keys for this client's access tokens."""
+        if not self.workos_client_id:
+            raise ValueError(
+                "WORKOS_CLIENT_ID must be set: the API can't check sign-ins without it."
+            )
+        return f"{self.workos_api_url.rstrip('/')}/sso/jwks/{self.workos_client_id}"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

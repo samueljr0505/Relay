@@ -128,8 +128,6 @@ class AddPortfolioCompanyRequest(BaseModel):
 
     operating_company_id: UUID
     effective_on: date | None = None
-    # Whichever Team Member the CRM was "acting as" when this was recorded.
-    actor_id: UUID | None = None
 
 
 class ConcludeSearchRequest(BaseModel):
@@ -140,8 +138,6 @@ class ConcludeSearchRequest(BaseModel):
     effective_on: date | None = None
     reason: str | None = Field(default=None, max_length=250)
     notes: str | None = Field(default=None, max_length=4000)
-    # Whichever Team Member the CRM was "acting as" when this was recorded.
-    actor_id: UUID | None = None
 
 
 class ConclusionDateUpdate(BaseModel):

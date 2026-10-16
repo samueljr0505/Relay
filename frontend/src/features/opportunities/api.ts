@@ -1,6 +1,6 @@
-import { OpportunityFormValues, OpportunityRecord } from "./types";
+import { API_UNREACHABLE_MESSAGE } from "@/lib/api";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { OpportunityFormValues, OpportunityRecord } from "./types";
 
 /** FastAPI returns a string `detail` for domain errors and an array of field errors for validation failures. */
 async function errorMessage(response: Response, fallback: string): Promise<string> {
@@ -15,7 +15,7 @@ async function request(input: string, init: RequestInit | undefined, fallback: s
   try {
     response = await fetch(input, init);
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, fallback));
   return response;
@@ -23,7 +23,7 @@ async function request(input: string, init: RequestInit | undefined, fallback: s
 
 export async function fetchOpportunities(fundOrganizationId: string, signal?: AbortSignal): Promise<OpportunityRecord[]> {
   const response = await request(
-    `${apiUrl}/api/search-funds/${fundOrganizationId}/opportunities`,
+    `/api/search-funds/${fundOrganizationId}/opportunities`,
     { signal },
     "Could not load the deal pipeline.",
   );
@@ -32,7 +32,7 @@ export async function fetchOpportunities(fundOrganizationId: string, signal?: Ab
 
 export async function createOpportunity(fundOrganizationId: string, values: OpportunityFormValues): Promise<OpportunityRecord> {
   const response = await request(
-    `${apiUrl}/api/search-funds/${fundOrganizationId}/opportunities`,
+    `/api/search-funds/${fundOrganizationId}/opportunities`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -45,7 +45,7 @@ export async function createOpportunity(fundOrganizationId: string, values: Oppo
 
 export async function updateOpportunity(opportunityId: string, values: Partial<OpportunityFormValues>): Promise<OpportunityRecord> {
   const response = await request(
-    `${apiUrl}/api/opportunities/${opportunityId}`,
+    `/api/opportunities/${opportunityId}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -57,5 +57,5 @@ export async function updateOpportunity(opportunityId: string, values: Partial<O
 }
 
 export async function deleteOpportunity(opportunityId: string): Promise<void> {
-  await request(`${apiUrl}/api/opportunities/${opportunityId}`, { method: "DELETE" }, "Could not delete this opportunity.");
+  await request(`/api/opportunities/${opportunityId}`, { method: "DELETE" }, "Could not delete this opportunity.");
 }

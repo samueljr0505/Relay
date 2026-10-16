@@ -8,7 +8,6 @@ import { addOperator } from "@/features/operating-companies/api";
 import { fetchPeople } from "@/features/people/api";
 import { localIsoDate } from "@/features/people/lifecycle";
 import { PersonRecord } from "@/features/people/types";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 import { cx } from "@/lib/cx";
 
 /** Makes an existing person an operator of the company. That only records the operator
@@ -29,7 +28,6 @@ export default function AddOperatorModal({
   onAdded: () => void;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
-  const [actingTeamMemberId] = useActingTeamMember();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PersonRecord[]>([]);
   const [searching, setSearching] = useState(false);
@@ -75,7 +73,6 @@ export default function AddOperatorModal({
         person_id: person.id,
         started_on: startedOn || null,
         record_acquisition: recordAcquisition,
-        actor_id: actingTeamMemberId,
       });
       onAdded();
       onClose();

@@ -10,7 +10,7 @@ vi.mock("@/features/operating-companies/api", () => ({ reactivateOperatingCompan
 function renderDialog(companyIds = ["c1"]) {
   const onClose = vi.fn();
   const onReactivated = vi.fn();
-  render(<ReactivateCompanyDialog companyIds={companyIds} companyName="Summit Co" actorId="t1" onClose={onClose} onReactivated={onReactivated} />);
+  render(<ReactivateCompanyDialog companyIds={companyIds} companyName="Summit Co" onClose={onClose} onReactivated={onReactivated} />);
   return { onClose, onReactivated, user: userEvent.setup() };
 }
 
@@ -29,7 +29,7 @@ describe("ReactivateCompanyDialog", () => {
     await user.click(screen.getByRole("button", { name: "Reactivate" }));
 
     await waitFor(() => expect(onReactivated).toHaveBeenCalled());
-    expect(reactivateOperatingCompany).toHaveBeenCalledWith("c1", true, "t1");
+    expect(reactivateOperatingCompany).toHaveBeenCalledWith("c1", true);
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -40,7 +40,7 @@ describe("ReactivateCompanyDialog", () => {
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "Reactivate" }));
 
-    await waitFor(() => expect(reactivateOperatingCompany).toHaveBeenCalledWith("c1", false, "t1"));
+    await waitFor(() => expect(reactivateOperatingCompany).toHaveBeenCalledWith("c1", false));
   });
 
   it("shows the server's reason and stays open when reactivating fails", async () => {
@@ -72,7 +72,7 @@ describe("ReactivateCompanyDialog", () => {
     await user.click(screen.getByRole("button", { name: "Reactivate" }));
 
     await waitFor(() => expect(onReactivated).toHaveBeenCalled());
-    expect(bulkReactivateOperatingCompanies).toHaveBeenCalledWith(["c1", "c2", "c3"], false, "t1");
+    expect(bulkReactivateOperatingCompanies).toHaveBeenCalledWith(["c1", "c2", "c3"], false);
     expect(reactivateOperatingCompany).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });

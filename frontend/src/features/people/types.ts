@@ -17,8 +17,8 @@ export type LifecyclePeriod = {
   is_current: boolean;
   note: string | null;
   created_at: string;
-  /** Whichever Team Member the CRM was "acting as" when this was recorded. Null for older
-   * periods recorded before actor attribution existed. */
+  /** The signed-in team member who recorded this. Null for periods recorded before actor
+   * attribution existed, and for the first period of someone added to the CRM. */
   created_by_name: string | null;
 };
 

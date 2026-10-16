@@ -15,8 +15,6 @@ class InvestmentCreate(BaseModel):
     invested_at: date | None = None
     status: CommitmentStatus | None = None
     notes: str | None = Field(default=None, max_length=4000)
-    # Whichever Team Member the CRM was "acting as" — there's no login system to pull this from.
-    created_by_id: UUID | None = None
 
 
 class InvestmentUpdate(BaseModel):

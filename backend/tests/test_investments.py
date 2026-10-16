@@ -243,9 +243,10 @@ async def test_investment_records_who_entered_it(client: AsyncClient) -> None:
 
     created = await client.post(
         f"/api/organizations/{fund['id']}/investments",
-        json={"investor_organization_id": investor["id"], "created_by_id": team[0]["id"]},
+        # Naming someone else is ignored: who entered it is whoever is signed in.
+        json={"investor_organization_id": investor["id"], "created_by_id": team[1]["id"]},
     )
-    assert created.json()["created_by_name"] == team[0]["name"]
+    assert created.json()["created_by_name"] == team[0]["name"] == "Alex Vance"
 
 
 async def test_a_negative_investment_amount_is_refused(client: AsyncClient) -> None:

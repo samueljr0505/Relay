@@ -1,15 +1,14 @@
 import { OrganizationRecord } from "@/features/organizations/api";
+import { API_UNREACHABLE_MESSAGE } from "@/lib/api";
 
 import { CompanyOpportunity, OperatingCompanyRecord, OperatorPeriod, TimelineEvent } from "./types";
-
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export async function fetchOperatingCompanies(signal?: AbortSignal): Promise<OperatingCompanyRecord[]> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/operating-companies`, { signal });
+    response = await fetch(`/api/operating-companies`, { signal });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error("Could not load operating companies.");
   return response.json();
@@ -20,13 +19,13 @@ export async function fetchOperatingCompanies(signal?: AbortSignal): Promise<Ope
 export async function bulkDeleteOperatingCompanies(organizationIds: string[]): Promise<number> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/operating-companies/bulk`, {
+    response = await fetch(`/api/operating-companies/bulk`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ organization_ids: organizationIds }),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -39,9 +38,9 @@ export async function bulkDeleteOperatingCompanies(organizationIds: string[]): P
 async function getJson<T>(path: string, fallback: string, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, { signal });
+    response = await fetch(path, { signal });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(fallback);
   return response.json();
@@ -75,20 +74,19 @@ export type OperatingCompanyCreatePayload = {
   search_fund_id?: string | null;
   /** Close date if known; empty stays unknown. */
   acquired_on?: string | null;
-  actor_id?: string | null;
 };
 
 /** Creates the company — and, when a fund is named, records the acquisition — atomically. */
 export async function createOperatingCompany(payload: OperatingCompanyCreatePayload): Promise<OrganizationRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/operating-companies`, {
+    response = await fetch(`/api/operating-companies`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     const detail = (await response.json().catch(() => null))?.detail;
@@ -100,9 +98,9 @@ export async function createOperatingCompany(payload: OperatingCompanyCreatePayl
 async function sendEvent(path: string, init: RequestInit, fallback: string): Promise<OrganizationRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, init);
+    response = await fetch(path, init);
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     const detail = (await response.json().catch(() => null))?.detail;
@@ -114,10 +112,10 @@ async function sendEvent(path: string, init: RequestInit, fallback: string): Pro
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /** Records or corrects the date the company was acquired; carries through to the fund and operators. */
-export function updateAcquisitionDate(organizationId: string, acquiredOn: string, actorId: string | null): Promise<OrganizationRecord> {
+export function updateAcquisitionDate(organizationId: string, acquiredOn: string): Promise<OrganizationRecord> {
   return sendEvent(
     `/api/operating-companies/${organizationId}/acquisition`,
-    { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ acquired_on: acquiredOn, actor_id: actorId }) },
+    { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ acquired_on: acquiredOn }) },
     "Could not save the acquisition date.",
   );
 }
@@ -134,9 +132,8 @@ export function updateExitDate(organizationId: string, exitedOn: string): Promis
 
 /** Undoes a mistaken acquisition: searchers it promoted go back to searching and the fund is unlinked.
  * The fund's ownership stake is kept unless `removeOwnership` is set. */
-export function undoAcquisition(organizationId: string, actorId: string | null, removeOwnership = false): Promise<OrganizationRecord> {
+export function undoAcquisition(organizationId: string, removeOwnership = false): Promise<OrganizationRecord> {
   const params = new URLSearchParams();
-  if (actorId) params.set("actor_id", actorId);
   if (removeOwnership) params.set("remove_ownership", "true");
   const query = params.size ? `?${params}` : "";
   return sendEvent(`/api/operating-companies/${organizationId}/acquisition${query}`, { method: "DELETE" }, "Could not undo this acquisition.");
@@ -147,7 +144,6 @@ export type ExitPayload = {
   exited_on: string | null;
   end_operators: boolean;
   end_board_seats: boolean;
-  actor_id: string | null;
 };
 
 /** Marks the company Exited, optionally ending its operators and board seats in the same step. */
@@ -160,10 +156,10 @@ export function exitOperatingCompany(organizationId: string, payload: ExitPayloa
 }
 
 /** Puts an exited company back to Active; `restoreRoles` also reverses the operators and board seats its exit ended. */
-export function reactivateOperatingCompany(organizationId: string, restoreRoles: boolean, actorId: string | null): Promise<OrganizationRecord> {
+export function reactivateOperatingCompany(organizationId: string, restoreRoles: boolean): Promise<OrganizationRecord> {
   return sendEvent(
     `/api/operating-companies/${organizationId}/reactivate`,
-    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ restore_roles: restoreRoles, actor_id: actorId }) },
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ restore_roles: restoreRoles }) },
     "Could not reactivate this company.",
   );
 }
@@ -176,9 +172,9 @@ export function fetchCompanyTimeline(organizationId: string, signal?: AbortSigna
 async function sendJson<T>(path: string, method: string, body: unknown, fallback: string): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, { method, headers: JSON_HEADERS, body: JSON.stringify(body) });
+    response = await fetch(path, { method, headers: JSON_HEADERS, body: JSON.stringify(body) });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     const detail = (await response.json().catch(() => null))?.detail;
@@ -192,7 +188,7 @@ async function sendJson<T>(path: string, method: string, body: unknown, fallback
  * explicitly sets `record_acquisition`, which records the fund's acquisition as well. */
 export function addOperator(
   organizationId: string,
-  payload: { person_id: string; started_on: string | null; record_acquisition: boolean; actor_id: string | null },
+  payload: { person_id: string; started_on: string | null; record_acquisition: boolean },
 ): Promise<OperatorPeriod[]> {
   return sendJson(`/api/operating-companies/${organizationId}/operators`, "POST", payload, "Could not add this operator.");
 }
@@ -219,11 +215,11 @@ export async function bulkExitOperatingCompanies(organizationIds: string[], payl
 }
 
 /** Puts several exited companies back to Active — all of them, or none. Returns how many. */
-export async function bulkReactivateOperatingCompanies(organizationIds: string[], restoreRoles: boolean, actorId: string | null): Promise<number> {
+export async function bulkReactivateOperatingCompanies(organizationIds: string[], restoreRoles: boolean): Promise<number> {
   const result = await sendJson<{ updated_count: number }>(
     "/api/operating-companies/bulk-reactivate",
     "POST",
-    { organization_ids: organizationIds, restore_roles: restoreRoles, actor_id: actorId },
+    { organization_ids: organizationIds, restore_roles: restoreRoles },
     "Could not reactivate these companies.",
   );
   return result.updated_count;

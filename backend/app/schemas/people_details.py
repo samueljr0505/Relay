@@ -21,8 +21,8 @@ class InteractionCreate(BaseModel):
     # Every fund or company it was about. One activity can concern several (a call with a
     # founder about a company on behalf of its fund) and appears in each one's feed.
     organization_ids: list[UUID] = Field(default_factory=list)
-    # Who logged it is never part of the payload: it is the acting CRM user, taken from the
-    # request (see `acting_team_member`), so a form cannot log an activity as someone else.
+    # Who logged it is never part of the payload: it is the signed-in user's team member (see
+    # `acting_team_member`), so a form cannot log an activity as someone else.
 
 
 class OrganizationInteractionCreate(InteractionCreate):

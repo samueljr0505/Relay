@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.api.router import api_router
+from app.auth.principal import verify_sign_in_configured
 from app.core.config import settings
 from app.db.session import engine, verify_role_is_confined
 
@@ -17,6 +18,8 @@ async def lifespan(_: FastAPI):
     async with engine.connect() as connection:
         # Fail fast rather than serve requests on a login that sees every workspace.
         await verify_role_is_confined(connection)
+    # ...or with no way to check who is signed in.
+    verify_sign_in_configured()
     yield
     await engine.dispose()
 

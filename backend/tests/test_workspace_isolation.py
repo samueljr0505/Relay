@@ -41,7 +41,6 @@ async def endurance_records(client: AsyncClient) -> dict[str, str]:
     """A full set of Endurance records, one of each kind, keyed by the path parameter that names
     them. Created through the API, acting in Endurance."""
     team_member = (await client.get("/api/team-members")).json()[0]["id"]
-    acting_as = {"X-Acting-Team-Member": team_member}
 
     fund = await post(
         client,
@@ -92,7 +91,6 @@ async def endurance_records(client: AsyncClient) -> dict[str, str]:
         client,
         f"/api/people/{person['id']}/interactions",
         {"interaction_type": "call", "summary": MARKER, "organization_ids": [fund["id"]]},
-        headers=acting_as,
     )
     opportunity = await post(
         client,
@@ -264,12 +262,6 @@ async def test_another_workspace_cannot_reference_records(
             f"/api/people/{person['id']}/employment",
             json={"organization_id": endurance_records["company_id"]},
         ),
-        # Endurance's team member is nobody in ABC's CRM.
-        client.post(
-            f"/api/people/{person['id']}/interactions",
-            json={"interaction_type": "call"},
-            headers={"X-Acting-Team-Member": endurance_records["team_member_id"]},
-        ),
     ]
     for attempt in attempts:
         response = await attempt
@@ -277,16 +269,30 @@ async def test_another_workspace_cannot_reference_records(
             f"{response.request.url}: {response.status_code} {response.text}"
         )
 
+    # Naming Endurance's team member as the logger is ignored: ABC's activity is logged by ABC's
+    # own signed-in user.
+    logged = await post(
+        client,
+        f"/api/people/{person['id']}/interactions",
+        {"interaction_type": "call"},
+        headers={"X-Acting-Team-Member": endurance_records["team_member_id"]},
+    )
+    assert logged["logged_by_id"] != endurance_records["team_member_id"]
+    assert logged["logged_by_name"] == "Morgan Avery"
+
 
 async def test_each_workspace_has_its_own_team_roster(
     client: AsyncClient, endurance_records: dict[str, str], other_workspace: UUID
 ) -> None:
-    """Endurance's team is Endurance's alone: ABC's lead picker starts empty and takes only ABC's own."""
+    """Endurance's team is Endurance's alone: ABC's roster holds only ABC's own people (here, the
+    admin who just signed in), and its lead picker takes only them."""
     endurance_names = {member["name"] for member in (await client.get("/api/team-members")).json()}
     assert {"Alex Vance", "Sarah Jenkins"} <= endurance_names
 
     acting_in(other_workspace)
-    assert (await client.get("/api/team-members")).json() == []
+    assert [member["name"] for member in (await client.get("/api/team-members")).json()] == [
+        "Morgan Avery"
+    ]
 
     person = {"first_name": "Avery", "last_name": "Cole"}
     refused = await client.post("/api/people", json={**person, "leads": ["Alex Vance"]})

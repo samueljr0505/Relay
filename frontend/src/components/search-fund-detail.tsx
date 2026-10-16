@@ -27,7 +27,7 @@ import { fetchOrganization, OrganizationRecord } from "@/features/organizations/
 import { deleteOwnership, fetchOwnership } from "@/features/ownership/api";
 import { OwnershipRecord } from "@/features/ownership/types";
 import { deleteInteraction, fetchOrganizationInteractions, fetchPerson } from "@/features/people/api";
-import { Interaction, InteractionType, PersonRecord, TeamMember } from "@/features/people/types";
+import { Interaction, InteractionType, PersonRecord } from "@/features/people/types";
 import {
   COMMITMENT_STATUS_LABELS,
   FUND_PHASE_LABEL,
@@ -141,7 +141,6 @@ export default function SearchFundDetail({
   onOpenPerson,
   onOpenCompany,
   onFundChanged,
-  teamMembers,
 }: {
   fund: SearchFundRecord;
   onBack: () => void;
@@ -151,7 +150,6 @@ export default function SearchFundDetail({
   onOpenCompany: (organizationId: string) => void;
   /** Refreshes the fund list after a searcher is added, so `fund.searchers` picks it up. */
   onFundChanged: () => void;
-  teamMembers: TeamMember[];
 }) {
   const workspaceName = useWorkspaceName();
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
@@ -848,7 +846,6 @@ export default function SearchFundDetail({
           people={fund.searchers.map((searcher) => ({ id: searcher.person_id, name: searcher.name }))}
           relatedOrganizations={[{ id: fund.organization_id, name: fund.name }]}
           defaultOrganizationId={fund.organization_id}
-          teamMembers={teamMembers}
           onClose={() => setInteractionModal(false)}
           onLogged={(interaction) => { setInteractions((current) => [interaction, ...current].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))); showToast("Interaction logged."); }}
         />
@@ -857,7 +854,6 @@ export default function SearchFundDetail({
         <LogInteractionModal
           interaction={editingInteraction}
           relatedOrganizations={[{ id: fund.organization_id, name: fund.name }]}
-          teamMembers={teamMembers}
           onClose={() => setEditingInteraction(null)}
           onLogged={(saved) => setInteractions((current) => current.map((item) => (item.id === saved.id ? saved : item)).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)))}
         />

@@ -1,7 +1,8 @@
 # Multi-Tenancy
 
-Status: **phase 1 built** (workspaces, row-level security, isolation tests). Sign-in, user
-accounts and invitations are phase 2. See [Build order](#build-order).
+Status: **phases 1 and 2 built**: workspaces, row-level security and isolation tests; then
+sign-in through WorkOS, memberships, invitations and the onboarding CLI. Phase 2 is on branch
+`workos-auth`. See [Build order](#build-order).
 
 The CRM was built for one customer, Endurance. It is becoming a product that many search fund
 investors (family offices, funds) use, each in its own sealed CRM. In this document, each
@@ -52,9 +53,10 @@ This is designed for, not built.
 
 ### `workspaces`
 
-One row per customer: `id`, `name`, `slug` (unique, lowercase and hyphens). Endurance is
-workspace `0cae89dd-0a95-480e-9888-bff6db27a171`, created by migration `3b24070173dd` with every
-pre-existing record moved into it.
+One row per customer: `id`, `name`, `slug` (unique, lowercase and hyphens), and
+`workos_organization_id`, the WorkOS organization whose members sign in to it (see
+[Sign-in](#sign-in)). Endurance is workspace `0cae89dd-0a95-480e-9888-bff6db27a171`, created by
+migration `3b24070173dd` with every pre-existing record moved into it.
 
 The API can read its own workspace's row and nothing else. Only platform tooling, connected
 as the schema owner, creates or changes workspaces.
@@ -68,6 +70,7 @@ as the schema owner, creates or changes workspaces.
 | Child rows | `person_education`, `person_employment`, `person_leads`, `interactions`, `interaction_organizations`, `person_lifecycle_periods`, `lifecycle_corrections`, `search_fund_target_industries`, `search_fund_target_geographies` |
 | Lists | `schools`, `lead_sources`, `industries` |
 | Links | `organization_roles`, `investments`, `ownership_relationships`, `opportunities` |
+| Sign-in | `workspace_memberships` |
 
 `workspace_id` is `NOT NULL` and defaults to `crm_current_workspace_id()`, the workspace of the
 current transaction. Application code never sets it, so it can't set the wrong one. In the
@@ -132,9 +135,9 @@ backed fields "{name} Backed".
 
 ```text
 Request ──► FastAPI
-             1. current_workspace_id(): the workspace this request acts in
-                (today: the WORKSPACE_ID setting; phase 2: the signed-in user's membership)
-             2. A session is opened with the workspace in session.info
+             1. Sign-in decides the workspace: the WorkOS organization in the verified access
+                token (see Sign-in). Nothing the client sends can choose it.
+             2. The request's session is confined to it: the workspace goes in session.info
              3. Every transaction the session begins starts with
                 set_config('app.workspace_id', <id>, true)   -- transaction-local
              4. Every query is filtered by RLS; every insert must match the workspace
@@ -142,8 +145,8 @@ Request ──► FastAPI
 
 Step 3 runs on every transaction, including the new one that begins after a route commits.
 Because the setting is transaction-local, a pooled connection never carries one request's
-workspace into the next. The code is in `backend/app/db/session.py`. The workspace must never
-come from anything the client sends unchecked.
+workspace into the next. The code is in `backend/app/db/session.py` and
+`backend/app/auth/principal.py`.
 
 ### Row-level security policies
 
@@ -221,7 +224,8 @@ record of every kind; then a second workspace, ABC Capital, tries every way in:
 - **Edits and deletes** of Endurance's records from ABC return `404`, and Endurance's data is
   unchanged afterwards.
 - **References**: ABC records that point at Endurance's investor, fund, person or company are
-  refused, and so is acting as an Endurance team member.
+  refused. Naming an Endurance team member as the logger is ignored: ABC's activity is logged by
+  ABC's own signed-in user.
 - **Names**: ABC can create the same school and lead source names as Endurance.
 - **Beneath the API**: a raw insert referencing another workspace's row fails the composite
   key; a raw insert carrying another workspace's ID fails RLS; a session with no workspace
@@ -232,31 +236,182 @@ record of every kind; then a second workspace, ABC Capital, tries every way in:
 
 To show these tests catch real leaks: turning off RLS on `people` alone makes six of them fail.
 
-## Onboarding a new customer (phase 2)
+Every test request is signed in. The test client sends a real RS256 access token, signed with a
+test key that a test JWKS endpoint publishes, and the API verifies it exactly as it verifies
+WorkOS's (`backend/tests/signing.py`). `acting_in(workspace)` signs in as an admin of that
+workspace. `backend/tests/test_sign_in.py` covers the sign-in rules themselves.
 
-1. A platform admin creates the workspace (name, slug) and invites its first owner by email.
-2. Creating a workspace also creates its home-firm investor organization and a default
-   industry list.
-3. The owner accepts the invitation through the auth provider and lands in an empty CRM.
-4. The owner invites teammates and optionally imports existing contacts from CSV.
+## Sign-in
 
-Removing a member ends their membership and revokes their sessions; their `team_members` row
-stays, so history still shows who did what. Offboarding is a full export of the workspace's
-rows and, on request, deletion of every row with its `workspace_id`.
+Sign-in is through [WorkOS](https://workos.com) (its AuthKit product). The CRM never stores a
+password and never builds a login screen.
 
-Phase 2 adds the tables this needs, all outside RLS because sign-in must read them before a
-workspace is chosen:
+| WorkOS owns | The CRM owns |
+| --- | --- |
+| Accounts, passwords, Google and Microsoft sign-in, multi-factor login, sessions | Which workspace each WorkOS organization is (`workspaces.workos_organization_id`) |
+| Organizations (one per customer) and who belongs to each, with a role | Each workspace's own record of who signs in to it (`workspace_memberships`) |
+| Invitation emails and accepting them | All customer data, under RLS |
+| Corporate SSO for customers that want it (a per-organization setting) | |
+
+AuthKit is free up to 1M monthly active users. SSO is priced per customer connection, so it is
+something to charge for when a customer asks for it.
+
+### How a request is signed in
 
 ```text
-users                    one per human: auth_subject (the auth provider's ID), email, name
-workspace_memberships    (workspace, user, role: owner / admin / member, status)
-audit_events             append-only: who did what, in which workspace, when
-team_members.user_id     links a teammate who can sign in to their roster entry
+Browser ──► Next.js (frontend/)
+             src/proxy.ts            keeps the WorkOS session fresh (an encrypted, httpOnly cookie)
+                                     and sends anyone signed out to the sign-in page
+             src/app/api/[...path]   passes the request on with Authorization: Bearer <access token>
+        ──► FastAPI (backend/)
+             1. Verify the access token: RS256 signature against WorkOS's published keys (JWKS),
+                issuer, expiry, and the client it was issued to (app/auth/tokens.py)
+             2. Its org_id → the workspace, through crm_workspace_for_organization()
+             3. Confine the request's session to that workspace
+             4. Find the person's membership, or create it at their first sign-in
+             5. The route runs on that same session; whatever it records is attributed to the
+                membership's team member
 ```
 
-At that point `current_workspace_id()` returns the signed-in user's membership, and
-`acting_team_member` (`backend/app/api/routes/interactions.py`) returns the team member linked
-to the signed-in user. The `X-Acting-Team-Member` header goes away.
+The browser never holds the access token and never calls the API directly: it calls the Next.js
+app on its own origin, which adds the token server-side. The API therefore doesn't need to be
+reachable from the internet, and no longer needs CORS for the browser. It still verifies every
+token itself, so a request that does reach it gets nothing without a valid WorkOS token. Every
+`/api` route requires sign-in, including ones that read no customer data; `/health` doesn't.
+Because the session cookie rides along on any request from the browser, the Next.js pass-through
+refuses a change (anything but `GET`) that another site made (`Sec-Fetch-Site`, or `Origin` on
+older browsers).
+
+Tokens from a WorkOS **impersonation** session (an `act` claim) are refused rather than attributed
+to the person impersonated: support access goes through the owner login (Decision 6).
+
+**The token alone decides the workspace.** WorkOS signs the organization the session is signed in
+to into the token's `org_id`. The API looks that up with `crm_workspace_for_organization()`, a
+`SECURITY DEFINER` function that returns a workspace ID and nothing else: the one thing RLS lets
+an unscoped session learn. No header, query string or body can move a request into another
+workspace. A token with no organization, or one with no workspace, gets `403`.
+
+Someone who belongs to several organizations (an advisor to two firms) picks one at sign-in, on
+the WorkOS page. Switching later is a session refresh into another organization; there is no
+switcher in the UI yet.
+
+### `workspace_memberships`
+
+One row per person who has signed in to a workspace: their WorkOS user ID, the email and name
+WorkOS holds, when they last signed in, and the team member they act as. It is workspace-scoped
+under RLS like every customer table. There is deliberately **no global `users` table**: a shared
+table would let one customer's API session learn who uses another's. The same person in two
+workspaces has two unrelated rows.
+
+At someone's first sign-in to a workspace, the API asks WorkOS for their email and name, then
+gives them a team member:
+
+1. An unclaimed roster entry with their email (case-insensitive), or
+2. a new entry under their name. If the name is taken by someone else, the new entry is
+   "Name (email)".
+
+**Never by name.** People type their own name when they create a WorkOS account, so matching on
+it would let anyone invited inherit a teammate's leads and history, and record things as them. A
+roster that existed before sign-in (Endurance's) is claimed by recording each person's email
+first: `python -m app.cli set-team-member-email --slug endurance --name "Alex Vance" --email
+alex@endurance.com`.
+
+A browser's first page load sends several requests at once, so first sign-ins are serialized per
+workspace with a transaction-level advisory lock. If WorkOS can't be reached, the request gets
+`503` and nothing is recorded.
+
+**Roles** come from the token's `role` claim, set in WorkOS. `admin` can invite people; everyone
+else is a `member`. WorkOS creates only a `member` role by default: create `admin` in each
+environment (see [Setting up WorkOS](#setting-up-workos)).
+
+**Who did something** is always the signed-in person's team member (`acting_team_member` in
+`backend/app/api/deps.py`). The `X-Acting-Team-Member` header and the `actor_id` and
+`created_by_id` payload fields are gone; if a client still sends them, they're ignored.
+
+**Removing someone** is done in WorkOS: removing or deactivating their organization membership
+stops new tokens for that workspace. A token already issued stays valid until it expires (five
+minutes by default). Their membership and team member rows stay, so history still shows who did
+what.
+
+### API
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/workspace` | Anyone signed in | The workspace's name and slug |
+| `GET /api/me` | Anyone signed in | Their name, email, team member, and whether they're an admin |
+| `GET /api/workspace/members` | Anyone signed in | Everyone who has signed in to this workspace |
+| `POST /api/workspace/invitations` | Admins | Emails an invitation (`email`, `role`: `member` or `admin`) to join this workspace's organization |
+
+## Onboarding a new customer
+
+Run from `backend/`, as the people who operate the CRM. The CLI connects as the schema owner
+(`MIGRATION_DATABASE_URL`), because the API's login can't create workspaces, and calls WorkOS with
+`WORKOS_API_KEY`.
+
+```bash
+PYTHONPATH=. ../.venv/bin/python -m app.cli create-workspace \
+    --name "ABC Capital" --slug abc-capital --owner-email owner@abccapital.com
+```
+
+This creates the WorkOS organization, the workspace linked to it, the workspace's own firm as a
+home-firm investor, and emails the owner an admin invitation. The owner accepts, creates their
+account on the WorkOS page, and lands in an empty CRM. They invite teammates from the API
+(`POST /api/workspace/invitations`; no screen for it yet).
+
+A workspace that predates sign-in (Endurance) is linked once, then people are invited to it. To
+have someone take over their existing roster entry (and its history), record its email before
+they first sign in:
+
+```bash
+PYTHONPATH=. ../.venv/bin/python -m app.cli link-workspace --slug endurance
+PYTHONPATH=. ../.venv/bin/python -m app.cli set-team-member-email --slug endurance --name "Alex Vance" --email alex@endurance.com
+PYTHONPATH=. ../.venv/bin/python -m app.cli invite --slug endurance --email alex@endurance.com --role admin
+```
+
+Each developer's local database is linked separately. The second developer links to the same
+organization, so the same logins work for both: `link-workspace --slug endurance
+--organization-id org_...`.
+
+`link-workspace` creates a WorkOS organization, or takes an existing one with
+`--organization-id org_...`.
+
+Offboarding is a full export of the workspace's rows and, on request, deletion of every row with
+its `workspace_id`, plus deleting the WorkOS organization.
+
+## Setting up WorkOS
+
+Once per WorkOS environment: **Staging** for local development, **Production** for customers.
+Each has its own keys and settings.
+
+1. **Authentication**: turn on the sign-in methods to offer (email and password or email code,
+   Google, Microsoft) and multi-factor login. **Turn off sign-up**, so only invited people can
+   create an account. Leave domain-based auto-join off unless a customer asks for it.
+2. **Roles**: keep `member` as the default and add `admin` (slug `admin`).
+3. **Redirects** (on the application): redirect URI `http://localhost:3000/callback`, initiate
+   login URI `http://localhost:3000/sign-in`, sign-out redirect `http://localhost:3000/`. In
+   production, the same paths on the app's domain.
+4. **Keys**: put the client ID and API key in `backend/.env` (`WORKOS_CLIENT_ID`,
+   `WORKOS_API_KEY`) and in `frontend/.env.local`, with `WORKOS_COOKIE_PASSWORD`
+   (`openssl rand -base64 32`), `NEXT_PUBLIC_WORKOS_REDIRECT_URI` and `API_URL`. See
+   `.env.example` and `frontend/.env.example`. The API refuses to start without its two.
+5. **Issuer**: the API accepts tokens issued by `https://api.workos.com`, with or without a
+   trailing slash or `/user_management/<client ID>`, the forms WorkOS documents. With a custom
+   auth domain, set `WORKOS_ISSUER` to it.
+
+In production, `API_URL` points at the API on the private network, and the API's port is not
+exposed publicly.
+
+### Not built yet
+
+- Screens for inviting and listing members (the API exists), and for switching workspace.
+- Removing a member from inside the CRM, and syncing WorkOS membership changes through its events
+  API, so a removal also revokes their sessions at once.
+- `audit_events`: an append-only record of who did what. Today attribution lives on the records
+  themselves (logged by, created by).
+- A person's first lifecycle period isn't attributed to whoever added them; that predates sign-in.
+- A membership's name and email are copied from WorkOS at first sign-in and not refreshed after.
+- The API's `/docs` and `/openapi.json` need no sign-in. They describe routes, never data, and the
+  API isn't meant to be publicly reachable; disable them in production if it ever is.
 
 ## Background jobs and AI
 
@@ -271,19 +426,29 @@ to a membership, and tokens are encrypted at rest with a key from the secret man
 2. **Nothing is shared between workspaces**, including lists. *Confirmed 2026-10-12.*
 3. **The workspace's own firm is a flag** on its investor organizations, and several are allowed.
 4. **No `FORCE ROW LEVEL SECURITY`**; a startup check refuses unconfined logins instead.
-5. **A user may belong to more than one workspace** in the phase 2 data model, for example an
-   advisor to two firms. *To confirm.*
+5. **A user may belong to more than one workspace**, for example an advisor to two firms. Built
+   that way: one WorkOS user, a separate membership in each workspace. *To confirm.*
 6. **Platform staff can't see customer data by default.** Support access uses the owner login,
    is logged, and should eventually require the customer's approval. *To confirm.*
 7. **`gap_search_fund` stays a column** and becomes a per-workspace custom field when a second
    customer needs a different classification. *To confirm.*
+8. **WorkOS for sign-in**, not a self-built login or another provider: B2B organizations,
+   invitations and per-customer SSO are built in, and it is free at this scale. *Chosen
+   2026-10-15.*
+9. **Invite-only.** No public sign-up; a platform admin creates each workspace and invites its
+   owner. *Chosen 2026-10-15.*
+10. **The browser never holds the access token.** Next.js keeps the session in an encrypted
+    cookie and forwards API calls with the token, so the API can stay off the public internet.
+11. **No global users table.** Memberships are per workspace, under RLS.
 
 ## Build order
 
 1. ~~Design reviewed; RLS chosen.~~
 2. ~~Workspaces, `workspace_id` everywhere, composite keys, RLS, restricted login, startup
    check, home-firm flag, isolation tests.~~ Migration `3b24070173dd`.
-3. Sign-in through an auth provider: `users`, memberships, invitations, audit events.
-   `current_workspace_id` and `acting_team_member` switch to the signed-in user.
-4. Frontend: sign-in, "acting as" prompt removed, a way to mark the home firm.
-5. Worker scoping, ahead of the email and LinkedIn agents.
+3. ~~Sign-in through WorkOS: token verification, memberships, invitations API, onboarding CLI.
+   The workspace and the actor come from the signed-in user.~~ Migration `5f2a9c7d1e84`.
+4. Frontend: ~~sign-in, "acting as" prompt removed~~; screens for members and invitations; a way to
+   mark the home firm.
+5. Audit events; WorkOS events sync for removals.
+6. Worker scoping, ahead of the email and LinkedIn agents.

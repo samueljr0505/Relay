@@ -6,7 +6,6 @@ import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { bulkExitOperatingCompanies, exitOperatingCompany } from "@/features/operating-companies/api";
 import { localIsoDate } from "@/features/people/lifecycle";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 
 /** Records that one or more companies exited: the status, when, and — optionally — ending their
  * current operators and open board seats with the same date. Everything saves together or not at
@@ -27,7 +26,6 @@ export default function ExitCompanyModal({
   onClose: () => void;
   onExited: () => void;
 }) {
-  const [actingTeamMemberId] = useActingTeamMember();
   const [exitedOn, setExitedOn] = useState(localIsoDate());
   const hasOperators = operatorCount === null || operatorCount > 0;
   const hasSeats = boardSeatCount === null || boardSeatCount > 0;
@@ -57,7 +55,6 @@ export default function ExitCompanyModal({
         exited_on: exitedOn || null,
         end_operators: hasOperators && endOperators,
         end_board_seats: seatsEnabled && endBoardSeats,
-        actor_id: actingTeamMemberId,
       };
       if (companyIds.length === 1) await exitOperatingCompany(companyIds[0], payload);
       else await bulkExitOperatingCompanies(companyIds, payload);

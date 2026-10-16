@@ -28,6 +28,7 @@ from app.models.entities import (
     SearchType,
     TeamMember,
     Workspace,
+    WorkspaceMembership,
     person_leads,
     search_fund_target_industries,
 )
@@ -62,6 +63,7 @@ __all__ = [
     "SearchType",
     "TeamMember",
     "Workspace",
+    "WorkspaceMembership",
     "person_leads",
     "search_fund_target_industries",
 ]

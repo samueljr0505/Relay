@@ -51,11 +51,18 @@ class Workspace(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("slug", name="uq_workspaces_slug"),
         CheckConstraint("slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'", name="ck_workspaces_slug_format"),
+        UniqueConstraint("workos_organization_id", name="uq_workspaces_workos_organization_id"),
+        CheckConstraint(
+            "workos_organization_id ~ '^org_[A-Za-z0-9]+$'",
+            name="ck_workspaces_workos_organization_id_format",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     slug: Mapped[str] = mapped_column(String(63), nullable=False)
+    # The WorkOS organization whose members sign in to this workspace. Unset until it is linked.
+    workos_organization_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 # The workspace of the current transaction, set by the application (see app.db.session). A row
@@ -764,6 +771,40 @@ class TeamMember(WorkspaceScoped, TimestampMixin, Base):
     )
 
 
+class WorkspaceMembership(WorkspaceScoped, TimestampMixin, Base):
+    """Someone who signs in to this workspace.
+
+    WorkOS owns the account (password, sign-in methods, which organizations it belongs to). This row
+    is the workspace's own record of it: created at the person's first sign-in, it holds the email
+    and name WorkOS gave, and the team member they act as, so everything they record is attributed
+    to them. See docs/multi-tenancy.md, "Sign-in".
+    """
+
+    __tablename__ = "workspace_memberships"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "workos_user_id", name="uq_workspace_memberships_workos_user_id"
+        ),
+        UniqueConstraint(
+            "workspace_id", "team_member_id", name="uq_workspace_memberships_team_member_id"
+        ),
+        workspace_reference(
+            "workspace_memberships", "team_member_id", "team_members", ondelete="RESTRICT"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    workos_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    team_member_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    last_signed_in_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    team_member: Mapped[TeamMember] = relationship(foreign_keys=[team_member_id])
+
+
 # Which team members lead a relationship with a person. Many-to-many, so it is a plain link table.
 person_leads = Table(
     "person_leads",
@@ -1021,6 +1062,7 @@ __all__ = [
     "SearchType",
     "TeamMember",
     "Workspace",
+    "WorkspaceMembership",
     "WorkspaceScoped",
     "person_leads",
     "search_fund_target_industries",

@@ -13,7 +13,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StagePill } from "@/components/ui/stage-pill";
 import { deleteEducation, deleteEmployment, deleteInteraction, fetchEducation, fetchEmployment, fetchInteractions } from "@/features/people/api";
 import { Education, Employment, Interaction, InteractionType, LifecyclePeriod, PersonRecord } from "@/features/people/types";
-import { useTeamMembers } from "@/features/people/use-team-members";
 import { usePersonBookmarks } from "@/features/people/view-preferences";
 import { updateOrganization } from "@/features/organizations/api";
 import { FUND_PHASE_LABEL, SearchFundRecord } from "@/features/search-funds/types";
@@ -253,7 +252,6 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   const [educationModal, setEducationModal] = useState<{ record?: Education } | null>(null);
   const [pendingDeleteEducation, setPendingDeleteEducation] = useState<Education | null>(null);
   const [deleteEducationError, setDeleteEducationError] = useState("");
-  const { teamMembers } = useTeamMembers();
   const [interactionModal, setInteractionModal] = useState<InteractionType | null>(null);
   const [editingInteraction, setEditingInteraction] = useState<Interaction | null>(null);
   const [pendingDeleteInteraction, setPendingDeleteInteraction] = useState<Interaction | null>(null);
@@ -901,7 +899,6 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
           personId={person.id}
           initialType={interactionModal}
           relatedOrganizations={relatedOrganizations}
-          teamMembers={teamMembers}
           onClose={() => setInteractionModal(null)}
           onLogged={(interaction) => setInteractions((current) => [interaction, ...current].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)))}
         />
@@ -911,7 +908,6 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
           personId={person.id}
           interaction={editingInteraction}
           relatedOrganizations={relatedOrganizations}
-          teamMembers={teamMembers}
           onClose={() => setEditingInteraction(null)}
           onLogged={(saved) => setInteractions((current) => current.map((item) => (item.id === saved.id ? saved : item)).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)))}
         />

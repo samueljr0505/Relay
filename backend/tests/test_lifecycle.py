@@ -540,9 +540,8 @@ async def test_transitions_capture_who_made_them(client: AsyncClient) -> None:
     team = (await client.get("/api/team-members")).json()
     actor = team[0]
 
-    updated = await move(
-        client, person["id"], stage="searcher", organization_id=fund, actor_id=actor["id"]
-    )
+    # The actor is whoever is signed in (Alex Vance, the first on the roster), never a field.
+    updated = await move(client, person["id"], stage="searcher", organization_id=fund)
 
     current = next(p for p in updated["lifecycle"] if p["is_current"])
     assert current["created_by_name"] == actor["name"]
@@ -572,9 +571,7 @@ async def test_undo_writes_a_correction_audit_record(
     actor = team[0]
     await move(client, person["id"], stage="searcher", organization_id=fund)
 
-    undone = await client.post(
-        f"/api/people/{person['id']}/lifecycle/undo", json={"actor_id": actor["id"]}
-    )
+    undone = await client.post(f"/api/people/{person['id']}/lifecycle/undo")
     assert undone.status_code == 200
 
     # The reversed Searcher period is gone from the real history...

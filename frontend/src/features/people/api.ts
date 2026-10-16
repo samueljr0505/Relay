@@ -1,3 +1,5 @@
+import { API_UNREACHABLE_MESSAGE } from "@/lib/api";
+
 import { DegreeType, Education, Employment, Interaction, InteractionType, LifecycleStage, PeopleResponse, PersonFormValues, PersonRecord, TeamMember } from "./types";
 
 export type PeopleSort =
@@ -16,8 +18,6 @@ export type PeopleSort =
   | "last_contact_at_asc"
   | "last_contact_at_desc";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 /** FastAPI returns a string `detail` for domain errors and an array of field errors for validation failures. */
 async function errorMessage(response: Response, fallback: string): Promise<string> {
   const detail = (await response.json().catch(() => null))?.detail;
@@ -32,7 +32,7 @@ export function peopleUrl(page: number, pageSize: number, query: string, lifecyc
   if (lifecycleStage) params.set("lifecycle_stage", lifecycleStage);
   if (missingDates) params.set("missing_dates", "true");
   params.set("sort", sort);
-  return `${apiUrl}/api/people?${params.toString()}`;
+  return `/api/people?${params.toString()}`;
 }
 
 export async function fetchPeople(
@@ -63,13 +63,13 @@ export async function savePerson(
   };
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/people${personId ? `/${personId}` : ""}`, {
+    response = await fetch(`/api/people${personId ? `/${personId}` : ""}`, {
       method: personId ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not save person."));
@@ -106,13 +106,13 @@ export type NewPersonPayload = {
 export async function createPerson(payload: NewPersonPayload): Promise<PersonRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/people`, {
+    response = await fetch(`/api/people`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not create person."));
@@ -139,13 +139,13 @@ export type PersonEditPayload = {
 export async function updatePerson(personId: string, payload: PersonEditPayload): Promise<PersonRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/people/${personId}`, {
+    response = await fetch(`/api/people/${personId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not save person."));
@@ -162,20 +162,18 @@ export type LifecycleTransitionPayload = {
   /** The date genuinely isn't known: record the move undated instead of defaulting to today. */
   date_unknown?: boolean;
   note?: string | null;
-  /** Whichever Team Member the CRM is "acting as" — there's no login system to pull this from. */
-  actor_id?: string | null;
 };
 
 async function postLifecycle(personId: string, action: "transitions" | "undo", body?: Record<string, unknown>): Promise<PersonRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/people/${personId}/lifecycle/${action}`, {
+    response = await fetch(`/api/people/${personId}/lifecycle/${action}`, {
       method: "POST",
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, "Could not update the lifecycle stage."));
   return response.json();
@@ -187,8 +185,8 @@ export function transitionLifecycle(personId: string, payload: LifecycleTransiti
 }
 
 /** Reverts the most recent transition, for correcting a mistake. */
-export function undoLifecycleTransition(personId: string, actorId?: string | null): Promise<PersonRecord> {
-  return postLifecycle(personId, "undo", { actor_id: actorId ?? null });
+export function undoLifecycleTransition(personId: string): Promise<PersonRecord> {
+  return postLifecycle(personId, "undo");
 }
 
 /** Fills in or corrects one stage's dates. Only keys that are present change; `null` means unknown. */
@@ -199,25 +197,25 @@ export async function updateLifecyclePeriodDates(
 ): Promise<PersonRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/people/${personId}/lifecycle/periods/${periodId}`, {
+    response = await fetch(`/api/people/${personId}/lifecycle/periods/${periodId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(changes),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, "Could not save these dates."));
   return response.json();
 }
 
 export async function deletePerson(personId: string): Promise<void> {
-  const response = await fetch(`${apiUrl}/api/people/${personId}`, { method: "DELETE" });
+  const response = await fetch(`/api/people/${personId}`, { method: "DELETE" });
   if (!response.ok) throw new Error("Could not delete person.");
 }
 
 export async function bulkDeletePeople(personIds: string[]): Promise<number> {
-  const response = await fetch(`${apiUrl}/api/people/bulk`, {
+  const response = await fetch(`/api/people/bulk`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ person_ids: personIds }),
@@ -231,7 +229,7 @@ export async function bulkDeletePeople(personIds: string[]): Promise<number> {
 
 /** Adds the named team members as leads on every listed person, keeping the leads they already have. */
 export async function bulkAddPeopleLeads(personIds: string[], leads: string[]): Promise<number> {
-  const response = await fetch(`${apiUrl}/api/people/bulk`, {
+  const response = await fetch(`/api/people/bulk`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ person_ids: personIds, add_leads: leads }),
@@ -243,7 +241,7 @@ export async function bulkAddPeopleLeads(personIds: string[], leads: string[]): 
 
 /** Sets the same lead source on every listed person, or clears it when blank. */
 export async function bulkSetPeopleLeadSource(personIds: string[], leadSource: string | null): Promise<number> {
-  const response = await fetch(`${apiUrl}/api/people/bulk/lead-source`, {
+  const response = await fetch(`/api/people/bulk/lead-source`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ person_ids: personIds, lead_source: leadSource }),
@@ -254,13 +252,13 @@ export async function bulkSetPeopleLeadSource(personIds: string[], leadSource: s
 }
 
 export async function fetchPerson(personId: string): Promise<PersonRecord> {
-  const response = await fetch(`${apiUrl}/api/people/${personId}`);
+  const response = await fetch(`/api/people/${personId}`);
   if (!response.ok) throw new Error("Could not load this person.");
   return response.json();
 }
 
 export async function fetchInteractions(personId: string): Promise<Interaction[]> {
-  const response = await fetch(`${apiUrl}/api/people/${personId}/interactions`);
+  const response = await fetch(`/api/people/${personId}/interactions`);
   if (!response.ok) throw new Error("Could not load interactions.");
   return response.json();
 }
@@ -268,13 +266,13 @@ export async function fetchInteractions(personId: string): Promise<Interaction[]
 /** Every interaction logged "about" an organization (e.g. a search fund) — the same records
  * shown on each person's own Activity tab, just filtered the other way. */
 export async function fetchOrganizationInteractions(organizationId: string): Promise<Interaction[]> {
-  const response = await fetch(`${apiUrl}/api/organizations/${organizationId}/interactions`);
+  const response = await fetch(`/api/organizations/${organizationId}/interactions`);
   if (!response.ok) throw new Error("Could not load activity.");
   return response.json();
 }
 
 export async function fetchEmployment(personId: string): Promise<Employment[]> {
-  const response = await fetch(`${apiUrl}/api/people/${personId}/employment`);
+  const response = await fetch(`/api/people/${personId}/employment`);
   if (!response.ok) throw new Error("Could not load employment history.");
   return response.json();
 }
@@ -291,13 +289,13 @@ export type EmploymentPayload = {
 export async function createEmployment(personId: string, payload: EmploymentPayload): Promise<Employment> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/people/${personId}/employment`, {
+    response = await fetch(`/api/people/${personId}/employment`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not add this employment record."));
@@ -308,13 +306,13 @@ export async function createEmployment(personId: string, payload: EmploymentPayl
 export async function updateEmployment(employmentId: string, payload: EmploymentPayload): Promise<Employment> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/employment/${employmentId}`, {
+    response = await fetch(`/api/employment/${employmentId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not save this employment record."));
@@ -323,12 +321,12 @@ export async function updateEmployment(employmentId: string, payload: Employment
 }
 
 export async function deleteEmployment(employmentId: string): Promise<void> {
-  const response = await fetch(`${apiUrl}/api/employment/${employmentId}`, { method: "DELETE" });
+  const response = await fetch(`/api/employment/${employmentId}`, { method: "DELETE" });
   if (!response.ok) throw new Error("Could not delete this employment record.");
 }
 
 export async function fetchEducation(personId: string): Promise<Education[]> {
-  const response = await fetch(`${apiUrl}/api/people/${personId}/education`);
+  const response = await fetch(`/api/people/${personId}/education`);
   if (!response.ok) throw new Error("Could not load education history.");
   return response.json();
 }
@@ -342,13 +340,13 @@ export type EducationPayload = {
 export async function createEducation(personId: string, payload: EducationPayload): Promise<Education> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/people/${personId}/education`, {
+    response = await fetch(`/api/people/${personId}/education`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not add this education record."));
@@ -365,13 +363,13 @@ export type EducationEditPayload = {
 export async function updateEducation(educationId: string, payload: EducationEditPayload): Promise<Education> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/education/${educationId}`, {
+    response = await fetch(`/api/education/${educationId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not save this education record."));
@@ -380,12 +378,12 @@ export async function updateEducation(educationId: string, payload: EducationEdi
 }
 
 export async function deleteEducation(educationId: string): Promise<void> {
-  const response = await fetch(`${apiUrl}/api/education/${educationId}`, { method: "DELETE" });
+  const response = await fetch(`/api/education/${educationId}`, { method: "DELETE" });
   if (!response.ok) throw new Error("Could not delete this education record.");
 }
 
 export async function fetchTeamMembers(): Promise<TeamMember[]> {
-  const response = await fetch(`${apiUrl}/api/team-members`);
+  const response = await fetch(`/api/team-members`);
   if (!response.ok) throw new Error("Could not load the team.");
   return response.json();
 }
@@ -398,18 +396,13 @@ export type InteractionPayload = {
   organization_ids?: string[];
 };
 
-/** Who logged an activity is never part of its payload: the API takes it from the Team Member the
- * browser is acting as, sent in this header. */
-function actingHeaders(actingTeamMemberId: string): Record<string, string> {
-  return { "Content-Type": "application/json", "X-Acting-Team-Member": actingTeamMemberId };
-}
-
-async function postInteraction(path: string, body: unknown, actingTeamMemberId: string): Promise<Interaction> {
+/** Who logged an activity is never part of its payload: the API records the signed-in user. */
+async function postInteraction(path: string, body: unknown): Promise<Interaction> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, { method: "POST", headers: actingHeaders(actingTeamMemberId), body: JSON.stringify(body) });
+    response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not log the interaction."));
@@ -417,8 +410,8 @@ async function postInteraction(path: string, body: unknown, actingTeamMemberId: 
   return response.json();
 }
 
-export function createInteraction(personId: string, payload: InteractionPayload, actingTeamMemberId: string): Promise<Interaction> {
-  return postInteraction(`/api/people/${personId}/interactions`, payload, actingTeamMemberId);
+export function createInteraction(personId: string, payload: InteractionPayload): Promise<Interaction> {
+  return postInteraction(`/api/people/${personId}/interactions`, payload);
 }
 
 /** Logs an activity from an organization's page. The organization is always part of it; the person
@@ -426,9 +419,8 @@ export function createInteraction(personId: string, payload: InteractionPayload,
 export function createOrganizationInteraction(
   organizationId: string,
   payload: InteractionPayload & { person_id: string | null },
-  actingTeamMemberId: string,
 ): Promise<Interaction> {
-  return postInteraction(`/api/organizations/${organizationId}/interactions`, payload, actingTeamMemberId);
+  return postInteraction(`/api/organizations/${organizationId}/interactions`, payload);
 }
 
 /** Every field is optional and only applied when present, matching `InteractionUpdate` in the
@@ -444,13 +436,13 @@ export type InteractionEditPayload = {
 export async function updateInteraction(interactionId: string, payload: InteractionEditPayload): Promise<Interaction> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/interactions/${interactionId}`, {
+    response = await fetch(`/api/interactions/${interactionId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new Error(await errorMessage(response, "Could not save the interaction."));
@@ -459,6 +451,6 @@ export async function updateInteraction(interactionId: string, payload: Interact
 }
 
 export async function deleteInteraction(interactionId: string): Promise<void> {
-  const response = await fetch(`${apiUrl}/api/interactions/${interactionId}`, { method: "DELETE" });
+  const response = await fetch(`/api/interactions/${interactionId}`, { method: "DELETE" });
   if (!response.ok) throw new Error("Could not delete the interaction.");
 }

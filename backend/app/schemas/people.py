@@ -44,18 +44,12 @@ class LifecycleTransitionCreate(BaseModel):
     # The date genuinely isn't known: record the move with no date instead of defaulting to today.
     date_unknown: bool = False
     note: str | None = Field(default=None, max_length=2000)
-    # Whichever Team Member the CRM was "acting as" — there's no login system to pull this from.
-    actor_id: UUID | None = None
 
     @model_validator(mode="after")
     def check_date_choice(self) -> "LifecycleTransitionCreate":
         if self.date_unknown and self.effective_on is not None:
             raise ValueError("Send either effective_on or date_unknown, not both.")
         return self
-
-
-class LifecycleUndoRequest(BaseModel):
-    actor_id: UUID | None = None
 
 
 class LifecyclePeriodDatesUpdate(BaseModel):

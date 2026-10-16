@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app.db.session import get_db_session
+from app.api.deps import get_db_session
 from app.models import Opportunity, Organization, OrganizationType, Person, SearchFund
 from app.schemas.opportunities import OpportunityCreate, OpportunityRead, OpportunityUpdate
 

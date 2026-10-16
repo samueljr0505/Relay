@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app.db.session import get_db_session
+from app.api.deps import get_db_session
 from app.models import Person, PersonEducation, School
 from app.schemas.people_details import EducationCreate, EducationRead, EducationUpdate
 from app.services.details import get_or_create_by_name

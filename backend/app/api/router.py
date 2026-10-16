@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.api.routes.education import router as education_router
 from app.api.routes.employment import router as employment_router
@@ -13,8 +13,11 @@ from app.api.routes.people import router as people_router
 from app.api.routes.search_funds import router as search_funds_router
 from app.api.routes.team_members import router as team_members_router
 from app.api.routes.workspace import router as workspace_router
+from app.auth.principal import current_principal
 
-api_router = APIRouter(prefix="/api")
+# The CRM is private: every route requires sign-in, including ones that read no customer data.
+# Routes that use the database get the same (per-request, cached) sign-in through get_db_session.
+api_router = APIRouter(prefix="/api", dependencies=[Depends(current_principal)])
 api_router.include_router(organizations_router)
 api_router.include_router(people_router)
 api_router.include_router(lifecycle_router)
