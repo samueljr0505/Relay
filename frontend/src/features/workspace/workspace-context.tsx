@@ -2,26 +2,37 @@
 
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 
-import { fetchWorkspace } from "./api";
+import { fetchSignedInMember, fetchWorkspace, SignedInMember } from "./api";
 
-const WorkspaceNameContext = createContext<string | null>(null);
+type WorkspaceSession = { workspaceName: string | null; member: SignedInMember | null };
 
-/** Loads the current workspace once so any screen can name the customer instead of hardcoding one. */
+const WorkspaceSessionContext = createContext<WorkspaceSession>({ workspaceName: null, member: null });
+
+/** Loads the current workspace and the signed-in person once, so any screen can name the customer
+ * instead of hardcoding one and show who is recording changes. */
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [name, setName] = useState<string | null>(null);
+  const [session, setSession] = useState<WorkspaceSession>({ workspaceName: null, member: null });
 
   useEffect(() => {
     let cancelled = false;
     fetchWorkspace()
-      .then((workspace) => { if (!cancelled) setName(workspace.name); })
-      .catch(() => { if (!cancelled) setName(null); });
+      .then((workspace) => { if (!cancelled) setSession((current) => ({ ...current, workspaceName: workspace.name })); })
+      .catch(() => undefined);
+    fetchSignedInMember()
+      .then((member) => { if (!cancelled) setSession((current) => ({ ...current, member })); })
+      .catch(() => undefined);
     return () => { cancelled = true; };
   }, []);
 
-  return <WorkspaceNameContext.Provider value={name}>{children}</WorkspaceNameContext.Provider>;
+  return <WorkspaceSessionContext.Provider value={session}>{children}</WorkspaceSessionContext.Provider>;
 }
 
 /** The current workspace's name, or null until it loads or if it can't be read. */
 export function useWorkspaceName(): string | null {
-  return useContext(WorkspaceNameContext);
+  return useContext(WorkspaceSessionContext).workspaceName;
+}
+
+/** Who is signed in, or null until it loads or if it can't be read. */
+export function useSignedInMember(): SignedInMember | null {
+  return useContext(WorkspaceSessionContext).member;
 }

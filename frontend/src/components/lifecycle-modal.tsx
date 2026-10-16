@@ -10,7 +10,6 @@ import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/fe
 import { transitionLifecycle, undoLifecycleTransition } from "@/features/people/api";
 import { ALLOWED_TRANSITIONS, formatPeriodRange, LIFECYCLE_STAGES, localIsoDate } from "@/features/people/lifecycle";
 import { LifecycleStage, PersonRecord } from "@/features/people/types";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 import { cx } from "@/lib/cx";
 
 import styles from "./lifecycle-modal.module.css";
@@ -25,7 +24,6 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
   const current = person.lifecycle.find((period) => period.is_current) ?? null;
   const options = current ? ALLOWED_TRANSITIONS[current.stage] : [];
   const previousPeriod = current ? person.lifecycle.find((period) => period.sequence === current.sequence - 1) : undefined;
-  const [actingTeamMemberId] = useActingTeamMember();
 
   const [nextStage, setNextStage] = useState<LifecycleStage | "">(options[0] ?? "");
   const [organizationId, setOrganizationId] = useState(() => defaultOrganization(options[0]));
@@ -88,7 +86,6 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
         prospect_score: nextStage === "prospect" ? prospectScore : null,
         effective_on: effectiveOn || null,
         note: note.trim() || null,
-        actor_id: actingTeamMemberId,
       });
       onChanged(updated);
       onClose();
@@ -103,7 +100,7 @@ export default function LifecycleModal({ person, onClose, onChanged }: { person:
     setSubmitting(true);
     setError("");
     try {
-      onChanged(await undoLifecycleTransition(person.id, actingTeamMemberId));
+      onChanged(await undoLifecycleTransition(person.id));
       onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not undo the last change.");

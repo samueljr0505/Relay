@@ -6,7 +6,7 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
-from app.db.session import get_db_session
+from app.api.deps import get_db_session
 from app.models import (
     DegreeType,
     LeadSource,

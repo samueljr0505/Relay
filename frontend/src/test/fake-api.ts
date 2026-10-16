@@ -130,7 +130,8 @@ export function fakeApi(records: Records, refusals: Refusals = {}) {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
   const handler = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input));
+    // Requests go to this app's own /api routes, so the paths are relative.
+    const url = new URL(String(input), "http://localhost");
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     if (method !== "GET") calls.push({ method, path: url.pathname, body });

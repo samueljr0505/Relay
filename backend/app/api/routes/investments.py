@@ -13,8 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app.db.session import get_db_session
-from app.models import Investment, Organization, OrganizationType, TeamMember
+from app.api.deps import acting_team_member_id, get_db_session
+from app.models import Investment, Organization, OrganizationType
 from app.schemas.investments import InvestmentCreate, InvestmentRead, InvestmentUpdate
 
 router = APIRouter(tags=["investments"])
@@ -89,14 +89,13 @@ async def list_investments(
 async def create_investment(
     organization_id: UUID,
     payload: InvestmentCreate,
+    actor_id: UUID = Depends(acting_team_member_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> InvestmentRead:
     await require_organization(organization_id, session)
     await require_investor_organization(payload.investor_organization_id, session)
     if payload.investor_organization_id == organization_id:
         raise HTTPException(status_code=422, detail="An organization cannot invest in itself.")
-    if payload.created_by_id and await session.get(TeamMember, payload.created_by_id) is None:
-        raise HTTPException(status_code=422, detail="created_by_id not found.")
     identical = await session.scalar(
         select(Investment.id).where(
             Investment.investor_organization_id == payload.investor_organization_id,
@@ -122,7 +121,7 @@ async def create_investment(
         invested_at=payload.invested_at,
         status=payload.status,
         notes=payload.notes,
-        created_by_id=payload.created_by_id,
+        created_by_id=actor_id,
     )
     session.add(investment)
     await session.commit()

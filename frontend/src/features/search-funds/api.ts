@@ -1,6 +1,6 @@
-import { SearchFundFormValues, SearchFundRecord } from "./types";
+import { API_UNREACHABLE_MESSAGE } from "@/lib/api";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { SearchFundFormValues, SearchFundRecord } from "./types";
 
 /** FastAPI returns a string `detail` for domain errors and an array of field errors for validation failures. */
 async function errorMessage(response: Response, fallback: string): Promise<string> {
@@ -15,14 +15,14 @@ async function request(input: string, init: RequestInit | undefined, fallback: s
   try {
     response = await fetch(input, init);
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, fallback));
   return response;
 }
 
 export async function fetchSearchFunds(signal?: AbortSignal): Promise<SearchFundRecord[]> {
-  const response = await request(`${apiUrl}/api/search-funds`, { signal }, "Could not load search funds.");
+  const response = await request(`/api/search-funds`, { signal }, "Could not load search funds.");
   return response.json();
 }
 
@@ -49,7 +49,7 @@ export async function saveSearchFund(values: SearchFundFormValues, organizationI
   };
 
   const response = await request(
-    organizationId ? `${apiUrl}/api/search-funds/${organizationId}` : `${apiUrl}/api/search-funds`,
+    organizationId ? `/api/search-funds/${organizationId}` : `/api/search-funds`,
     {
       method: organizationId ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
@@ -65,10 +65,10 @@ export async function saveSearchFund(values: SearchFundFormValues, organizationI
  * Also returns any current searchers at the fund to the prospect pool. */
 export async function concludeSearch(
   organizationId: string,
-  values: { effective_on: string | null; reason: string | null; notes: string | null; actor_id: string | null },
+  values: { effective_on: string | null; reason: string | null; notes: string | null },
 ): Promise<SearchFundRecord> {
   const response = await request(
-    `${apiUrl}/api/search-funds/${organizationId}/conclude`,
+    `/api/search-funds/${organizationId}/conclude`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -83,7 +83,7 @@ export async function concludeSearch(
  * conclusion returned to the prospect pool. */
 export async function updateConclusionDate(organizationId: string, effectiveOn: string): Promise<SearchFundRecord> {
   const response = await request(
-    `${apiUrl}/api/search-funds/${organizationId}/conclusion`,
+    `/api/search-funds/${organizationId}/conclusion`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -99,10 +99,10 @@ export async function updateConclusionDate(organizationId: string, effectiveOn: 
  * every current searcher there becomes an operator of the new company automatically. */
 export async function addPortfolioCompany(
   organizationId: string,
-  values: { operating_company_id: string; effective_on: string | null; actor_id: string | null },
+  values: { operating_company_id: string; effective_on: string | null },
 ): Promise<SearchFundRecord> {
   const response = await request(
-    `${apiUrl}/api/search-funds/${organizationId}/portfolio-companies`,
+    `/api/search-funds/${organizationId}/portfolio-companies`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -115,7 +115,7 @@ export async function addPortfolioCompany(
 
 export async function bulkDeleteSearchFunds(organizationIds: string[]): Promise<number> {
   const response = await request(
-    `${apiUrl}/api/search-funds/bulk`,
+    `/api/search-funds/bulk`,
     {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.api.errors import organization_http_error
-from app.db.session import get_db_session
+from app.api.deps import get_db_session
 from app.models import Organization, OrganizationRole, OrganizationType, Person, SearchFund
 from app.schemas.organizations import (
     InvestorMatchRead,

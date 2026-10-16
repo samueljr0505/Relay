@@ -5,7 +5,6 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createOperatingCompany, fetchSectors } from "@/features/operating-companies/api";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 import { SearchFundRecord } from "@/features/search-funds/types";
 import { cx } from "@/lib/cx";
 
@@ -20,7 +19,6 @@ export default function AddOperatingCompanyModal({
   onCreated: () => void;
 }) {
   const nameRef = useRef<HTMLInputElement>(null);
-  const [actingTeamMemberId] = useActingTeamMember();
   const [name, setName] = useState("");
   const [sector, setSector] = useState("");
   const [sectors, setSectors] = useState<string[]>([]);
@@ -72,7 +70,6 @@ export default function AddOperatingCompanyModal({
         status,
         search_fund_id: fundId || null,
         acquired_on: fundId ? acquiredOn || null : null,
-        actor_id: actingTeamMemberId,
       });
       onCreated();
       onClose();

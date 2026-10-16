@@ -6,7 +6,6 @@ import OrgSelect from "@/components/org-select";
 import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { createOrganization, fetchOrganizations, OrganizationRecord } from "@/features/organizations/api";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 import { addPortfolioCompany } from "@/features/search-funds/api";
 import { SearchFundRecord } from "@/features/search-funds/types";
 
@@ -19,7 +18,6 @@ export default function AddPortfolioCompanyModal({
   onClose: () => void;
   onAdded: (fund: SearchFundRecord) => void;
 }) {
-  const [actingTeamMemberId] = useActingTeamMember();
   const [companies, setCompanies] = useState<OrganizationRecord[]>([]);
   const [companyId, setCompanyId] = useState("");
   const [effectiveOn, setEffectiveOn] = useState("");
@@ -56,7 +54,6 @@ export default function AddPortfolioCompanyModal({
       const updated = await addPortfolioCompany(fund.organization_id, {
         operating_company_id: companyId,
         effective_on: effectiveOn || null,
-        actor_id: actingTeamMemberId,
       });
       onAdded(updated);
       onClose();

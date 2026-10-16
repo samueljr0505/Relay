@@ -1,6 +1,6 @@
-import { InvestmentFormValues, InvestmentRecord } from "./types";
+import { API_UNREACHABLE_MESSAGE } from "@/lib/api";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { InvestmentFormValues, InvestmentRecord } from "./types";
 
 /** FastAPI returns a string `detail` for domain errors and an array of field errors for validation failures. */
 async function errorMessage(response: Response, fallback: string): Promise<string> {
@@ -15,7 +15,7 @@ async function request(input: string, init: RequestInit | undefined, fallback: s
   try {
     response = await fetch(input, init);
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, fallback));
   return response;
@@ -23,7 +23,7 @@ async function request(input: string, init: RequestInit | undefined, fallback: s
 
 export async function fetchInvestments(recipientOrganizationId: string, signal?: AbortSignal): Promise<InvestmentRecord[]> {
   const response = await request(
-    `${apiUrl}/api/organizations/${recipientOrganizationId}/investments`,
+    `/api/organizations/${recipientOrganizationId}/investments`,
     { signal },
     "Could not load investors.",
   );
@@ -32,7 +32,7 @@ export async function fetchInvestments(recipientOrganizationId: string, signal?:
 
 export async function createInvestment(recipientOrganizationId: string, values: InvestmentFormValues): Promise<InvestmentRecord> {
   const response = await request(
-    `${apiUrl}/api/organizations/${recipientOrganizationId}/investments`,
+    `/api/organizations/${recipientOrganizationId}/investments`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -45,7 +45,7 @@ export async function createInvestment(recipientOrganizationId: string, values: 
 
 export async function updateInvestment(investmentId: string, values: Partial<InvestmentFormValues>): Promise<InvestmentRecord> {
   const response = await request(
-    `${apiUrl}/api/investments/${investmentId}`,
+    `/api/investments/${investmentId}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -57,5 +57,5 @@ export async function updateInvestment(investmentId: string, values: Partial<Inv
 }
 
 export async function deleteInvestment(investmentId: string): Promise<void> {
-  await request(`${apiUrl}/api/investments/${investmentId}`, { method: "DELETE" }, "Could not delete this investment.");
+  await request(`/api/investments/${investmentId}`, { method: "DELETE" }, "Could not delete this investment.");
 }

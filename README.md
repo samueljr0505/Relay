@@ -36,8 +36,13 @@ Install and run the frontend:
 ```bash
 cd frontend
 npm install
+cp .env.example .env.local
 npm run dev
 ```
+
+Sign-in is through WorkOS, and both the API and the frontend need its keys before they start:
+see [Setting up WorkOS](docs/multi-tenancy.md#setting-up-workos). The CRM is invite-only, so
+invite yourself to a workspace with `python -m app.cli invite` (from `backend/`).
 
 Start local infrastructure from the repository root:
 

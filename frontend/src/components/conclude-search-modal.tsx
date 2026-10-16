@@ -6,7 +6,6 @@ import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { concludeSearch } from "@/features/search-funds/api";
 import { SearchFundRecord } from "@/features/search-funds/types";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 import { cx } from "@/lib/cx";
 
 function localIsoDate(): string {
@@ -26,7 +25,6 @@ export default function ConcludeSearchModal({
   onClose: () => void;
   onConcluded: (updated: SearchFundRecord) => void;
 }) {
-  const [actingTeamMemberId] = useActingTeamMember();
   const [effectiveOn, setEffectiveOn] = useState(localIsoDate());
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
@@ -50,7 +48,6 @@ export default function ConcludeSearchModal({
         effective_on: effectiveOn || null,
         reason: reason.trim() || null,
         notes: notes.trim() || null,
-        actor_id: actingTeamMemberId,
       });
       onConcluded(updated);
       onClose();

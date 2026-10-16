@@ -32,7 +32,7 @@
   padding: 2px 6px;
 }
 
-/* Bare text/icon, e.g. the "acting as" avatar in the top bar. */
+/* Bare text/icon, e.g. the account avatar in the top bar. */
 .trigger.ghost {
   background: transparent;
   box-shadow: none;

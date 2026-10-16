@@ -3,12 +3,12 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.db.session import get_db_session
+from app.api.deps import acting_team_member, get_db_session
 from app.models import Interaction, Organization, Person, TeamMember
 from app.models.entities import interaction_organizations
 from app.schemas.people_details import (
@@ -42,30 +42,6 @@ def serialize_interaction(interaction: Interaction) -> InteractionRead:
         logged_by_name=interaction.logged_by.name if interaction.logged_by else None,
         created_at=interaction.created_at,
     )
-
-
-async def acting_team_member(
-    x_acting_team_member: UUID | None = Header(default=None),
-    session: AsyncSession = Depends(get_db_session),
-) -> TeamMember:
-    """The CRM user a request is made as, from the `X-Acting-Team-Member` header.
-
-    The CRM has no login yet, so this is the identity it has: the Team Member the browser is acting
-    as. It is the one place "who is logging this" comes from — never a field in a payload — so
-    swapping in real authentication later changes this function and nothing else.
-    """
-    if x_acting_team_member is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Choose who you are acting as before logging an activity.",
-        )
-    member = await session.get(TeamMember, x_acting_team_member)
-    if member is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="The team member you are acting as was not found.",
-        )
-    return member
 
 
 async def require_person(person_id: UUID, session: AsyncSession) -> None:

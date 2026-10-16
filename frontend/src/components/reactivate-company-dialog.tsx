@@ -10,14 +10,12 @@ import { bulkReactivateOperatingCompanies, reactivateOperatingCompany } from "@/
 export default function ReactivateCompanyDialog({
   companyIds,
   companyName,
-  actorId,
   onClose,
   onReactivated,
 }: {
   companyIds: string[];
   /** Named in the message when a single company is reactivated. */
   companyName: string;
-  actorId: string | null;
   onClose: () => void;
   onReactivated: () => void;
 }) {
@@ -28,8 +26,8 @@ export default function ReactivateCompanyDialog({
   async function confirm() {
     setError("");
     try {
-      if (bulk) await bulkReactivateOperatingCompanies(companyIds, restoreRoles, actorId);
-      else await reactivateOperatingCompany(companyIds[0], restoreRoles, actorId);
+      if (bulk) await bulkReactivateOperatingCompanies(companyIds, restoreRoles);
+      else await reactivateOperatingCompany(companyIds[0], restoreRoles);
       onClose();
       onReactivated();
     } catch (reason) {

@@ -1,6 +1,6 @@
-import { OwnershipFormValues, OwnershipRecord } from "./types";
+import { API_UNREACHABLE_MESSAGE } from "@/lib/api";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { OwnershipFormValues, OwnershipRecord } from "./types";
 
 /** FastAPI returns a string `detail` for domain errors and an array of field errors for validation failures. */
 async function errorMessage(response: Response, fallback: string): Promise<string> {
@@ -15,7 +15,7 @@ async function request(input: string, init: RequestInit | undefined, fallback: s
   try {
     response = await fetch(input, init);
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, fallback));
   return response;
@@ -23,7 +23,7 @@ async function request(input: string, init: RequestInit | undefined, fallback: s
 
 export async function fetchOwnership(ownerOrganizationId: string, signal?: AbortSignal): Promise<OwnershipRecord[]> {
   const response = await request(
-    `${apiUrl}/api/organizations/${ownerOrganizationId}/ownership`,
+    `/api/organizations/${ownerOrganizationId}/ownership`,
     { signal },
     "Could not load ownership stakes.",
   );
@@ -32,7 +32,7 @@ export async function fetchOwnership(ownerOrganizationId: string, signal?: Abort
 
 export async function createOwnership(ownerOrganizationId: string, values: OwnershipFormValues): Promise<OwnershipRecord> {
   const response = await request(
-    `${apiUrl}/api/organizations/${ownerOrganizationId}/ownership`,
+    `/api/organizations/${ownerOrganizationId}/ownership`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -45,7 +45,7 @@ export async function createOwnership(ownerOrganizationId: string, values: Owner
 
 export async function updateOwnership(ownershipId: string, values: Partial<OwnershipFormValues>): Promise<OwnershipRecord> {
   const response = await request(
-    `${apiUrl}/api/ownership/${ownershipId}`,
+    `/api/ownership/${ownershipId}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -57,14 +57,14 @@ export async function updateOwnership(ownershipId: string, values: Partial<Owner
 }
 
 export async function deleteOwnership(ownershipId: string): Promise<void> {
-  await request(`${apiUrl}/api/ownership/${ownershipId}`, { method: "DELETE" }, "Could not delete this ownership stake.");
+  await request(`/api/ownership/${ownershipId}`, { method: "DELETE" }, "Could not delete this ownership stake.");
 }
 
 /** Every stake anyone has held in this organization, newest first — the owned company's own view,
  * so history survives a change of parent. */
 export async function fetchOwnershipHistory(ownedOrganizationId: string, signal?: AbortSignal): Promise<OwnershipRecord[]> {
   const response = await request(
-    `${apiUrl}/api/organizations/${ownedOrganizationId}/ownership-history`,
+    `/api/organizations/${ownedOrganizationId}/ownership-history`,
     { signal },
     "Could not load ownership history.",
   );

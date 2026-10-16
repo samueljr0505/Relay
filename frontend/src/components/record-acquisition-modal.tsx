@@ -4,7 +4,6 @@ import { FormEvent, useEffect, useState } from "react";
 
 import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 import { addPortfolioCompany, fetchSearchFunds } from "@/features/search-funds/api";
 import { SearchFundRecord } from "@/features/search-funds/types";
 import { cx } from "@/lib/cx";
@@ -22,7 +21,6 @@ export default function RecordAcquisitionModal({
   onClose: () => void;
   onRecorded: () => void;
 }) {
-  const [actingTeamMemberId] = useActingTeamMember();
   const [funds, setFunds] = useState<SearchFundRecord[]>([]);
   const [fundId, setFundId] = useState("");
   const [acquiredOn, setAcquiredOn] = useState("");
@@ -50,7 +48,7 @@ export default function RecordAcquisitionModal({
     setSubmitting(true);
     setError("");
     try {
-      await addPortfolioCompany(fundId, { operating_company_id: companyId, effective_on: acquiredOn || null, actor_id: actingTeamMemberId });
+      await addPortfolioCompany(fundId, { operating_company_id: companyId, effective_on: acquiredOn || null });
       onRecorded();
       onClose();
     } catch (reason) {

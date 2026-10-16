@@ -15,16 +15,6 @@ async def count(session_factory: async_sessionmaker[AsyncSession], sql: str) -> 
         return (await session.execute(text(sql))).scalar_one()
 
 
-async def team_member_id(client: AsyncClient) -> str:
-    """Any seeded CRM user — manual activities must say who logged them."""
-    return (await client.get("/api/team-members")).json()[0]["id"]
-
-
-async def acting(client: AsyncClient) -> dict[str, str]:
-    """Request headers naming the CRM user the request is made as; activities are logged by them."""
-    return {"X-Acting-Team-Member": await team_member_id(client)}
-
-
 async def create_person(client: AsyncClient, first: str = "Sarah", **fields) -> dict:
     response = await client.post(
         "/api/people", json={"first_name": first, "last_name": "Chen", **fields}
@@ -107,7 +97,6 @@ async def test_people_can_sort_by_last_contact(client: AsyncClient) -> None:
             "interaction_type": "call",
             "occurred_at": "2026-01-10T15:00:00Z",
         },
-        headers=await acting(client),
     )
 
     newest_first = await client.get("/api/people", params={"sort": "last_contact_at_desc"})
@@ -440,7 +429,6 @@ async def test_last_contact_is_derived_from_interactions(client: AsyncClient) ->
             "interaction_type": "call",
             "occurred_at": "2026-01-10T15:00:00Z",
         },
-        headers=await acting(client),
     )
     newer = await client.post(
         base,
@@ -449,7 +437,6 @@ async def test_last_contact_is_derived_from_interactions(client: AsyncClient) ->
             "summary": "Coffee",
             "occurred_at": "2026-03-05T18:30:00Z",
         },
-        headers=await acting(client),
     )
     assert older.status_code == newer.status_code == 201
 
@@ -472,7 +459,6 @@ async def test_last_contact_ignores_notes_and_other(client: AsyncClient) -> None
             "interaction_type": "call",
             "occurred_at": "2026-01-10T15:00:00Z",
         },
-        headers=await acting(client),
     )
     # A later Note (or "other") shouldn't move Last Contact forward - it isn't real outreach.
     await client.post(
@@ -481,7 +467,6 @@ async def test_last_contact_ignores_notes_and_other(client: AsyncClient) -> None
             "interaction_type": "note",
             "occurred_at": "2026-03-05T18:30:00Z",
         },
-        headers=await acting(client),
     )
     await client.post(
         base,
@@ -489,7 +474,6 @@ async def test_last_contact_ignores_notes_and_other(client: AsyncClient) -> None
             "interaction_type": "other",
             "occurred_at": "2026-03-06T18:30:00Z",
         },
-        headers=await acting(client),
     )
     person_now = (await client.get(f"/api/people/{person['id']}")).json()
     assert person_now["last_contact_at"].startswith("2026-01-10T15:00")
@@ -501,7 +485,6 @@ async def test_last_contact_shows_in_the_people_list(client: AsyncClient) -> Non
     await client.post(
         f"/api/people/{logged['id']}/interactions",
         json={"interaction_type": "email"},
-        headers=await acting(client),
     )
     items = {p["first_name"]: p for p in (await client.get("/api/people")).json()["items"]}
     assert items["Ann"]["last_contact_at"] is not None
@@ -519,7 +502,6 @@ async def test_an_interaction_records_who_and_about_whom(client: AsyncClient) ->
             "summary": "Strong intro",
             "organization_ids": [fund["id"]],
         },
-        headers=await acting(client),
     )
     body = response.json()
     assert [org["name"] for org in body["organizations"]] == ["Summit"]
@@ -539,7 +521,6 @@ async def test_an_interaction_about_an_organization_appears_in_both_activity_vie
             "summary": "Call about the fund",
             "organization_ids": [fund["id"]],
         },
-        headers=await acting(client),
     )
     assert created.status_code == 201
     interaction_id = created.json()["id"]
@@ -579,7 +560,6 @@ async def test_one_activity_can_link_several_organizations_without_duplicating(
             "interaction_type": "meeting",
             "organization_ids": [fund["id"], company["id"], fund["id"]],
         },
-        headers=await acting(client),
     )
     assert created.status_code == 201
     # A repeated organization collapses to one link.
@@ -606,7 +586,6 @@ async def test_an_interaction_can_be_edited(client: AsyncClient) -> None:
             "interaction_type": "call",
             "summary": "Typo",
         },
-        headers=await acting(client),
     )
     interaction_id = created.json()["id"]
 
@@ -649,30 +628,13 @@ async def test_interaction_validation(client: AsyncClient) -> None:
     person = await create_person(client)
     base = f"/api/people/{person['id']}/interactions"
     missing_id = "00000000-0000-0000-0000-000000000000"
-    by = await acting(client)
+    assert (
+        await client.post(base, json={"interaction_type": "call", "organization_ids": [missing_id]})
+    ).status_code == 422
+    assert (await client.post(base, json={"interaction_type": "carrier pigeon"})).status_code == 422
     assert (
         await client.post(
-            base, json={"interaction_type": "call", "organization_ids": [missing_id]}, headers=by
-        )
-    ).status_code == 422
-    # A manually logged activity is made as a known CRM user: no acting user, or an unknown one, is
-    # refused rather than guessed.
-    assert (await client.post(base, json={"interaction_type": "call"})).status_code == 422
-    assert (
-        await client.post(
-            base,
-            json={"interaction_type": "call"},
-            headers={"X-Acting-Team-Member": missing_id},
-        )
-    ).status_code == 422
-    assert (
-        await client.post(base, json={"interaction_type": "carrier pigeon"}, headers=by)
-    ).status_code == 422
-    assert (
-        await client.post(
-            f"/api/people/{missing_id}/interactions",
-            json={"interaction_type": "call"},
-            headers=by,
+            f"/api/people/{missing_id}/interactions", json={"interaction_type": "call"}
         )
     ).status_code == 404
     assert (await client.delete(f"/api/interactions/{missing_id}")).status_code == 404
@@ -763,7 +725,6 @@ async def test_deleting_a_person_removes_their_child_rows(
     await client.post(
         f"/api/people/{person['id']}/interactions",
         json={"interaction_type": "call"},
-        headers=await acting(client),
     )
     await client.post(
         f"/api/people/{person['id']}/employment", json={"employer_name": "Local Bank"}
@@ -784,7 +745,6 @@ async def test_bulk_deleting_people_removes_their_child_rows(
     await client.post(
         f"/api/people/{person['id']}/interactions",
         json={"interaction_type": "call"},
-        headers=await acting(client),
     )
     response = await client.request(
         "DELETE", "/api/people/bulk", json={"person_ids": [person["id"]]}

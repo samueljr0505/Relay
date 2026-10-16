@@ -1,3 +1,5 @@
+import { API_UNREACHABLE_MESSAGE } from "@/lib/api";
+
 export type OrganizationType = "search_fund" | "operating_company" | "investor";
 
 export type OrganizationRecord = {
@@ -34,8 +36,6 @@ export type OrganizationRoleRecord = {
   is_current: boolean;
 };
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 /** FastAPI returns a string `detail` for domain errors and an array of field errors for validation failures. */
 async function errorMessage(response: Response, fallback: string): Promise<string> {
   const detail = (await response.json().catch(() => null))?.detail;
@@ -45,20 +45,20 @@ async function errorMessage(response: Response, fallback: string): Promise<strin
 }
 
 export async function fetchOrganizations(type: OrganizationType): Promise<OrganizationRecord[]> {
-  const response = await fetch(`${apiUrl}/api/organizations?organization_type=${type}`);
+  const response = await fetch(`/api/organizations?organization_type=${type}`);
   if (!response.ok) throw new Error("Could not load organizations.");
   return response.json();
 }
 
 export async function fetchOrganization(organizationId: string): Promise<OrganizationRecord> {
-  const response = await fetch(`${apiUrl}/api/organizations/${organizationId}`);
+  const response = await fetch(`/api/organizations/${organizationId}`);
   if (!response.ok) throw new Error("Could not load this organization.");
   return response.json();
 }
 
 /** Who has a non-lifecycle affiliation here (e.g. board member, advisor). */
 export async function fetchOrganizationRoles(organizationId: string): Promise<OrganizationRoleRecord[]> {
-  const response = await fetch(`${apiUrl}/api/organizations/${organizationId}/roles`);
+  const response = await fetch(`/api/organizations/${organizationId}/roles`);
   if (!response.ok) throw new Error("Could not load this organization's roles.");
   return response.json();
 }
@@ -74,13 +74,13 @@ export type OrganizationRoleFormValues = {
 export async function createOrganizationRole(organizationId: string, values: OrganizationRoleFormValues): Promise<OrganizationRoleRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/organizations/${organizationId}/roles`, {
+    response = await fetch(`/api/organizations/${organizationId}/roles`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(values),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, "Could not add this role."));
   return response.json();
@@ -92,13 +92,13 @@ export async function updateOrganizationRole(
 ): Promise<OrganizationRoleRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/organizations/roles/${roleId}`, {
+    response = await fetch(`/api/organizations/roles/${roleId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(values),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, "Could not update this board seat."));
   return response.json();
@@ -107,9 +107,9 @@ export async function updateOrganizationRole(
 export async function deleteOrganizationRole(roleId: string): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/organizations/roles/${roleId}`, { method: "DELETE" });
+    response = await fetch(`/api/organizations/roles/${roleId}`, { method: "DELETE" });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, "Could not remove this role."));
 }
@@ -117,9 +117,9 @@ export async function deleteOrganizationRole(roleId: string): Promise<void> {
 export async function deleteOrganization(organizationId: string): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/organizations/${organizationId}`, { method: "DELETE" });
+    response = await fetch(`/api/organizations/${organizationId}`, { method: "DELETE" });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -143,13 +143,13 @@ export async function createOrganization(
 ): Promise<OrganizationRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/organizations`, {
+    response = await fetch(`/api/organizations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, organization_type: type, ...extras }),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, "Could not create organization."));
   return response.json();
@@ -171,13 +171,13 @@ export async function updateOrganization(
 ): Promise<OrganizationRecord> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/organizations/${organizationId}`, {
+    response = await fetch(`/api/organizations/${organizationId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error(`Could not reach the CRM API at ${apiUrl}. Make sure the backend is running.`);
+    throw new Error(API_UNREACHABLE_MESSAGE);
   }
   if (!response.ok) throw new Error(await errorMessage(response, "Could not update organization."));
   return response.json();
@@ -189,7 +189,7 @@ export type InvestorMatch = { id: string; name: string; website: string | null }
 export async function fetchInvestorMatches(name: string, website?: string, signal?: AbortSignal): Promise<InvestorMatch[]> {
   const params = new URLSearchParams({ name });
   if (website) params.set("website", website);
-  const response = await fetch(`${apiUrl}/api/organizations/investor-matches?${params}`, { signal });
+  const response = await fetch(`/api/organizations/investor-matches?${params}`, { signal });
   if (!response.ok) return [];
   return response.json();
 }

@@ -6,7 +6,6 @@ import AddOperatingCompanyModal from "@/components/add-operating-company-modal";
 import AddPersonModal from "@/components/add-person-modal";
 import EditOperatingCompanyModal from "@/components/edit-operating-company-modal";
 import EditPersonModal from "@/components/edit-person-modal";
-import ActingMemberPrompt from "@/components/acting-member-prompt";
 import OperatingCompanyDetail from "@/components/operating-company-detail";
 import PersonDetail from "@/components/person-detail";
 import { CompanyFilterMenu } from "@/components/company-filter-menu";
@@ -54,9 +53,7 @@ import { useOperatingCompanies } from "@/features/operating-companies/use-operat
 import { fetchOrganization, OrganizationRecord } from "@/features/organizations/api";
 import { useSearchFunds } from "@/features/search-funds/use-search-funds";
 import { SearchFundRecord } from "@/features/search-funds/types";
-import { useTeamMembers } from "@/features/people/use-team-members";
-import { useActingTeamMember } from "@/features/people/view-preferences";
-import { useWorkspaceName } from "@/features/workspace/workspace-context";
+import { useSignedInMember, useWorkspaceName } from "@/features/workspace/workspace-context";
 import { withFirmName } from "@/features/workspace/labels";
 import { cx } from "@/lib/cx";
 
@@ -65,9 +62,6 @@ import styles from "./crm-workspace.module.css";
 
 
 export default function CrmWorkspace() {
-  const { teamMembers } = useTeamMembers();
-  const [actingTeamMemberId, setActingTeamMemberId] = useActingTeamMember();
-  const actingTeamMember = teamMembers.find((member) => member.id === actingTeamMemberId) ?? null;
 
   const [view, setView] = useState<View>("people");
   const [query, setQuery] = useState("");
@@ -82,6 +76,7 @@ export default function CrmWorkspace() {
   const [fundModal, setFundModal] = useState<{ fund?: SearchFundRecord } | null>(null);
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
   const workspaceName = useWorkspaceName();
+  const signedInMember = useSignedInMember();
   const config = useMemo(() => {
     const base = configs[view];
     return { ...base, tabs: base.tabs.map((tab) => withFirmName(tab, workspaceName)) };
@@ -244,8 +239,7 @@ export default function CrmWorkspace() {
 
   return <main className={styles.app}>
     <ToastHost />
-    {teamMembers.length > 0 && !actingTeamMember && <ActingMemberPrompt teamMembers={teamMembers} onChoose={setActingTeamMemberId} />}
-    <WorkspaceTopbar workspaceName={workspaceName} teamMembers={teamMembers} actingTeamMember={actingTeamMember} onChooseMember={setActingTeamMemberId} />
+    <WorkspaceTopbar workspaceName={workspaceName} member={signedInMember} />
     <WorkspaceSidebar items={navigation} view={view} collapsed={sidebarCollapsed} onToggleCollapsed={() => setSidebarCollapsed((collapsed) => !collapsed)} onSelect={selectView} />
     <section className={cx(styles.content, sidebarCollapsed && styles.sidebarCollapsed)}>
       {openPerson ? (
@@ -268,7 +262,6 @@ export default function CrmWorkspace() {
           onOpenPerson={(personId) => { setView("people"); setOpenFundId(null); setOpenPersonId(personId); }}
           onOpenCompany={(organizationId) => { setView("companies"); setOpenFundId(null); setOpenCompanyId(organizationId); }}
           onFundChanged={refreshSearchFunds}
-          teamMembers={teamMembers}
         />
       ) : openCompany ? (
         <OperatingCompanyDetail
@@ -279,7 +272,6 @@ export default function CrmWorkspace() {
           onOpenPerson={(personId) => { setView("people"); setOpenCompanyId(null); setOpenPersonId(personId); }}
           onOpenSearchFund={(organizationId) => { setView("funds"); setOpenCompanyId(null); setOpenFundId(organizationId); }}
           onCompanyChanged={refreshCompanies}
-          teamMembers={teamMembers}
         />
       ) : <>
         <div className={styles.contentHead}>
@@ -386,7 +378,7 @@ export default function CrmWorkspace() {
         </div>
       </>}
     </section>
-    <BulkActionModals action={bulkAction} onClose={() => setBulkAction(null)} companies={companies} people={people} companyRecords={companyRecords} actorId={actingTeamMemberId} refreshCompanies={refreshCompanies} refreshPeople={refreshPeople} />
+    <BulkActionModals action={bulkAction} onClose={() => setBulkAction(null)} companies={companies} people={people} companyRecords={companyRecords} refreshCompanies={refreshCompanies} refreshPeople={refreshPeople} />
     {addCompanyOpen && <AddOperatingCompanyModal funds={fundRecords} onClose={() => setAddCompanyOpen(false)} onCreated={() => { refreshCompanies(); refreshSearchFunds(); }} />}
     {pendingDelete && <ConfirmDialog error={deleteError} onCancel={cancelDelete} onConfirm={confirmDelete}>{pendingDelete.message}</ConfirmDialog>}
     {stagePerson && <LifecycleModal person={stagePerson} onClose={() => setStagePersonId(null)} onChanged={(person) => { applyStageChange(person); showToast("Stage updated."); }} />}

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.session import get_db_session
+from app.api.deps import get_db_session
 from app.models import TeamMember
 from app.schemas.people_details import TeamMemberRead
 

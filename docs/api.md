@@ -5,9 +5,13 @@ This document describes the prototype API and the local development workflow.
 ## Architecture
 
 ```text
-Postman or frontend
+Browser
         |
-        | HTTP
+        | HTTPS, WorkOS session cookie
+        v
+Next.js frontend (port 3000): /api/* is passed on with the signed-in user's access token
+        |
+        | HTTP, Authorization: Bearer <WorkOS access token>
         v
 FastAPI application (Uvicorn, port 8000)
         |
@@ -46,11 +50,15 @@ repository root:
 docker compose -f infrastructure/compose.yml exec -T postgres psql -U crm -d crm < infrastructure/postgres/init/10-app-login.sql
 ```
 
+The API also needs `WORKOS_CLIENT_ID` and `WORKOS_API_KEY` in `backend/.env`, and refuses to start
+without them. See [multi-tenancy.md, "Setting up WorkOS"](multi-tenancy.md#setting-up-workos).
+
 `DATABASE_URL` overrides the API's connection and `MIGRATION_DATABASE_URL` overrides
 Alembic's. Both default to the local Docker database. `CORS_ALLOWED_ORIGINS` is a
-comma-separated list of the browser origins allowed to call the API (default: the local dev
-frontend on `localhost`/`127.0.0.1` ports 3000 and 3001); `*` is rejected because the API
-allows credentials.
+comma-separated list of the browser origins allowed to call the API directly (default: the local
+dev frontend on `localhost`/`127.0.0.1` ports 3000 and 3001); `*` is rejected because the API
+allows credentials. The frontend no longer calls the API from the browser, so a deployment can
+leave it empty.
 
 Keep this terminal running. Do not start a second Uvicorn process on port 8000.
 The interactive API documentation is available at:
@@ -80,15 +88,19 @@ Expected response:
 The health check executes `SELECT 1` against PostgreSQL, so a successful response
 confirms that FastAPI and the database connection are working together.
 
-## Account scope
+## Sign-in and account scope
+
+Every `/api` request needs `Authorization: Bearer <access token>`, a WorkOS access token for a
+signed-in person. Without a valid one the API answers `401`. `/health` needs none.
+
+The token decides everything about the request's identity: the workspace it acts in (the token's
+WorkOS organization) and who did what (the person's team member). Clients never send a workspace
+ID or an actor; fields like `actor_id`, `created_by_id` or `logged_by_id` in a body are ignored.
 
 Every customer is a workspace, and every record belongs to exactly one. Row-level
 security in Postgres hides other workspaces' records from the API, so a request can
 neither read nor reference them. Another workspace's ID gets the same `404` as an ID
 that doesn't exist. See [multi-tenancy.md](multi-tenancy.md).
-
-There is no sign-in yet, so every request acts in the workspace named by the
-`WORKSPACE_ID` setting, which defaults to Endurance. Clients never send a workspace ID.
 
 ## Resource routes
 
@@ -589,7 +601,7 @@ and its operators and board seats stay consistent. (`PATCH /api/organizations/{i
 `POST .../exit` marks the company exited:
 
 ```json
-{"exited_on": "2026-03-01", "end_operators": true, "end_board_seats": true, "actor_id": null}
+{"exited_on": "2026-03-01", "end_operators": true, "end_board_seats": true}
 ```
 
 `exited_on` may be `null` when the date is not known (it can be filled in later with
@@ -601,7 +613,7 @@ acquisition, or before a seat started is `422`; a company that has already exite
 is optional:
 
 ```json
-{"restore_roles": true, "actor_id": null}
+{"restore_roles": true}
 ```
 
 With `restore_roles`, what the exit itself ended is reversed: operators who left with the company
@@ -632,7 +644,7 @@ GET /api/team-members
 ```
 
 The current workspace's roster (active members, alphabetical). It is the list of valid values for
-`leads` and for an interaction's `logged_by_id`.
+`leads`. Everyone who signs in has an entry (see `GET /api/me`).
 
 ## Workspace
 
@@ -642,7 +654,25 @@ GET /api/workspace
 
 The workspace the request acts in: `{ "id", "name", "slug" }`. The frontend reads it once to put the
 customer's name in the top bar and in labels such as "{name} Backed". Read-only; the workspace is
-chosen by the server, never by the client.
+chosen by the sign-in, never by the client.
+
+```http
+GET  /api/me
+GET  /api/workspace/members
+POST /api/workspace/invitations
+```
+
+`/api/me` is the signed-in person: `{ "name", "email", "team_member_id", "team_member_name",
+"is_admin" }`. `/api/workspace/members` lists everyone who has signed in to this workspace.
+`POST /api/workspace/invitations` (admins only, otherwise `403`) emails an invitation to join
+this workspace through WorkOS:
+
+```json
+{"email": "new.hire@example.com", "role": "member"}
+```
+
+`role` is `member` (the default) or `admin`. A malformed email is `422`; WorkOS being unreachable
+is `502`.
 
 ## Interactions
 
@@ -659,14 +689,13 @@ DELETE /api/interactions/{interaction_id}
   "interaction_type": "meeting",
   "summary": "Coffee at the ETA conference",
   "occurred_at": "2026-03-05T18:30:00Z",
-  "organization_id": "OPTIONAL_FUND_OR_COMPANY_ID",
-  "logged_by_id": "OPTIONAL_TEAM_MEMBER_ID"
+  "organization_ids": ["OPTIONAL_FUND_OR_COMPANY_ID"]
 }
 ```
 
 `interaction_type` is `email`, `call`, `meeting`, `note` or `other`. `occurred_at` defaults
-to now. The list is newest first. An unknown `organization_id` or `logged_by_id` returns
-`422`; an unknown person returns `404`.
+to now. The list is newest first. It is logged by the signed-in person's team member. An unknown
+organization returns `422`; an unknown person returns `404`.
 
 A person's `last_contact_at` is the latest `occurred_at`, calculated each time and never
 stored, so deleting an interaction moves it back.
@@ -708,18 +737,21 @@ Create these records in order:
 Use the Postman Desktop Agent, not Cloud Agent, because Cloud Agent cannot reach
 `localhost`.
 
-Create a Postman environment:
+Every `/api` request needs a signed-in session. The simplest way is to go through the frontend,
+which adds the access token: sign in at `http://localhost:3000`, then copy the `wos-session`
+cookie into Postman's cookie jar for `localhost:3000` and create a Postman environment:
 
 ```text
-base_url = http://localhost:8000
+base_url = http://localhost:3000
 ```
 
 Requests can then use:
 
 ```text
-{{base_url}}/health
 {{base_url}}/api/organizations
 ```
+
+The health check is on the API itself: `http://localhost:8000/health`.
 
 For organization filtering, use the **Params** tab for `organization_type`:
 

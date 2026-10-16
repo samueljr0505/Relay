@@ -3,14 +3,12 @@
 Row-level security (see docs/multi-tenancy.md) lets a connection see and write only the rows of the
 workspace named in the `app.workspace_id` setting. Every session carries its workspace in
 `session.info`, and `scope_transaction_to_workspace` writes it into each transaction the session
-begins. The setting is transaction-local, so a pooled connection never carries one request's
+begins. Which workspace a request gets is decided by its sign-in (see app.auth.principal). The setting is transaction-local, so a pooled connection never carries one request's
 workspace into the next, and a session without a workspace sees no rows and can insert none.
 """
 
-from collections.abc import AsyncIterator
 from uuid import UUID
 
-from fastapi import Depends
 from sqlalchemy import event, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import (
@@ -50,21 +48,17 @@ def open_workspace_session(
     return factory(info={WORKSPACE_ID_KEY: workspace_id})
 
 
-async def current_workspace_id() -> UUID:
-    """The workspace a request acts in.
-
-    There is no sign-in yet, so every request acts in the deployment's configured workspace.
-    Authentication replaces this with the signed-in user's active membership; routes don't change.
-    The workspace must never come from anything the client sends unchecked.
-    """
-    return settings.workspace_id
-
-
-async def get_db_session(
-    workspace_id: UUID = Depends(current_workspace_id),
-) -> AsyncIterator[AsyncSession]:
-    async with open_workspace_session(AsyncSessionLocal, workspace_id) as session:
-        yield session
+async def confine_to_workspace(session: AsyncSession, workspace_id: UUID) -> None:
+    """Confines a session opened without a workspace to `workspace_id`, from its current
+    transaction on. For sign-in, which only learns the workspace after its first query."""
+    if session.info.get(WORKSPACE_ID_KEY) is not None:
+        raise RuntimeError("This session is already confined to a workspace.")
+    session.info[WORKSPACE_ID_KEY] = workspace_id
+    if session.in_transaction():
+        await session.execute(
+            text("SELECT set_config('app.workspace_id', :workspace_id, true)"),
+            {"workspace_id": str(workspace_id)},
+        )
 
 
 class UnconfinedDatabaseRoleError(RuntimeError):
@@ -112,9 +106,8 @@ __all__ = [
     "AsyncSessionLocal",
     "UnconfinedDatabaseRoleError",
     "WORKSPACE_ID_KEY",
-    "current_workspace_id",
+    "confine_to_workspace",
     "engine",
-    "get_db_session",
     "open_workspace_session",
     "verify_role_is_confined",
 ]

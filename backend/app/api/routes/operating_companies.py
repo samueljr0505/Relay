@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.api.errors import organization_http_error
-from app.db.session import get_db_session
+from app.api.deps import acting_team_member_id, get_db_session
 from app.models import (
     Investment,
     LifecyclePeriod,
@@ -77,7 +77,9 @@ async def list_sectors() -> list[str]:
     "/operating-companies", response_model=OrganizationRead, status_code=status.HTTP_201_CREATED
 )
 async def create_operating_company(
-    payload: OperatingCompanyCreate, session: AsyncSession = Depends(get_db_session)
+    payload: OperatingCompanyCreate,
+    actor_id: UUID = Depends(acting_team_member_id),
+    session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     """Creates a company and, when a search fund is named, records the acquisition in the same
     transaction through the one acquisition workflow (link, fund phase, searchers promoted, history
@@ -113,7 +115,7 @@ async def create_operating_company(
                 payload.search_fund_id,
                 company,
                 payload.acquired_on,
-                actor_id=payload.actor_id,
+                actor_id=actor_id,
             )
         except LifecycleError as error:
             await session.rollback()
@@ -274,8 +276,8 @@ async def update_acquisition_date(
 )
 async def undo_company_acquisition(
     organization_id: UUID,
-    actor_id: UUID | None = None,
     remove_ownership: bool = False,
+    actor_id: UUID = Depends(acting_team_member_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     """Undoes a mistaken acquisition: searchers it promoted return to searching, the company is
@@ -291,6 +293,7 @@ async def undo_company_acquisition(
 async def exit_company(
     organization_id: UUID,
     payload: OperatingCompanyExitRequest,
+    actor_id: UUID = Depends(acting_team_member_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     """Marks the company Exited with an exit date, optionally ending its operators and board seats
@@ -303,7 +306,7 @@ async def exit_company(
         payload.exited_on,
         end_operators=payload.end_operators,
         end_board_seats=payload.end_board_seats,
-        actor_id=payload.actor_id,
+        actor_id=actor_id,
     )
 
 
@@ -322,6 +325,7 @@ async def update_exit_date(
 async def reactivate_company(
     organization_id: UUID,
     payload: OperatingCompanyReactivateRequest | None = None,
+    actor_id: UUID = Depends(acting_team_member_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     company = await require_operating_company(organization_id, session)
@@ -331,7 +335,7 @@ async def reactivate_company(
         company,
         reactivate_operating_company,
         restore_roles=options.restore_roles,
-        actor_id=options.actor_id,
+        actor_id=actor_id,
     )
 
 
@@ -387,6 +391,7 @@ async def list_operator_history(
 async def add_company_operator(
     organization_id: UUID,
     payload: OperatorAddRequest,
+    actor_id: UUID = Depends(acting_team_member_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[OperatorPeriodRead]:
     """Adds an existing person as an operator. Only that relationship is recorded; a searcher is
@@ -399,7 +404,7 @@ async def add_company_operator(
         payload.person_id,
         payload.started_on,
         record_acquisition=payload.record_acquisition,
-        actor_id=payload.actor_id,
+        actor_id=actor_id,
     )
     return await list_operator_history(organization_id, session)
 
@@ -506,7 +511,9 @@ async def load_operating_companies(
 
 @router.post("/operating-companies/bulk-exit", response_model=OperatingCompanyBulkResult)
 async def bulk_exit_companies(
-    payload: OperatingCompanyBulkExitRequest, session: AsyncSession = Depends(get_db_session)
+    payload: OperatingCompanyBulkExitRequest,
+    actor_id: UUID = Depends(acting_team_member_id),
+    session: AsyncSession = Depends(get_db_session),
 ) -> OperatingCompanyBulkResult:
     """Marks every selected company Exited with the same date — all of them, or none."""
     companies = await load_operating_companies(payload.organization_ids, session)
@@ -517,7 +524,7 @@ async def bulk_exit_companies(
             payload.exited_on,
             end_operators=payload.end_operators,
             end_board_seats=payload.end_board_seats,
-            actor_id=payload.actor_id,
+            actor_id=actor_id,
         )
     except LifecycleError as error:
         await session.rollback()
@@ -528,13 +535,15 @@ async def bulk_exit_companies(
 
 @router.post("/operating-companies/bulk-reactivate", response_model=OperatingCompanyBulkResult)
 async def bulk_reactivate_companies(
-    payload: OperatingCompanyBulkReactivateRequest, session: AsyncSession = Depends(get_db_session)
+    payload: OperatingCompanyBulkReactivateRequest,
+    actor_id: UUID = Depends(acting_team_member_id),
+    session: AsyncSession = Depends(get_db_session),
 ) -> OperatingCompanyBulkResult:
     """Puts every selected exited company back to Active — all of them, or none."""
     companies = await load_operating_companies(payload.organization_ids, session)
     try:
         await bulk_reactivate_operating_companies(
-            session, companies, restore_roles=payload.restore_roles, actor_id=payload.actor_id
+            session, companies, restore_roles=payload.restore_roles, actor_id=actor_id
         )
     except LifecycleError as error:
         await session.rollback()

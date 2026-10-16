@@ -15,13 +15,12 @@ from app.api.routes.people import (
     serialize_period,
     serialize_person,
 )
-from app.db.session import get_db_session
+from app.api.deps import acting_team_member_id, get_db_session
 from app.models import Person
 from app.schemas.people import (
     LifecyclePeriodRead,
     LifecyclePeriodDatesUpdate,
     LifecycleTransitionCreate,
-    LifecycleUndoRequest,
     PersonRead,
 )
 from app.services.lifecycle import (
@@ -55,6 +54,7 @@ async def read_lifecycle(
 async def create_transition(
     person_id: UUID,
     payload: LifecycleTransitionCreate,
+    actor_id: UUID = Depends(acting_team_member_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> PersonRead:
     person = await lock_person_or_404(person_id, session)
@@ -69,7 +69,7 @@ async def create_transition(
                 effective_on=payload.effective_on,
                 date_unknown=payload.date_unknown,
                 note=payload.note,
-                actor_id=payload.actor_id,
+                actor_id=actor_id,
             ),
         )
     except LifecycleError as error:
@@ -82,12 +82,11 @@ async def create_transition(
 @router.post("/undo", response_model=PersonRead)
 async def undo_transition(
     person_id: UUID,
-    payload: LifecycleUndoRequest | None = None,
+    actor_id: UUID = Depends(acting_team_member_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> PersonRead:
-    """Reverts the most recent transition, for correcting a mistake. The body is optional."""
+    """Reverts the most recent transition, for correcting a mistake."""
     person = await lock_person_or_404(person_id, session)
-    actor_id = payload.actor_id if payload is not None else None
     try:
         await undo_last_transition(session, person, actor_id=actor_id)
     except LifecycleError as error:

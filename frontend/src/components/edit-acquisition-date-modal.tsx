@@ -6,7 +6,6 @@ import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { updateAcquisitionDate } from "@/features/operating-companies/api";
 import { localIsoDate } from "@/features/people/lifecycle";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 
 /** Fills in or corrects when the company was acquired. The date carries through to the fund's
  * search end date and to the Searcher → Operator move the acquisition recorded. */
@@ -25,7 +24,6 @@ export default function EditAcquisitionDateModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [actingTeamMemberId] = useActingTeamMember();
   const [acquiredOn, setAcquiredOn] = useState(currentDate ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -47,7 +45,7 @@ export default function EditAcquisitionDateModal({
     setSubmitting(true);
     setError("");
     try {
-      await updateAcquisitionDate(companyId, acquiredOn, actingTeamMemberId);
+      await updateAcquisitionDate(companyId, acquiredOn);
       onSaved();
       onClose();
     } catch (reason) {

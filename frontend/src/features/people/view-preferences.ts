@@ -157,24 +157,3 @@ export function usePersonBookmarks(): { isBookmarked: (personId: string) => bool
   const isBookmarked = useCallback((personId: string) => ids.has(personId), [ids]);
   return { isBookmarked, toggleBookmark };
 }
-
-const ACTING_AS_KEY = "crm.acting-as-team-member";
-
-/**
- * Which Team Member this browser is "acting as" — not authentication (there is no login system
- * in this app), just a per-browser convenience so new records default to a real, chosen person
- * instead of "Not set"/"Unknown". Anyone can change it; it proves nothing about who is typing.
- */
-export function useActingTeamMember(): [string | null, (teamMemberId: string | null) => void] {
-  const teamMemberId = useSyncExternalStore(subscribe(ACTING_AS_KEY), () => getSnapshot(ACTING_AS_KEY), getServerSnapshot);
-  const setActingTeamMember = useCallback((next: string | null) => {
-    try {
-      if (next) window.localStorage.setItem(ACTING_AS_KEY, next);
-      else window.localStorage.removeItem(ACTING_AS_KEY);
-    } catch {
-      // Persisting is best effort; the in-memory snapshot still drives the current session.
-    }
-    publish(ACTING_AS_KEY, next);
-  }, []);
-  return [teamMemberId, setActingTeamMember];
-}

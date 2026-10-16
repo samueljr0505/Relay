@@ -8,7 +8,6 @@ import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/compone
 import { createInvestment, updateInvestment } from "@/features/investments/api";
 import { InvestmentRecord } from "@/features/investments/types";
 import { createOrganization, fetchInvestorMatches, fetchOrganizations, InvestorMatch, OrganizationRecord } from "@/features/organizations/api";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 import { COMMITMENT_STATUS_LABELS, CommitmentStatus } from "@/features/search-funds/types";
 import { cx } from "@/lib/cx";
 
@@ -45,7 +44,6 @@ export default function AddInvestorModal({
   onClose: () => void;
   onSaved: (investment: InvestmentRecord) => void;
 }) {
-  const [actingTeamMemberId] = useActingTeamMember();
   const [investors, setInvestors] = useState<OrganizationRecord[]>([]);
   const [investorId, setInvestorId] = useState(investment?.investor_organization_id ?? "");
   const [amount, setAmount] = useState(formatWithCommas(investment?.amount ?? ""));
@@ -104,7 +102,7 @@ export default function AddInvestorModal({
       };
       const saved = investment
         ? await updateInvestment(investment.id, values)
-        : await createInvestment(recipientOrganizationId, { ...values, created_by_id: actingTeamMemberId });
+        : await createInvestment(recipientOrganizationId, values);
       onSaved(saved);
       onClose();
     } catch (reason) {

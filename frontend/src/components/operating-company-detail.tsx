@@ -30,8 +30,7 @@ import { deleteOrganizationRole, fetchOrganizationRoles, OrganizationRoleRecord,
 import { deleteOwnership, fetchOwnershipHistory } from "@/features/ownership/api";
 import { OwnershipRecord } from "@/features/ownership/types";
 import { deleteInteraction, fetchOrganizationInteractions } from "@/features/people/api";
-import { Interaction, InteractionType, TeamMember } from "@/features/people/types";
-import { useActingTeamMember } from "@/features/people/view-preferences";
+import { Interaction, InteractionType } from "@/features/people/types";
 import { COMMITMENT_STATUS_LABELS } from "@/features/search-funds/types";
 import { cx } from "@/lib/cx";
 
@@ -115,7 +114,6 @@ export default function OperatingCompanyDetail({
   onOpenPerson,
   onOpenSearchFund,
   onCompanyChanged,
-  teamMembers,
 }: {
   company: OperatingCompanyRecord;
   onBack: () => void;
@@ -125,7 +123,6 @@ export default function OperatingCompanyDetail({
   onOpenSearchFund: (organizationId: string) => void;
   /** Refreshes the Operating Companies list after something here changes its aggregated counts. */
   onCompanyChanged: () => void;
-  teamMembers: TeamMember[];
 }) {
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -162,7 +159,6 @@ export default function OperatingCompanyDetail({
   const [investments, setInvestments] = useState<InvestmentRecord[]>([]);
   const [investmentsLoaded, setInvestmentsLoaded] = useState(false);
   const [investorModal, setInvestorModal] = useState(false);
-  const [actingTeamMemberId] = useActingTeamMember();
   // Bumped after an event that changes seats or activity here (exit, undo), so those lists reload.
   const [relatedVersion, setRelatedVersion] = useState(0);
   const [editingAcquisitionDate, setEditingAcquisitionDate] = useState(false);
@@ -275,7 +271,7 @@ export default function OperatingCompanyDetail({
   async function confirmUndoAcquisition() {
     setUndoAcquisitionError("");
     try {
-      await undoAcquisition(company.organization_id, actingTeamMemberId, fundStake && removeStakeOnUndo);
+      await undoAcquisition(company.organization_id, fundStake && removeStakeOnUndo);
       closeUndoAcquisition();
       companyEventRecorded("Acquisition undone.");
     } catch (error) {
@@ -941,7 +937,7 @@ export default function OperatingCompanyDetail({
         </ConfirmDialog>
       )}
       {confirmingReactivate && (
-        <ReactivateCompanyDialog companyIds={[company.organization_id]} companyName={company.name} actorId={actingTeamMemberId} onClose={() => setConfirmingReactivate(false)} onReactivated={() => companyEventRecorded("Company reactivated.")} />
+        <ReactivateCompanyDialog companyIds={[company.organization_id]} companyName={company.name} onClose={() => setConfirmingReactivate(false)} onReactivated={() => companyEventRecorded("Company reactivated.")} />
       )}
       {endingOperator && (
         <EndOperatorRoleModal
@@ -998,7 +994,6 @@ export default function OperatingCompanyDetail({
           relatedOrganizations={[{ id: company.organization_id, name: company.name }]}
           defaultOrganizationId={company.organization_id}
           organizationScoped
-          teamMembers={teamMembers}
           onClose={() => setInteractionModal(false)}
           onLogged={(interaction) => { setInteractions((current) => [interaction, ...current].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))); showToast("Interaction logged."); }}
         />
@@ -1007,7 +1002,6 @@ export default function OperatingCompanyDetail({
         <LogInteractionModal
           interaction={editingInteraction}
           relatedOrganizations={[{ id: company.organization_id, name: company.name }]}
-          teamMembers={teamMembers}
           onClose={() => setEditingInteraction(null)}
           onLogged={(saved) => setInteractions((current) => current.map((item) => (item.id === saved.id ? saved : item)).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)))}
         />

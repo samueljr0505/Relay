@@ -6,7 +6,6 @@ import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalHeader, ModalNote } from "@/components/ui/modal";
 import { fetchPeople, transitionLifecycle } from "@/features/people/api";
 import { PersonRecord } from "@/features/people/types";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 import { SearchFundRecord } from "@/features/search-funds/types";
 
 const STAGE_LABEL: Record<string, string> = {
@@ -33,7 +32,6 @@ export default function AddSearcherModal({
   const [searching, setSearching] = useState(false);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [actingTeamMemberId] = useActingTeamMember();
   const existingSearcherIds = new Set(fund.searchers.map((searcher) => searcher.person_id));
 
   useEffect(() => {
@@ -71,7 +69,6 @@ export default function AddSearcherModal({
       const updated = await transitionLifecycle(person.id, {
         stage: "searcher",
         organization_id: fund.organization_id,
-        actor_id: actingTeamMemberId,
       });
       onAdded(updated);
       onClose();

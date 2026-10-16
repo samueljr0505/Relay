@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.errors import organization_http_error
-from app.db.session import get_db_session
+from app.api.deps import acting_team_member_id, get_db_session
 from app.models import (
     CommitmentStatus,
     Investment,
@@ -444,6 +444,7 @@ async def update_search_fund(
 async def add_portfolio_company(
     organization_id: UUID,
     payload: AddPortfolioCompanyRequest,
+    actor_id: UUID = Depends(acting_team_member_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> SearchFundRead:
     await get_search_fund_or_404(organization_id, session)  # 404s if the fund does not exist
@@ -462,7 +463,7 @@ async def add_portfolio_company(
             organization_id,
             operating_company,
             payload.effective_on,
-            actor_id=payload.actor_id,
+            actor_id=actor_id,
         )
     except LifecycleError as error:
         await session.rollback()
@@ -477,6 +478,7 @@ async def add_portfolio_company(
 async def conclude_search_fund(
     organization_id: UUID,
     payload: ConcludeSearchRequest,
+    actor_id: UUID = Depends(acting_team_member_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> SearchFundRead:
     search_fund = await get_search_fund_or_404(organization_id, session)
@@ -506,9 +508,7 @@ async def conclude_search_fund(
     ]
     note = " — ".join(note_parts) or None
     try:
-        await conclude_search(
-            session, organization_id, effective_on, note=note, actor_id=payload.actor_id
-        )
+        await conclude_search(session, organization_id, effective_on, note=note, actor_id=actor_id)
     except LifecycleError as error:
         await session.rollback()
         raise HTTPException(status_code=error.status_code, detail=error.message) from error

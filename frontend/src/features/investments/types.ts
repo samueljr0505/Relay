@@ -26,5 +26,4 @@ export type InvestmentFormValues = {
   invested_at: string | null;
   status: CommitmentStatus | null;
   notes: string | null;
-  created_by_id?: string | null;
 };

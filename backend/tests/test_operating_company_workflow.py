@@ -7,6 +7,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.services.sectors import SECTORS
+from tests.conftest import signed_in_as
+from tests.signing import user_named
 
 MISSING_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -106,9 +108,7 @@ async def test_add_company_acquired_by_a_fund_runs_the_whole_workflow(client: As
     searcher = await create_searcher(client, fund["id"])
     team = (await client.get("/api/team-members")).json()
 
-    company = await add_company(
-        client, search_fund_id=fund["id"], acquired_on="2025-09-01", actor_id=team[0]["id"]
-    )
+    company = await add_company(client, search_fund_id=fund["id"], acquired_on="2025-09-01")
     assert company["parent_organization_id"] == fund["id"]
     assert company["acquired_on"] == "2025-09-01"
 
@@ -1246,7 +1246,6 @@ async def test_undoing_an_acquisition_reverses_only_what_the_acquisition_created
             "summary": "Keep me",
             "organization_ids": [company["id"]],
         },
-        headers={"X-Acting-Team-Member": (await client.get("/api/team-members")).json()[0]["id"]},
     )
     assert note.status_code == 201, note.text
 
@@ -1344,18 +1343,11 @@ async def test_an_unknown_investment_date_stays_null(client: AsyncClient) -> Non
 # ---------------------------------------------------------------- activities
 
 
-def acting_header(team: list[dict], index: int = 0) -> dict[str, str]:
-    return {"X-Acting-Team-Member": team[index]["id"]}
-
-
 async def test_an_activity_can_exist_without_a_person(client: AsyncClient) -> None:
     company = await add_company(client)
-    team = (await client.get("/api/team-members")).json()
-
     created = await client.post(
         f"/api/organizations/{company['id']}/interactions",
         json={"interaction_type": "note", "summary": "Called the front desk"},
-        headers=acting_header(team),
     )
     assert created.status_code == 201, created.text
     body = created.json()
@@ -1380,12 +1372,9 @@ async def test_an_activity_with_a_person_and_a_company_is_one_record(
     person = (
         await client.post("/api/people", json={"first_name": "Di", "last_name": "Rector"})
     ).json()
-    team = (await client.get("/api/team-members")).json()
-
     created = await client.post(
         f"/api/organizations/{company['id']}/interactions",
         json={"interaction_type": "meeting", "person_id": person["id"]},
-        headers=acting_header(team),
     )
     assert created.status_code == 201, created.text
     interaction_id = created.json()["id"]
@@ -1401,39 +1390,31 @@ async def test_an_activity_with_a_person_and_a_company_is_one_record(
     missing = await client.post(
         f"/api/organizations/{company['id']}/interactions",
         json={"interaction_type": "meeting", "person_id": MISSING_ID},
-        headers=acting_header(team),
     )
     assert missing.status_code == 404
 
 
-async def test_the_logged_by_user_is_the_acting_user_and_cannot_be_chosen(
+async def test_the_logged_by_user_is_the_signed_in_user_and_cannot_be_chosen(
     client: AsyncClient,
 ) -> None:
     company = await add_company(client)
     team = (await client.get("/api/team-members")).json()
     path = f"/api/organizations/{company['id']}/interactions"
+    signed_in_as(user_named(team[1]["name"]))
 
-    mine = await client.post(
-        path, json={"interaction_type": "call"}, headers=acting_header(team, 1)
-    )
+    mine = await client.post(path, json={"interaction_type": "call"})
     assert mine.json()["logged_by_id"] == team[1]["id"]
     assert mine.json()["logged_by_name"] == team[1]["name"]
 
-    # A logger named in the body is ignored: the request's own user wins.
+    # A logger named in the body, or in the old "acting as" header, is ignored: the signed-in
+    # user wins.
     impersonated = await client.post(
         path,
         json={"interaction_type": "call", "logged_by_id": team[2]["id"]},
-        headers=acting_header(team, 1),
+        headers={"X-Acting-Team-Member": team[2]["id"]},
     )
     assert impersonated.status_code == 201
     assert impersonated.json()["logged_by_id"] == team[1]["id"]
-
-    # No acting user, or an unknown one, is refused instead of guessed.
-    assert (await client.post(path, json={"interaction_type": "call"})).status_code == 422
-    unknown = await client.post(
-        path, json={"interaction_type": "call"}, headers={"X-Acting-Team-Member": MISSING_ID}
-    )
-    assert unknown.status_code == 422
 
     # Editing never reassigns who logged it.
     edited = await client.patch(

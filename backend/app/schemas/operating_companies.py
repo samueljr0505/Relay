@@ -61,8 +61,6 @@ class OperatingCompanyCreate(BaseModel):
     search_fund_id: UUID | None = None
     # The close date, if known. Left empty it stays unknown — never defaulted to today.
     acquired_on: date | None = None
-    # The CRM user recording it, for the acquisition's activity record.
-    actor_id: UUID | None = None
 
 
 class ExitDateUpdate(BaseModel):
@@ -77,14 +75,12 @@ class OperatingCompanyReactivateRequest(BaseModel):
     # Also reverse what the exit ended: its operators go back to Operator and the board seats
     # that ended with it reopen. Roles that ended any other way are left alone.
     restore_roles: bool = False
-    actor_id: UUID | None = None
 
 
 class AcquisitionDateUpdate(BaseModel):
     """Records or corrects the date a company was acquired."""
 
     acquired_on: date
-    actor_id: UUID | None = None
 
 
 class OperatingCompanyExitRequest(BaseModel):
@@ -95,7 +91,6 @@ class OperatingCompanyExitRequest(BaseModel):
     end_operators: bool = False
     # ...and its open board seats (needs an exit date).
     end_board_seats: bool = False
-    actor_id: UUID | None = None
 
 
 class OperatingCompanyBulkDeleteRequest(BaseModel):
@@ -127,7 +122,6 @@ class OperatorAddRequest(BaseModel):
     person_id: UUID
     started_on: date | None = None
     record_acquisition: bool = False
-    actor_id: UUID | None = None
 
 
 class OperatorDatesUpdate(BaseModel):

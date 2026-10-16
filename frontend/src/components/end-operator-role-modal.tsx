@@ -6,7 +6,6 @@ import form from "@/components/ui/form.module.css";
 import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader } from "@/components/ui/modal";
 import { transitionLifecycle } from "@/features/people/api";
 import { localIsoDate } from "@/features/people/lifecycle";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 
 /** Ends someone's stretch as an operator. Nothing is deleted: it becomes a Former Operator period,
  * so the company's Operator History keeps the record. */
@@ -25,7 +24,6 @@ export default function EndOperatorRoleModal({
   onClose: () => void;
   onEnded: () => void;
 }) {
-  const [actingTeamMemberId] = useActingTeamMember();
   const [endedOn, setEndedOn] = useState(localIsoDate());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -47,7 +45,6 @@ export default function EndOperatorRoleModal({
         stage: "exited_operator",
         organization_id: companyId,
         effective_on: endedOn || null,
-        actor_id: actingTeamMemberId,
       });
       onEnded();
       onClose();

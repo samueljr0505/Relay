@@ -10,7 +10,6 @@ import { Modal, ModalBody, ModalFooter, ModalForm, ModalHeader, ModalNote } from
 import { StagePill } from "@/components/ui/stage-pill";
 import { fetchPeople, transitionLifecycle } from "@/features/people/api";
 import { PersonRecord } from "@/features/people/types";
-import { useActingTeamMember } from "@/features/people/view-preferences";
 import {
   COMMITMENT_STATUS_LABELS,
   FUND_STATUS_TONE,
@@ -83,7 +82,6 @@ type SearchFundModalProps = {
 export default function SearchFundModal({ fund, existingFunds, onClose, onSave, onViewExisting, onFundChanged }: SearchFundModalProps) {
   const nameRef = useRef<HTMLInputElement>(null);
   const workspaceName = useWorkspaceName();
-  const [actingTeamMemberId] = useActingTeamMember();
   const [name, setName] = useState(fund?.name ?? "");
   const [website, setWebsite] = useState(fund?.website ?? "");
   const [headquarters, setHeadquarters] = useState(fund?.headquarters ?? "");
@@ -184,7 +182,6 @@ export default function SearchFundModal({ fund, existingFunds, onClose, onSave, 
             await transitionLifecycle(person.id, {
               stage: "searcher",
               organization_id: saved.organization_id,
-              actor_id: actingTeamMemberId,
             });
           } catch (reason) {
             failures.push(`${person.first_name} ${person.last_name}${reason instanceof Error ? ` (${reason.message})` : ""}`);
