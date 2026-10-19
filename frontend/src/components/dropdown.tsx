@@ -11,12 +11,16 @@ type DropdownProps = {
   /** Contents of the trigger button. */
   label: ReactNode;
   /** How the trigger looks where it sits; see `dropdown.module.css`. */
-  variant?: "default" | "ghost" | "icon" | "link" | "inline" | "subtle";
+  variant?: "default" | "ghost" | "icon" | "link" | "inline" | "subtle" | "account";
   open: boolean;
   onToggle: () => void;
   onDismiss: () => void;
   /** Extra class for the menu panel, from the caller's own module (e.g. a wider min-width). */
   menuClassName?: string;
+  /** Extra class for the element wrapping the trigger, e.g. to stretch it across a sidebar. */
+  wrapClassName?: string;
+  /** Which side of the trigger the panel opens on; "above" (aligned to the trigger's left edge) for triggers at the bottom-left of the screen. */
+  placement?: "below" | "above";
   children: ReactNode;
 };
 
@@ -29,11 +33,11 @@ type DropdownProps = {
  * setting `overflow-x` on an ancestor forces `overflow-y` to compute as `auto` too, which clips
  * anything positioned outside that container's own bounds.
  */
-export default function Dropdown({ label, variant = "default", open, onToggle, onDismiss, menuClassName, children }: DropdownProps) {
+export default function Dropdown({ label, variant = "default", open, onToggle, onDismiss, menuClassName, wrapClassName, placement = "below", children }: DropdownProps) {
   const wrapper = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const dismiss = useRef(onDismiss);
-  const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
+  const [position, setPosition] = useState<{ top?: number; bottom?: number; left?: number; right?: number } | null>(null);
 
   useEffect(() => {
     dismiss.current = onDismiss;
@@ -48,7 +52,9 @@ export default function Dropdown({ label, variant = "default", open, onToggle, o
     function updatePosition() {
       const rect = wrapper.current?.getBoundingClientRect();
       if (!rect) return;
-      setPosition({ top: rect.bottom + 5, right: window.innerWidth - rect.right });
+      setPosition(placement === "above"
+        ? { bottom: window.innerHeight - rect.top + 5, left: rect.left }
+        : { top: rect.bottom + 5, right: window.innerWidth - rect.right });
     }
     updatePosition();
     window.addEventListener("scroll", updatePosition, true);
@@ -57,7 +63,7 @@ export default function Dropdown({ label, variant = "default", open, onToggle, o
       window.removeEventListener("scroll", updatePosition, true);
       window.removeEventListener("resize", updatePosition);
     };
-  }, [open]);
+  }, [open, placement]);
 
   useEffect(() => {
     if (!open) return;
@@ -78,12 +84,12 @@ export default function Dropdown({ label, variant = "default", open, onToggle, o
   }, [open]);
 
   return (
-    <div className={styles.wrap} ref={wrapper}>
+    <div className={cx(styles.wrap, wrapClassName)} ref={wrapper}>
       <button type="button" className={cx(styles.trigger, variant !== "default" && styles[variant])} aria-expanded={open} aria-haspopup="menu" onClick={onToggle}>
         {label}
       </button>
       {open && position && createPortal(
-        <div ref={menuRef} className={cx(styles.menu, menuClassName)} style={{ position: "fixed", top: position.top, right: position.right }}>
+        <div ref={menuRef} className={cx(styles.menu, menuClassName)} style={{ position: "fixed", top: position.top, bottom: position.bottom, left: position.left, right: position.right }}>
           {children}
         </div>,
         document.body,

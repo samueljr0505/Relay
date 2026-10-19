@@ -6,48 +6,56 @@
    nothing depends on stylesheet order. */
 .trigger {
   align-items: center;
-  background: #fff;
-  border: 0;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px #0b1c301a;
-  color: #344056;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 1px 1px rgba(20, 28, 48, 0.03);
+  color: var(--ink-soft);
   display: inline-flex;
   font-size: 12px;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
+  font-weight: 600;
+  gap: 7px;
+  height: var(--control-height);
+  padding: 0 12px;
   white-space: nowrap;
 }
 
 .trigger:hover {
-  background: var(--surface-low);
+  background: #f8f9fb;
+  border-color: #c6cbd6;
 }
 
 /* Count badge, e.g. "Filter 9/15". */
 .trigger b {
-  background: var(--purple);
-  border-radius: 8px;
-  color: #fff;
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 9px;
+  color: var(--accent);
+  display: inline-flex;
   font-size: 10px;
-  padding: 2px 6px;
+  font-weight: 700;
+  height: 17px;
+  padding: 0 6px;
 }
 
-/* Bare text/icon, e.g. the account avatar in the top bar. */
+/* Bare text/icon. */
 .trigger.ghost {
   background: transparent;
+  border: 0;
   box-shadow: none;
-  color: #606b7c;
+  color: var(--muted);
   height: auto;
   padding: 0;
 }
 
 .trigger.ghost:hover {
-  background: var(--surface-low);
+  background: var(--soft);
 }
 
 /* Square icon button, e.g. a table row's "···" menu. */
 .trigger.icon {
   background: transparent;
+  border: 0;
   box-shadow: none;
   height: 28px;
   justify-content: center;
@@ -56,60 +64,68 @@
 }
 
 .trigger.icon:hover {
-  background: #eef2ff;
+  background: var(--accent-soft);
+}
+
+/* Full-width account row at the foot of the dark sidebar. */
+.trigger.account {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--sidebar-text);
+  height: auto;
+  justify-content: flex-start;
+  padding: 6px;
+  width: 100%;
+}
+
+.trigger.account:hover {
+  background: var(--sidebar-hover);
 }
 
 /* Small inline link, e.g. "+ Add lead". */
 .trigger.link {
   background: transparent;
+  border: 0;
   box-shadow: none;
-  color: var(--outline);
+  color: var(--muted);
+  font-weight: 500;
   height: 24px;
   padding: 0 4px;
 }
 
 .trigger.link:hover {
   background: transparent;
-  color: var(--purple);
+  color: var(--accent);
 }
 
 /* Tiny icon beside a list item, e.g. an activity entry's menu. */
 .trigger.inline {
   background: transparent;
+  border: 0;
   box-shadow: none;
-  color: var(--outline);
+  color: var(--muted);
   height: auto;
   padding: 2px;
 }
 
 .trigger.inline:hover {
-  background: var(--surface-low);
+  background: var(--soft);
   color: var(--ink);
 }
 
-/* Tinted button matching the detail-page header actions. */
+/* Matches the detail-page header actions. */
 .trigger.subtle {
-  background: var(--surface-low);
-  box-shadow: 0 1px 2px #0b1c301a;
-  color: var(--ink);
-  font-weight: 500;
-  padding: 0 12px;
-}
-
-.trigger.subtle:hover {
-  background: var(--surface);
+  font-weight: 600;
 }
 
 /* Menu panel, portaled to <body>. Its width/padding defaults sit in :where() so a menu's own
    class (passed as `menuClassName`) can override them regardless of stylesheet order. */
 .menu {
-  background: #fff;
-  border: 1px solid #d8e0ec;
-  border-radius: 3px;
-  box-shadow: 0 8px 22px #263a591f;
-  position: absolute;
-  right: 0;
-  top: calc(100% + 5px);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-menu);
   z-index: var(--z-popover);
 }
 
@@ -123,7 +139,8 @@
   align-items: center;
   background: transparent;
   border: 0;
-  color: #344056;
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
   display: flex;
   font-size: 12px;
   gap: 8px;
@@ -136,20 +153,25 @@
 .menu button:hover,
 .menu label:hover,
 .menu .selected {
-  background: #eef3ff;
-  color: #4036e6;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.menu input[type="checkbox"] {
+  accent-color: var(--accent);
 }
 
 .menu .danger {
-  color: #a04c3e;
+  color: var(--danger-ink);
 }
 
 .menu .danger:hover {
-  background: #fff0ed;
+  background: var(--danger-surface);
+  color: var(--danger-ink);
 }
 
 .heading {
-  color: #7d8696;
+  color: var(--muted);
   font-size: 10px;
   letter-spacing: 0.06em;
   padding: 4px 8px 6px;

@@ -2,6 +2,7 @@
 
 import { FormEvent, ReactNode } from "react";
 
+import { Icon } from "@/components/workspace-icon";
 import { cx } from "@/lib/cx";
 
 import styles from "./modal.module.css";
@@ -59,7 +60,7 @@ export function ModalHeader({ id, title, subtitle, eyebrow, onClose, closeDisabl
         <h2 id={id}>{title}</h2>
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
       </div>
-      {onClose && <button type="button" onClick={onClose} aria-label="Close" disabled={closeDisabled}>×</button>}
+      {onClose && <button type="button" onClick={onClose} aria-label="Close" disabled={closeDisabled}><Icon name="close" /></button>}
     </div>
   );
 }

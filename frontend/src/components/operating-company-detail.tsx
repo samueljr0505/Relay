@@ -30,17 +30,18 @@ import { deleteOrganizationRole, fetchOrganizationRoles, OrganizationRoleRecord,
 import { deleteOwnership, fetchOwnershipHistory } from "@/features/ownership/api";
 import { OwnershipRecord } from "@/features/ownership/types";
 import { deleteInteraction, fetchOrganizationInteractions } from "@/features/people/api";
-import { Interaction, InteractionType } from "@/features/people/types";
+import { Interaction } from "@/features/people/types";
 import { COMMITMENT_STATUS_LABELS } from "@/features/search-funds/types";
+import { Badge } from "@/components/ui/badge";
+import { EntityHeader } from "@/components/ui/entity-header";
+import { Breadcrumb } from "@/components/ui/page-header";
+import { StatusTabs } from "@/components/ui/status-tabs";
+import { Missing } from "@/components/ui/missing";
+import { INTERACTION_ICON } from "@/components/detail/interaction-icon";
+import { Icon } from "@/components/workspace-icon";
 import { cx } from "@/lib/cx";
+import { initialsOf } from "@/lib/initials";
 
-const INTERACTION_ICON: Record<InteractionType, string> = {
-  email: "mail",
-  call: "call",
-  meeting: "groups",
-  note: "note",
-  other: "chat_bubble",
-};
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 function relativeTime(iso: string): string {
@@ -53,14 +54,6 @@ function relativeTime(iso: string): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.round(hours / 24);
   return `${days}d ago`;
-}
-
-function Sym({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
-  return (
-    <span className={`icon-sym ${className ?? ""}`} style={{ fontSize: size }}>
-      {name}
-    </span>
-  );
 }
 
 /** Longer-than-two-letter abbreviations that must stay uppercase ("Austin, TX, USA", not "Usa"). */
@@ -369,87 +362,77 @@ export default function OperatingCompanyDetail({
 
   return (
     <div className={detail.page}>
-      <div className={detail.topbar}>
-        <div className={detail.topbarLeft}>
-          <button type="button" className={detail.breadcrumbLink} onClick={onBack}>
-            <Sym name="explore" size={14} /> Operating Companies
-          </button>
-          <span className="text-outline-variant">/</span>
-          <b className={detail.breadcrumbCurrent}>{company.name}</b>
-          <span className={detail.breadcrumbCode}>{recordCode(company.organization_id)}</span>
-        </div>
-      </div>
+      <Breadcrumb items={[{ label: "CRM" }, { label: "Operating Companies", onClick: onBack }, { label: company.name }]} />
 
-      <div className={detail.header}>
-        <div className={detail.titleRow}>
-          <h1>{company.name}</h1>
-          <span className={detail.pill}>Operating Company</span>
-          {company.status !== "active" && <span className={detail.pill}>{titleCase(company.status)}</span>}
-        </div>
-        <div className={cx(detail.metaRow, detail.metaRowPrimary)}>
-          {[
+      <EntityHeader
+        logo={initialsOf(company.name)}
+        eyebrow={`Operating company · ${recordCode(company.organization_id)}`}
+        title={company.name}
+        badges={company.status !== "active" ? <Badge>{titleCase(company.status)}</Badge> : undefined}
+        context={
+          [
             company.industry,
             company.parent_organization_name ? `Acquired by ${company.parent_organization_name}` : null,
             company.headquarters_display ? titleCaseLocation(company.headquarters_display) : null,
           ]
             .filter(Boolean)
-            .join(" · ") || "No details on file yet"}
-        </div>
-        <div className={detail.actions}>
-          <button type="button" className="light-action" onClick={() => setInteractionModal(true)}>
-            <Sym name="phone_in_talk" size={15} /> Log Interaction
-          </button>
-          <button type="button" className="dark-action" onClick={onEdit}>
-            <Sym name="edit" size={15} /> Edit
-          </button>
-          <Dropdown
-            variant="subtle"
-            label={<Sym name="more_horiz" size={16} />}
-            open={moreMenuOpen}
-            onToggle={() => setMoreMenuOpen((current) => !current)}
-            onDismiss={() => setMoreMenuOpen(false)}
-            menuClassName={detail.moreMenu}
-          >
-            {company.status === "exited" ? (
-              <button type="button" onClick={() => { setMoreMenuOpen(false); setConfirmingReactivate(true); }}>
-                <Sym name="undo" size={15} /> Reactivate
-              </button>
-            ) : (
-              <button type="button" onClick={() => { setMoreMenuOpen(false); setExitModal(true); }}>
-                <Sym name="logout" size={15} /> Mark as Exited
-              </button>
-            )}
-            <MenuItem danger onClick={() => { setMoreMenuOpen(false); onDelete(); }}>
-              <Sym name="delete" size={15} /> Delete Operating Company
-            </MenuItem>
-          </Dropdown>
-        </div>
-        <div className={detail.tabs}>
-          {TABS.map((tab) => (
-            <button type="button" key={tab} className={activeTab === tab ? detail.selected : undefined} onClick={() => setActiveTab(tab)}>
-              {tab}
-              {tab === "Activity" && <span>{interactions.length}</span>}
-              {tab === "Investors" && <span>{investments.length}</span>}
-              {tab === "Deal History" && <span>{opportunities.length}</span>}
+            .join(" · ") || "No details on file yet"
+        }
+        actions={
+          <>
+            <button type="button" className="dark-action" onClick={() => setInteractionModal(true)}>
+              <Icon name="interaction" size={14} /> Log Interaction
             </button>
-          ))}
-        </div>
-      </div>
+            <button type="button" className="light-action" onClick={onEdit}>
+              <Icon name="edit" size={14} /> Edit
+            </button>
+            <Dropdown
+              variant="subtle"
+              label={<Icon name="dots" size={16} />}
+              open={moreMenuOpen}
+              onToggle={() => setMoreMenuOpen((current) => !current)}
+              onDismiss={() => setMoreMenuOpen(false)}
+              menuClassName={detail.moreMenu}
+            >
+              {company.status === "exited" ? (
+                <button type="button" onClick={() => { setMoreMenuOpen(false); setConfirmingReactivate(true); }}>
+                  <Icon name="undo" size={14} /> Reactivate
+                </button>
+              ) : (
+                <button type="button" onClick={() => { setMoreMenuOpen(false); setExitModal(true); }}>
+                  <Icon name="logout" size={14} /> Mark as Exited
+                </button>
+              )}
+              <MenuItem danger onClick={() => { setMoreMenuOpen(false); onDelete(); }}>
+                <Icon name="trash" size={14} /> Delete Operating Company
+              </MenuItem>
+            </Dropdown>
+          </>
+        }
+      />
+
+      <StatusTabs
+        tabs={TABS.map((tab) => ({
+          label: tab,
+          count: tab === "Activity" ? String(interactions.length) : tab === "Investors" ? String(investments.length) : tab === "Deal History" ? String(opportunities.length) : undefined,
+          active: activeTab === tab,
+          onSelect: () => setActiveTab(tab),
+        }))}
+      />
 
       {activeTab === "Overview" && (
         <>
           <div className={cx(detail.summaryGrid, detail.two)}>
             <div className={detail.card}>
               <div className={detail.cardHead}>
-                <Sym name="folder" size={18} className={detail.lifecycleIcon} />
                 <h3>Company Dossier</h3>
                 <span className={cx(detail.dossierLabel, detail.pushEnd)}>{recordCode(company.organization_id)}</span>
               </div>
               <div className={cx(detail.dossierRows, detail.single)}>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Website</span><span className={detail.dossierRowValue}>{company.website ? <a className="linkedin-link" href={company.website} target="_blank" rel="noreferrer">{company.website.replace(/^https?:\/\//, "")}</a> : "Not on file"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Sector</span><span className={detail.dossierRowValue}>{company.industry ?? "Not on file"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Industry Detail</span><span className={detail.dossierRowValue}>{company.industry_detail ?? "Not on file"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Headquarters</span><span className={detail.dossierRowValue}>{company.headquarters_display ? titleCaseLocation(company.headquarters_display) : "Not on file"}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Website</span><span className={detail.dossierRowValue}>{company.website ? <a className="linkedin-link" href={company.website} target="_blank" rel="noreferrer">{company.website.replace(/^https?:\/\//, "")}</a> : <Missing />}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Sector</span><span className={detail.dossierRowValue}>{company.industry ?? <Missing />}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Industry Detail</span><span className={detail.dossierRowValue}>{company.industry_detail ?? <Missing />}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Headquarters</span><span className={detail.dossierRowValue}>{company.headquarters_display ? titleCaseLocation(company.headquarters_display) : <Missing />}</span></div>
                 <div className={detail.dossierRow}>
                   <span className={detail.dossierRowLabel}>Search Fund</span>
                   <span className={detail.dossierRowValue}>
@@ -469,7 +452,7 @@ export default function OperatingCompanyDetail({
                   <div className={detail.dossierRow}>
                     <span className={detail.dossierRowLabel}>Acquired On</span>
                     <span className={cx(detail.dossierRowValue, detail.inlineActions)}>
-                      {formatFullDate(company.acquired_on) ?? "Not on file"}
+                      {formatFullDate(company.acquired_on) ?? <Missing />}
                       <button type="button" className="link-button" onClick={() => setEditingAcquisitionDate(true)}>{company.acquired_on ? "Correct" : "Set date"}</button>
                       <button type="button" className="link-button link-button--danger" onClick={() => { setUndoAcquisitionError(""); setConfirmingUndoAcquisition(true); }}>Undo acquisition</button>
                     </span>
@@ -479,7 +462,7 @@ export default function OperatingCompanyDetail({
                   <div className={detail.dossierRow}>
                     <span className={detail.dossierRowLabel}>Exited On</span>
                     <span className={cx(detail.dossierRowValue, detail.inlineActions)}>
-                      {formatFullDate(company.exited_on) ?? "Not on file"}
+                      {formatFullDate(company.exited_on) ?? <Missing />}
                       <button type="button" className="link-button" onClick={() => setEditingExitDate(true)}>{company.exited_on ? "Correct" : "Set date"}</button>
                     </span>
                   </div>
@@ -488,7 +471,7 @@ export default function OperatingCompanyDetail({
                   <span className={detail.dossierRowLabel} title="The share of this company held by its search fund — separate from each investor's own Ownership %">Search Fund Ownership %</span>
                   <span className={detail.dossierRowValue}>
                     <span className={detail.inlineActions}>
-                      {ownership?.ownership_percentage ? `${Number(ownership.ownership_percentage)}%` : "Not on file"}
+                      {ownership?.ownership_percentage ? `${Number(ownership.ownership_percentage)}%` : <Missing />}
                       {company.parent_organization_id && (
                         <button type="button" className="link-button" onClick={() => { setReplacingStake(false); setOwnershipModalOpen(true); }}>
                           {ownership ? "Edit" : "Record"}
@@ -512,7 +495,6 @@ export default function OperatingCompanyDetail({
 
             <div className={detail.card}>
               <div className={detail.cardHead}>
-                <Sym name="groups" size={18} className={detail.lifecycleIcon} />
                 <h3>Operators</h3>
                 <button type="button" className={cx("link-button", detail.pushEnd)} onClick={() => setAddOperatorModal(true)}>+ Add Operator</button>
               </div>
@@ -522,7 +504,7 @@ export default function OperatingCompanyDetail({
                     <div className={detail.relationshipCard} key={operator.person_id}>
                       <div className={detail.relationshipCardHead}>
                         <button type="button" className={detail.relationshipCardTitle} onClick={() => onOpenPerson(operator.person_id)}>
-                          {operator.name} <Sym name="arrow_forward" size={13} />
+                          {operator.name} <Icon name="arrowRight" size={13} />
                         </button>
                         <span className={detail.inlineActions}>
                           <span className={detail.relationshipCardType}>Operator</span>
@@ -536,7 +518,6 @@ export default function OperatingCompanyDetail({
                 <p className={form.fieldHint}>No current operator on file. Use Add Operator, or record an acquisition for a search fund&apos;s searchers.</p>
               )}
               <div className={cx(detail.cardHead, detail.spaced)}>
-                <Sym name="workspace_premium" size={18} className={detail.lifecycleIcon} />
                 <h3>Board Members</h3>
                 <button type="button" className={cx("link-button", detail.pushEnd)} onClick={() => setBoardMemberModal(true)}>+ Add Board Member</button>
               </div>
@@ -546,14 +527,14 @@ export default function OperatingCompanyDetail({
                     <div className={detail.relationshipCard} key={role.id}>
                       <div className={detail.relationshipCardHead}>
                         <button type="button" className={detail.relationshipCardTitle} onClick={() => onOpenPerson(role.person_id)}>
-                          {role.person_name} <Sym name="arrow_forward" size={13} />
+                          {role.person_name} <Icon name="arrowRight" size={13} />
                         </button>
                         <span className={detail.inlineActions}>
                           <span className={detail.relationshipCardType}>{role.title ?? "Board Member"}</span>
-                          <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName={detail.activityRowMenu}>
-                            <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Sym name="edit" size={14} /> Edit Seat</button>
-                            <button type="button" onClick={() => { setOpenRoleMenuId(null); endSeat(role); }}><Sym name="event_busy" size={14} /> End Seat</button>
-                            <MenuItem danger onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Delete (entered in error)</MenuItem>
+                          <Dropdown label={<Icon name="dots" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName={detail.activityRowMenu}>
+                            <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Icon name="edit" size={14} /> Edit Seat</button>
+                            <button type="button" onClick={() => { setOpenRoleMenuId(null); endSeat(role); }}><Icon name="calendarX" size={14} /> End Seat</button>
+                            <MenuItem danger onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Icon name="trash" size={14} /> Delete (entered in error)</MenuItem>
                           </Dropdown>
                         </span>
                       </div>
@@ -572,7 +553,7 @@ export default function OperatingCompanyDetail({
         <>
           <div className={detail.card}>
             <div className={detail.cardHead}>
-              <Sym name="timeline" size={18} className={detail.lifecycleIcon} />
+              <Icon name="route" size={14} />
               <h3>Timeline</h3>
             </div>
             {!timelineLoaded ? null : timeline.length > 0 ? (
@@ -594,7 +575,6 @@ export default function OperatingCompanyDetail({
 
           <div className={detail.card}>
             <div className={detail.cardHead}>
-              <Sym name="groups" size={18} className={detail.lifecycleIcon} />
               <h3>Operator History</h3>
             </div>
             {!operatorHistoryLoaded ? null : operatorHistory.length > 0 ? (
@@ -609,8 +589,8 @@ export default function OperatingCompanyDetail({
                         <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenPerson(period.person_id)}>{period.name}</button>
                       </td>
                       <td>{period.is_current ? "Current" : "Former"}</td>
-                      <td>{formatFullDate(period.started_on) ?? "Not on file"}</td>
-                      <td>{period.is_current ? "Present" : formatFullDate(period.ended_on) ?? "Not on file"}</td>
+                      <td>{formatFullDate(period.started_on) ?? <Missing />}</td>
+                      <td>{period.is_current ? "Present" : formatFullDate(period.ended_on) ?? <Missing />}</td>
                       <td className={detail.actionsCol}><button type="button" className="link-button" onClick={() => setEditingOperatorPeriod(period)}>Edit dates</button></td>
                     </tr>
                   ))}
@@ -623,7 +603,6 @@ export default function OperatingCompanyDetail({
 
           <div className={detail.card}>
             <div className={detail.cardHead}>
-              <Sym name="workspace_premium" size={18} className={detail.lifecycleIcon} />
               <h3>Board History</h3>
             </div>
             {!rolesLoaded ? null : formerBoardRoles.length > 0 ? (
@@ -638,12 +617,12 @@ export default function OperatingCompanyDetail({
                         <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenPerson(role.person_id)}>{role.person_name}</button>
                       </td>
                       <td>{role.title ?? "Board Member"}</td>
-                      <td>{formatMonthYear(role.starts_at) ?? "Not on file"}</td>
-                      <td>{formatMonthYear(role.ends_at) ?? "Not on file"}</td>
+                      <td>{formatMonthYear(role.starts_at) ?? <Missing />}</td>
+                      <td>{formatMonthYear(role.ends_at) ?? <Missing />}</td>
                       <td className={detail.actionsCol}>
-                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName={detail.activityRowMenu}>
-                          <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Sym name="edit" size={14} /> Edit Seat</button>
-                          <MenuItem danger onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Sym name="delete" size={14} /> Remove Record</MenuItem>
+                        <Dropdown label={<Icon name="dots" size={14} />} open={openRoleMenuId === role.id} onToggle={() => setOpenRoleMenuId((current) => current === role.id ? null : role.id)} onDismiss={() => setOpenRoleMenuId(null)} menuClassName={detail.activityRowMenu}>
+                          <button type="button" onClick={() => { setOpenRoleMenuId(null); setEditingRole(role); }}><Icon name="edit" size={14} /> Edit Seat</button>
+                          <MenuItem danger onClick={() => { setOpenRoleMenuId(null); setPendingRemoveRole(role); }}><Icon name="trash" size={14} /> Remove Record</MenuItem>
                         </Dropdown>
                       </td>
                     </tr>
@@ -657,7 +636,6 @@ export default function OperatingCompanyDetail({
 
           <div className={detail.card}>
             <div className={detail.cardHead}>
-              <Sym name="pie_chart" size={18} className={detail.lifecycleIcon} />
               <h3>Ownership History</h3>
             </div>
             {ownershipHistory.length > 0 ? (
@@ -672,9 +650,9 @@ export default function OperatingCompanyDetail({
                         <button type="button" className={cx(detail.relationshipCardTitle, detail.inline)} onClick={() => onOpenSearchFund(stake.owner_organization_id)}>{stake.owner_organization_name}</button>
                       </td>
                       <td>{stake.ownership_type}</td>
-                      <td>{stake.ownership_percentage ? `${Number(stake.ownership_percentage)}%` : "Not on file"}</td>
-                      <td>{formatMonthYear(stake.effective_from) ?? "Not on file"}</td>
-                      <td>{stake.effective_to ? formatMonthYear(stake.effective_to) ?? "Not on file" : "Current"}</td>
+                      <td>{stake.ownership_percentage ? `${Number(stake.ownership_percentage)}%` : <Missing />}</td>
+                      <td>{formatMonthYear(stake.effective_from) ?? <Missing />}</td>
+                      <td>{stake.effective_to ? formatMonthYear(stake.effective_to) ?? <Missing /> : "Current"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -707,8 +685,8 @@ export default function OperatingCompanyDetail({
                       <td>{OPPORTUNITY_STAGE_LABELS[item.stage]}</td>
                       <td>{OPPORTUNITY_SOURCE_LABELS[item.source]}</td>
                       <td>{item.owner_person_name ?? "Unassigned"}</td>
-                      <td>{formatMoney(item.purchase_price) ?? "Not on file"}</td>
-                      <td>{formatMonthYear(item.target_close_date) ?? "Not on file"}</td>
+                      <td>{formatMoney(item.purchase_price) ?? <Missing />}</td>
+                      <td>{formatMonthYear(item.target_close_date) ?? <Missing />}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -757,14 +735,14 @@ export default function OperatingCompanyDetail({
                   {investments.map((item) => (
                     <tr key={item.id}>
                       <td><strong>{item.investor_organization_name}</strong></td>
-                      <td>{formatMoney(item.amount) ?? "Not on file"}</td>
-                      <td>{formatMonthYear(item.invested_at) ?? "Not on file"}</td>
-                      <td>{item.investment_type ?? "Not on file"}</td>
-                      <td>{item.status ? COMMITMENT_STATUS_LABELS[item.status] : "Not on file"}</td>
+                      <td>{formatMoney(item.amount) ?? <Missing />}</td>
+                      <td>{formatMonthYear(item.invested_at) ?? <Missing />}</td>
+                      <td>{item.investment_type ?? <Missing />}</td>
+                      <td>{item.status ? COMMITMENT_STATUS_LABELS[item.status] : <Missing />}</td>
                       <td className={detail.actionsCol}>
-                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openInvestmentMenuId === item.id} onToggle={() => setOpenInvestmentMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInvestmentMenuId(null)} menuClassName={detail.activityRowMenu}>
-                          <button type="button" onClick={() => { setOpenInvestmentMenuId(null); setEditingInvestment(item); }}><Sym name="edit" size={14} /> Edit</button>
-                          <MenuItem danger onClick={() => { setOpenInvestmentMenuId(null); setPendingDeleteInvestment(item); }}><Sym name="delete" size={14} /> Remove</MenuItem>
+                        <Dropdown label={<Icon name="dots" size={14} />} open={openInvestmentMenuId === item.id} onToggle={() => setOpenInvestmentMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInvestmentMenuId(null)} menuClassName={detail.activityRowMenu}>
+                          <button type="button" onClick={() => { setOpenInvestmentMenuId(null); setEditingInvestment(item); }}><Icon name="edit" size={14} /> Edit</button>
+                          <MenuItem danger onClick={() => { setOpenInvestmentMenuId(null); setPendingDeleteInvestment(item); }}><Icon name="trash" size={14} /> Remove</MenuItem>
                         </Dropdown>
                       </td>
                     </tr>
@@ -776,7 +754,7 @@ export default function OperatingCompanyDetail({
             <div className={detail.emptyState}>
               <p className={detail.emptyTitle}>No investors yet</p>
               <p className={detail.emptyBody}>Record investors that have invested in this operating company.</p>
-              <button type="button" className="dark-action" onClick={() => setInvestorModal(true)}><Sym name="person_add" size={15} /> Add Investor</button>
+              <button type="button" className="dark-action" onClick={() => setInvestorModal(true)}><Icon name="plus" size={14} /> Add Investor</button>
             </div>
           )}
         </div>
@@ -794,7 +772,7 @@ export default function OperatingCompanyDetail({
                     <div>
                       <div className={detail.activityStreamHead}>
                         <b className={detail.activityTypeLabel}>
-                          <Sym name={INTERACTION_ICON[item.interaction_type]} size={13} />
+                          <Icon name={INTERACTION_ICON[item.interaction_type]} size={13} />
                           {titleCase(item.interaction_type)}
                           {item.person_id && (
                             <>
@@ -805,9 +783,9 @@ export default function OperatingCompanyDetail({
                         </b>
                         <span className={detail.activityStreamActions}>
                           <span>{relativeTime(item.occurred_at)}</span>
-                          <Dropdown variant="inline" label={<Sym name="more_horiz" size={14} />} open={openInteractionMenuId === item.id} onToggle={() => setOpenInteractionMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInteractionMenuId(null)} menuClassName={detail.activityRowMenu}>
-                            <button type="button" onClick={() => { setOpenInteractionMenuId(null); setEditingInteraction(item); }}><Sym name="edit" size={14} /> Edit</button>
-                            <MenuItem danger onClick={() => { setOpenInteractionMenuId(null); setPendingDeleteInteraction(item); }}><Sym name="delete" size={14} /> Delete</MenuItem>
+                          <Dropdown variant="inline" label={<Icon name="dots" size={14} />} open={openInteractionMenuId === item.id} onToggle={() => setOpenInteractionMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInteractionMenuId(null)} menuClassName={detail.activityRowMenu}>
+                            <button type="button" onClick={() => { setOpenInteractionMenuId(null); setEditingInteraction(item); }}><Icon name="edit" size={14} /> Edit</button>
+                            <MenuItem danger onClick={() => { setOpenInteractionMenuId(null); setPendingDeleteInteraction(item); }}><Icon name="trash" size={14} /> Delete</MenuItem>
                           </Dropdown>
                         </span>
                       </div>
@@ -822,7 +800,7 @@ export default function OperatingCompanyDetail({
             <div className={detail.emptyState}>
               <p className={detail.emptyTitle}>No activity yet</p>
               <p className={detail.emptyBody}>Calls, meetings, and notes logged about this company will appear here.</p>
-              <button type="button" className="dark-action" onClick={() => setInteractionModal(true)}><Sym name="phone_in_talk" size={15} /> Log Interaction</button>
+              <button type="button" className="dark-action" onClick={() => setInteractionModal(true)}><Icon name="interaction" size={14} /> Log Interaction</button>
             </div>
           )}
         </div>

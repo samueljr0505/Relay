@@ -27,8 +27,8 @@
 }
 
 .dot {
-  background: var(--outline);
-  border: 2px solid #fff;
+  background: var(--faint);
+  border: 2px solid var(--surface);
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--line);
   height: 12px;
@@ -37,15 +37,15 @@
 }
 
 .dot.searcher {
-  background: var(--purple);
+  background: var(--accent);
 }
 
 .dot.operator {
-  background: var(--teal);
+  background: var(--tone-green-ink);
 }
 
 .dot.exited {
-  background: #645efb;
+  background: var(--sidebar-bar);
 }
 
 .body {
@@ -65,7 +65,7 @@
 }
 
 .currentTag {
-  color: var(--teal);
+  color: var(--tone-green-ink);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -79,7 +79,7 @@
 }
 
 .note {
-  color: #4e5868;
+  color: var(--ink-soft);
   font-size: 12px;
   margin: 4px 0 0;
 }
@@ -92,20 +92,20 @@
 
 /* Warning shown above the footer before undoing the latest change. */
 .undoConfirm {
-  background: #fff0ed;
-  border-top: 1px solid #f0c5bb;
-  padding: 12px 24px;
+  background: var(--danger-surface);
+  border-top: 1px solid var(--danger-line);
+  padding: 12px 18px;
 }
 
 .undoConfirm strong {
-  color: #a04c3e;
+  color: var(--danger-ink);
   display: block;
   font-size: 13px;
   margin-bottom: 4px;
 }
 
 .undoConfirm p {
-  color: #7a3a30;
+  color: var(--danger-ink);
   font-size: 12px;
   line-height: 1.5;
   margin: 0;

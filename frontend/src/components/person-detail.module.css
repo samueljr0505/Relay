@@ -1,48 +1,32 @@
 /* Styles only the Person detail page uses; shared detail layout is in detail/detail.module.css. */
 
-/* Large initials avatar in the header. */
-.avatar {
+/* Breadcrumb on the left, bookmark and share on the right. */
+.crumbRow {
   align-items: center;
-  background: var(--lavender);
-  border-radius: 50%;
-  color: var(--lavender-ink);
-  display: inline-flex;
-  flex: 0 0 auto;
-  font-size: 20px;
-  font-weight: 600;
-  height: 64px;
-  justify-content: center;
-  margin-right: 8px;
-  vertical-align: middle;
-  width: 64px;
+  display: flex;
+  justify-content: space-between;
 }
 
-.metaDot {
-  background: var(--outline);
-  border-radius: 50%;
-  display: inline-block;
-  height: 3px;
-  opacity: 0.5;
-  width: 3px;
+.pageTools {
+  align-items: center;
+  display: flex;
+  gap: 6px;
 }
 
-.backedBadge {
-  align-items: center;
-  background: var(--surface-low);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--purple);
-  display: inline-flex;
-  font-size: 11px;
-  font-weight: 500;
-  gap: 5px;
-  padding: 3px 9px;
+.bookmarked {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.bookmarked :global(.icon) {
+  fill: currentColor;
 }
 
 .sectionLink {
   background: transparent;
   border: 0;
-  color: var(--purple);
+  color: var(--accent);
   font-size: 12px;
   font-weight: 600;
 }
@@ -58,23 +42,23 @@
 }
 
 .value.purple {
-  color: var(--purple);
+  color: var(--accent);
 }
 
 .value.teal {
-  color: var(--teal);
+  color: var(--tone-green-ink);
 }
 
 .subtext {
-  color: var(--outline);
+  color: var(--muted);
   font-size: 12px;
   margin: 2px 0;
 }
 
 .scoreChip {
   align-items: center;
-  background: var(--surface);
-  border-radius: 4px;
+  background: var(--chip);
+  border-radius: var(--radius-sm);
   color: var(--ink);
   display: inline-flex;
   font-size: 11px;
@@ -101,12 +85,15 @@
 }
 
 .timelineItem {
-  border-left: 2px solid var(--purple);
+  align-items: center;
+  border-left: 2px solid var(--accent);
+  display: flex;
+  justify-content: space-between;
   padding-left: 10px;
 }
 
 .timelineItem.muted {
-  border-left-color: var(--surface-high);
+  border-left-color: var(--chip-strong);
 }
 
 .timelineTitle {
@@ -116,23 +103,23 @@
 }
 
 .timelineSubtitle {
-  color: var(--ink-variant);
+  color: var(--ink-soft);
   font-size: 11.5px;
   margin-top: 2px;
 }
 
 .timelineItem.muted .timelineSubtitle {
-  color: var(--ink-variant);
+  color: var(--ink-soft);
 }
 
 .timelineItem.accent .timelineSubtitle {
-  color: var(--purple);
+  color: var(--accent);
   font-weight: 600;
 }
 
 /* Activity feed extras. */
 .dateHeader {
-  color: var(--outline);
+  color: var(--muted);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -146,7 +133,7 @@
 }
 
 .noteTag {
-  color: var(--outline);
+  color: var(--muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;

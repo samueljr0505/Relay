@@ -1,6 +1,6 @@
 .backdrop {
   align-items: center;
-  background: #101a2c66;
+  background: var(--scrim);
   display: flex;
   inset: 0;
   justify-content: center;
@@ -9,14 +9,13 @@
 }
 
 .modal {
-  background: #fff;
-  border: 1px solid #dfe5ee;
-  border-radius: 5px;
-  box-shadow: 0 22px 70px #19284633;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
   max-height: calc(100dvh - 2 * var(--space-4));
   max-width: calc(100vw - 2 * var(--space-4));
   overflow-y: auto;
-  padding: 24px;
+  padding: 18px;
   width: 420px;
 }
 
@@ -29,36 +28,42 @@
 }
 
 .modal :where(label) {
-  color: #4e5868;
+  color: var(--label);
   display: grid;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 600;
   gap: 6px;
 }
 
 .modal :where(input) {
-  border: 1px solid #d5deeb;
-  border-radius: 3px;
-  height: 38px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: 12px;
+  height: var(--control-height);
   outline: 0;
   padding: 0 10px;
 }
 
 .modal :where(select) {
-  background: #fff;
-  border: 1px solid #d5deeb;
-  border-radius: 3px;
-  height: 38px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: 12px;
+  height: var(--control-height);
   outline: 0;
   padding: 0 10px;
 }
 
 .modal :where(textarea) {
-  background: #fff;
-  border: 1px solid #d5deeb;
-  border-radius: 3px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
   color: var(--ink);
   font: inherit;
+  font-size: 12px;
   min-height: 76px;
   outline: 0;
   padding: 9px 10px;
@@ -66,13 +71,14 @@
   width: 100%;
 }
 
-.modal :where(textarea)::placeholder {
-  color: var(--outline);
+.modal :where(textarea)::placeholder,
+.modal :where(input)::placeholder {
+  color: var(--faint);
 }
 
-.modal :where(input, textarea):focus {
-  border-color: #4b42e7;
-  box-shadow: 0 0 0 3px #4b42e71c;
+.modal :where(input, textarea, select):focus {
+  border-color: var(--field-focus);
+  box-shadow: var(--focus-ring);
 }
 
 /* Header: optional eyebrow, title, optional subtitle, close button. */
@@ -80,30 +86,48 @@
   align-items: flex-start;
   display: flex;
   justify-content: space-between;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
 .header span {
-  color: #7b8493;
+  color: var(--muted);
+  display: block;
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.08em;
 }
 
 .header h2 {
-  font-size: 21px;
-  margin: 5px 0 0;
+  font-family: var(--font-heading);
+  font-size: 17px;
+  margin: 2px 0 0;
 }
 
 .header > button {
+  align-items: center;
   background: transparent;
   border: 0;
-  color: #737d8c;
-  font-size: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  display: inline-grid;
+  flex: 0 0 auto;
+  height: 28px;
+  place-items: center;
+  width: 28px;
+}
+
+.header > button:hover:not(:disabled) {
+  background: var(--chip);
+  color: var(--ink);
+}
+
+.header > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .subtitle {
-  color: var(--outline);
+  color: var(--muted);
   font-size: 12px;
   margin: 4px 0 0;
 }
@@ -122,7 +146,7 @@
   max-height: 88vh;
   overflow: hidden;
   padding: 0;
-  width: 700px;
+  width: 640px;
 }
 
 .wide.compact {
@@ -130,12 +154,19 @@
 }
 
 .wide .header {
+  border-bottom: 1px solid var(--line);
   margin: 0;
-  padding: 20px 24px 16px;
+  min-height: 67px;
+  padding: 0 18px;
 }
 
-.wide .header h2 {
-  font-size: 20px;
+.wide .header > div {
+  align-self: center;
+  padding: var(--space-3) 0;
+}
+
+.wide .header > button {
+  align-self: center;
 }
 
 .wide form.form {
@@ -152,54 +183,50 @@
   gap: 18px;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 24px 20px;
+  padding: 18px;
 }
 
 .footer {
   align-items: center;
-  background: var(--surface-low);
-  border-top: 1px solid #e3e8f0;
+  background: var(--footer);
+  border-top: 1px solid var(--line);
   display: flex;
   gap: 12px;
   justify-content: space-between;
-  padding: 14px 24px;
+  min-height: 57px;
+  padding: 0 18px;
 }
 
 /* Keeps the actions right-aligned when there is no footer note beside them. */
 .footer .buttons {
   margin-left: auto;
+  margin-top: 0;
 }
 
 .note {
-  color: var(--outline);
+  color: var(--muted);
   font-size: 11px;
   max-width: 320px;
 }
 
 /* Confirmation dialogs: narrower, with body text and a destructive action. */
 .confirm {
-  width: 360px;
+  width: 400px;
 }
 
 .confirm p {
-  color: #4e5868;
+  color: var(--ink-soft);
   font-size: 13px;
   line-height: 1.5;
   margin: 0;
 }
 
+.confirm .buttons {
+  margin-top: 14px;
+}
+
 .confirm :global(.danger-action) {
-  height: 34px;
   margin-left: 0;
-}
-
-.confirm :global(.danger-action):hover {
-  background: #ffe3dc;
-}
-
-.confirm :global(.dark-action) {
-  height: 34px;
-  justify-content: center;
 }
 
 @media (max-width: 720px) {

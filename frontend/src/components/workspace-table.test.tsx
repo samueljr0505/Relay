@@ -6,8 +6,8 @@ import { Row } from "@/components/crm-workspace-model";
 import { TablePager, WorkspaceTable } from "@/components/workspace-table";
 
 const rows: Row[] = [
-  { id: "a", name: "Ann Lee", color: "#ccc", values: ["ann@example.com", "Prospect"] },
-  { id: "b", name: "Bo Kim", color: "#ccc", values: ["bo@example.com", "Searcher"] },
+  { id: "a", name: "Ann Lee", values: ["ann@example.com", "Prospect"] },
+  { id: "b", name: "Bo Kim", values: ["bo@example.com", "Searcher"] },
 ];
 
 function renderTable(overrides: Partial<Parameters<typeof WorkspaceTable>[0]> = {}) {
@@ -82,7 +82,7 @@ describe("WorkspaceTable", () => {
   });
 
   it("has no checkbox or menu for a row without an id", () => {
-    renderTable({ rows: [{ name: "Sample", color: "#ccc", values: ["", ""] }] });
+    renderTable({ rows: [{ name: "Sample", values: ["", ""] }] });
 
     expect(screen.queryByRole("checkbox", { name: "Select Sample" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "···" })).not.toBeInTheDocument();

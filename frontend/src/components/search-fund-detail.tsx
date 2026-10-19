@@ -27,7 +27,7 @@ import { fetchOrganization, OrganizationRecord } from "@/features/organizations/
 import { deleteOwnership, fetchOwnership } from "@/features/ownership/api";
 import { OwnershipRecord } from "@/features/ownership/types";
 import { deleteInteraction, fetchOrganizationInteractions, fetchPerson } from "@/features/people/api";
-import { Interaction, InteractionType, PersonRecord } from "@/features/people/types";
+import { Interaction, PersonRecord } from "@/features/people/types";
 import {
   COMMITMENT_STATUS_LABELS,
   FUND_PHASE_LABEL,
@@ -40,17 +40,17 @@ import {
 } from "@/features/search-funds/types";
 import { firmLabel } from "@/features/workspace/labels";
 import { useWorkspaceName } from "@/features/workspace/workspace-context";
+import { EntityHeader } from "@/components/ui/entity-header";
+import { Breadcrumb } from "@/components/ui/page-header";
+import { StatusTabs } from "@/components/ui/status-tabs";
+import { Missing } from "@/components/ui/missing";
+import { INTERACTION_ICON } from "@/components/detail/interaction-icon";
+import { Icon } from "@/components/workspace-icon";
 import { cx } from "@/lib/cx";
+import { initialsOf } from "@/lib/initials";
 
 import styles from "./search-fund-detail.module.css";
 
-const INTERACTION_ICON: Record<InteractionType, string> = {
-  email: "mail",
-  call: "call",
-  meeting: "groups",
-  note: "note",
-  other: "chat_bubble",
-};
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
 function relativeTime(iso: string): string {
   const then = new Date(iso).getTime();
@@ -62,14 +62,6 @@ function relativeTime(iso: string): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.round(hours / 24);
   return `${days}d ago`;
-}
-
-function Sym({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
-  return (
-    <span className={`icon-sym ${className ?? ""}`} style={{ fontSize: size }}>
-      {name}
-    </span>
-  );
 }
 
 /** Short, non-sequential display code — a label only, not a claim of a real external record id. */
@@ -398,76 +390,66 @@ export default function SearchFundDetail({
 
   return (
     <div className={detail.page}>
-      <div className={detail.topbar}>
-        <div className={detail.topbarLeft}>
-          <button type="button" className={detail.breadcrumbLink} onClick={onBack}>
-            <Sym name="explore" size={14} /> Search Funds
-          </button>
-          <span className="text-outline-variant">/</span>
-          <b className={detail.breadcrumbCurrent}>{fund.name}</b>
-          <span className={detail.breadcrumbCode}>{recordCode(fund.organization_id)}</span>
-        </div>
-      </div>
+      <Breadcrumb items={[{ label: "CRM" }, { label: "Search Funds", onClick: onBack }, { label: fund.name }]} />
 
-      <div className={detail.header}>
-        <div className={detail.titleRow}>
-          <h1>{fund.name}</h1>
-          <span className={detail.pill}>Search Fund</span>
-          <StatusPill phase={fund.phase} />
-        </div>
-        <div className={cx(detail.metaRow, detail.metaRowPrimary)}>
-          {[
+      <EntityHeader
+        logo={initialsOf(fund.name)}
+        eyebrow={`Search fund · ${recordCode(fund.organization_id)}`}
+        title={fund.name}
+        badges={<StatusPill phase={fund.phase} />}
+        context={
+          [
             fund.searchers.length ? fund.searchers.map((searcher) => searcher.name).join(" & ") : null,
             fund.search_type ? SEARCH_TYPE_LABELS[fund.search_type] : null,
             formatMonthYear(fund.search_start_date) ? `Launched ${formatMonthYear(fund.search_start_date)}` : null,
             fund.headquarters_display ? titleCaseLocation(fund.headquarters_display) : null,
           ]
             .filter(Boolean)
-            .join(" · ") || "No details on file yet"}
-        </div>
-        <div className={detail.actions}>
-          <button type="button" className="light-action" onClick={() => setInteractionModal(true)}>
-            <Sym name="phone_in_talk" size={15} /> Log Interaction
-          </button>
-          <button type="button" className="dark-action" onClick={onEdit}>
-            <Sym name="edit" size={15} /> Edit
-          </button>
-          <Dropdown
-            variant="subtle"
-            label={<Sym name="more_horiz" size={16} />}
-            open={moreMenuOpen}
-            onToggle={() => setMoreMenuOpen((current) => !current)}
-            onDismiss={() => setMoreMenuOpen(false)}
-            menuClassName={detail.moreMenu}
-          >
-            {status === "Searching" && (
-              <button type="button" onClick={() => { setMoreMenuOpen(false); setConcludeModalOpen(true); }}>
-                <Sym name="flag" size={15} /> Conclude Search
-              </button>
-            )}
-            <MenuItem danger onClick={() => { setMoreMenuOpen(false); onDelete(); }}>
-              <Sym name="delete" size={15} /> Delete Search Fund
-            </MenuItem>
-          </Dropdown>
-        </div>
-        <div className={detail.tabs}>
-          {TABS.map((tab) => (
-            <button type="button" key={tab} className={activeTab === tab ? detail.selected : undefined} onClick={() => setActiveTab(tab)}>
-              {tab}
-              {tab === "Activity" && <span>{interactions.length}</span>}
-              {tab === "Search Capital & Investors" && <span>{fund.investor_count}</span>}
-              {tab === "Pipeline" && <span>{opportunities.length}</span>}
+            .join(" · ") || "No details on file yet"
+        }
+        actions={
+          <>
+            <button type="button" className="dark-action" onClick={() => setInteractionModal(true)}>
+              <Icon name="interaction" size={14} /> Log Interaction
             </button>
-          ))}
-        </div>
-      </div>
+            <button type="button" className="light-action" onClick={onEdit}>
+              <Icon name="edit" size={14} /> Edit
+            </button>
+            <Dropdown
+              variant="subtle"
+              label={<Icon name="dots" size={16} />}
+              open={moreMenuOpen}
+              onToggle={() => setMoreMenuOpen((current) => !current)}
+              onDismiss={() => setMoreMenuOpen(false)}
+              menuClassName={detail.moreMenu}
+            >
+              {status === "Searching" && (
+                <button type="button" onClick={() => { setMoreMenuOpen(false); setConcludeModalOpen(true); }}>
+                  <Icon name="flag" size={14} /> Conclude Search
+                </button>
+              )}
+              <MenuItem danger onClick={() => { setMoreMenuOpen(false); onDelete(); }}>
+                <Icon name="trash" size={14} /> Delete Search Fund
+              </MenuItem>
+            </Dropdown>
+          </>
+        }
+      />
+
+      <StatusTabs
+        tabs={TABS.map((tab) => ({
+          label: tab,
+          count: tab === "Activity" ? String(interactions.length) : tab === "Search Capital & Investors" ? String(fund.investor_count) : tab === "Pipeline" ? String(opportunities.length) : undefined,
+          active: activeTab === tab,
+          onSelect: () => setActiveTab(tab),
+        }))}
+      />
 
       {activeTab === "Overview" && (
         <>
           <div className={detail.lifecycleCard}>
             <div className={cx(detail.lifecycleHead, detail.spread)}>
               <div className={detail.inlineRow}>
-                <Sym name="route" size={17} className={detail.lifecycleIcon} />
                 <span className={detail.cardLabel}>Acquisition Provenance &amp; Lifecycle</span>
               </div>
               <div className={detail.lifecycleLegend}>
@@ -510,42 +492,40 @@ export default function SearchFundDetail({
           <div className={cx(detail.summaryGrid, detail.two)}>
             <div className={detail.card}>
               <div className={detail.cardHead}>
-                <Sym name="folder" size={18} className={detail.lifecycleIcon} />
                 <h3>Search Fund Dossier</h3>
                 <span className={cx(detail.dossierLabel, detail.pushEnd)}>{recordCode(fund.organization_id)}</span>
               </div>
               <div className={cx(detail.dossierRows, detail.single)}>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Website</span><span className={detail.dossierRowValue}>{fund.website ? <a className="linkedin-link" href={fund.website} target="_blank" rel="noreferrer">{fund.website.replace(/^https?:\/\//, "")}</a> : "Not on file"}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Website</span><span className={detail.dossierRowValue}>{fund.website ? <a className="linkedin-link" href={fund.website} target="_blank" rel="noreferrer">{fund.website.replace(/^https?:\/\//, "")}</a> : <Missing />}</span></div>
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Fund Status</span><span className={detail.dossierRowValue}><StatusPill phase={fund.phase} /></span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Search Fund Type</span><span className={detail.dossierRowValue}>{fund.search_type ? SEARCH_TYPE_LABELS[fund.search_type] : "Not on file"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Launch Date</span><span className={detail.dossierRowValue}>{formatMonthYear(fund.search_start_date) ?? "Not on file"}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Search Fund Type</span><span className={detail.dossierRowValue}>{fund.search_type ? SEARCH_TYPE_LABELS[fund.search_type] : <Missing />}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Launch Date</span><span className={detail.dossierRowValue}>{formatMonthYear(fund.search_start_date) ?? <Missing />}</span></div>
                 {fund.phase === "closed" && (
                   <div className={detail.dossierRow}>
                     <span className={detail.dossierRowLabel}>Search Ended</span>
                     <span className={cx(detail.dossierRowValue, detail.inlineActions)}>
-                      {formatMonthYear(fund.search_end_date) ?? "Not on file"}
+                      {formatMonthYear(fund.search_end_date) ?? <Missing />}
                       <button type="button" className="link-button" onClick={() => setEditingConclusionDate(true)}>{fund.search_end_date ? "Correct" : "Set date"}</button>
                     </span>
                   </div>
                 )}
                 {duration !== null && <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Search Duration</span><span className={detail.dossierRowValue}>{duration} {duration === 1 ? "month" : "months"} to acquisition</span></div>}
                 <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>GAP Search Fund</span><span className={detail.dossierRowValue}>{fund.gap_search_fund ? "Yes" : "No"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Partnered Search</span><span className={detail.dossierRowValue}>{fund.searchers.length ? (partnered ? "Yes" : "No") : "Not on file"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Commitment Status</span><span className={detail.dossierRowValue}>{fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : "Not on file"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Headquarters</span><span className={detail.dossierRowValue}>{fund.headquarters_display ? titleCaseLocation(fund.headquarters_display) : "Not on file"}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Partnered Search</span><span className={detail.dossierRowValue}>{fund.searchers.length ? (partnered ? "Yes" : "No") : <Missing />}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Commitment Status</span><span className={detail.dossierRowValue}>{fund.commitment_status ? COMMITMENT_STATUS_LABELS[fund.commitment_status] : <Missing />}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Headquarters</span><span className={detail.dossierRowValue}>{fund.headquarters_display ? titleCaseLocation(fund.headquarters_display) : <Missing />}</span></div>
               </div>
             </div>
 
             <div className={detail.card}>
               <div className={detail.cardHead}>
-                <Sym name="target" size={18} className={detail.lifecycleIcon} />
                 <h3>Acquisition Criteria</h3>
               </div>
               <div className={cx(detail.dossierRows, detail.single)}>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target Industries</span><span className={detail.dossierRowValue}>{fund.target_industries?.length ? fund.target_industries.join(", ") : "Not on file"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target Geographies</span><span className={detail.dossierRowValue}>{fund.target_geographies?.length ? fund.target_geographies.join(", ") : "Not on file"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target Revenue</span><span className={detail.dossierRowValue}>{revenueRange ?? "Not on file"}</span></div>
-                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target EBITDA</span><span className={detail.dossierRowValue}>{ebitdaRange ?? "Not on file"}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target Industries</span><span className={detail.dossierRowValue}>{fund.target_industries?.length ? fund.target_industries.join(", ") : <Missing />}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target Geographies</span><span className={detail.dossierRowValue}>{fund.target_geographies?.length ? fund.target_geographies.join(", ") : <Missing />}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target Revenue</span><span className={detail.dossierRowValue}>{revenueRange ?? <Missing />}</span></div>
+                <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Target EBITDA</span><span className={detail.dossierRowValue}>{ebitdaRange ?? <Missing />}</span></div>
               </div>
             </div>
           </div>
@@ -563,19 +543,19 @@ export default function SearchFundDetail({
                       <div className={detail.relationshipCard} key={searcher.person_id}>
                         <div className={detail.relationshipCardHead}>
                           <button type="button" className={detail.relationshipCardTitle} onClick={() => onOpenPerson(searcher.person_id)}>
-                            {searcher.name} <Sym name="arrow_forward" size={13} />
+                            {searcher.name} <Icon name="arrowRight" size={13} />
                           </button>
                           <span className={detail.inlineActions}>
                             <span className={detail.relationshipCardType}>{partnered ? "Partnered Searcher" : "Solo Principal"}</span>
                             <Dropdown
-                              label={<Sym name="more_horiz" size={14} />}
+                              label={<Icon name="dots" size={14} />}
                               open={openSearcherMenuId === searcher.person_id}
                               onToggle={() => setOpenSearcherMenuId((current) => current === searcher.person_id ? null : searcher.person_id)}
                               onDismiss={() => setOpenSearcherMenuId(null)}
                               menuClassName={detail.activityRowMenu}
                             >
-                              <button type="button" onClick={() => openEditSearcher(searcher.person_id)}><Sym name="edit" size={14} /> Edit Person</button>
-                              <button type="button" onClick={() => openSearcherLifecycle(searcher.person_id)}><Sym name="timeline" size={14} /> Update Stage</button>
+                              <button type="button" onClick={() => openEditSearcher(searcher.person_id)}><Icon name="edit" size={14} /> Edit Person</button>
+                              <button type="button" onClick={() => openSearcherLifecycle(searcher.person_id)}><Icon name="route" size={14} /> Update Stage</button>
                             </Dropdown>
                           </span>
                         </div>
@@ -602,30 +582,30 @@ export default function SearchFundDetail({
                             <span className={detail.inlineActions}>
                               <span className={detail.relationshipCardType}>Operating Company</span>
                               <Dropdown
-                                label={<Sym name="more_horiz" size={14} />}
+                                label={<Icon name="dots" size={14} />}
                                 open={openOwnershipMenuId === company.organization_id}
                                 onToggle={() => setOpenOwnershipMenuId((current) => current === company.organization_id ? null : company.organization_id)}
                                 onDismiss={() => setOpenOwnershipMenuId(null)}
                                 menuClassName={detail.activityRowMenu}
                               >
                                 <button type="button" onClick={() => openEditCompany(company.organization_id)}>
-                                  <Sym name="edit" size={14} /> Edit Company
+                                  <Icon name="edit" size={14} /> Edit Company
                                 </button>
                                 <button type="button" onClick={() => { setOpenOwnershipMenuId(null); setOwnershipModalCompany(company); }}>
-                                  <Sym name="pie_chart" size={14} /> {stake ? "Edit Ownership" : "Record Ownership"}
+                                  {stake ? "Edit Ownership" : "Record Ownership"}
                                 </button>
                                 {stake && (
                                   <MenuItem danger onClick={() => { setOpenOwnershipMenuId(null); setPendingDeleteOwnership(stake); }}>
-                                    <Sym name="delete" size={14} /> Delete Ownership
+                                    <Icon name="trash" size={14} /> Delete Ownership
                                   </MenuItem>
                                 )}
                               </Dropdown>
                             </span>
                           </div>
                           <div className={cx(detail.dossierRows, detail.single)}>
-                            <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Acquired On</span><span className={detail.dossierRowValue}>{formatMonthYear(company.acquired_on) ?? "Not on file"}</span></div>
-                            <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Sector</span><span className={detail.dossierRowValue}>{company.industry ?? "Not on file"}</span></div>
-                            <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Ownership</span><span className={detail.dossierRowValue}>{company.ownership_percentage ? `${Number(company.ownership_percentage)}%` : "Not on file"}</span></div>
+                            <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Acquired On</span><span className={detail.dossierRowValue}>{formatMonthYear(company.acquired_on) ?? <Missing />}</span></div>
+                            <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Sector</span><span className={detail.dossierRowValue}>{company.industry ?? <Missing />}</span></div>
+                            <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Ownership</span><span className={detail.dossierRowValue}>{company.ownership_percentage ? `${Number(company.ownership_percentage)}%` : <Missing />}</span></div>
                           </div>
                         </div>
                       );
@@ -642,8 +622,8 @@ export default function SearchFundDetail({
                 <p className={detail.emptyTitle}>No relationships yet</p>
                 <p className={detail.emptyBody}>Add a searcher already in the CRM, or record an acquisition, to see them here.</p>
                 <div className={detail.centeredActions}>
-                  <button type="button" className="dark-action" onClick={() => setAddSearcherOpen(true)}><Sym name="person_add" size={15} /> Add Searcher</button>
-                  <button type="button" className="light-action" onClick={() => setAddPortfolioOpen(true)}><Sym name="apartment" size={15} /> Add Portfolio Company</button>
+                  <button type="button" className="dark-action" onClick={() => setAddSearcherOpen(true)}><Icon name="plus" size={14} /> Add Searcher</button>
+                  <button type="button" className="light-action" onClick={() => setAddPortfolioOpen(true)}><Icon name="plus" size={14} /> Add Portfolio Company</button>
                 </div>
               </div>
             </div>
@@ -692,12 +672,12 @@ export default function SearchFundDetail({
                       <td>{OPPORTUNITY_STAGE_LABELS[item.stage]}</td>
                       <td>{OPPORTUNITY_SOURCE_LABELS[item.source]}</td>
                       <td>{item.owner_person_name ?? "Unassigned"}</td>
-                      <td>{formatMoney(item.purchase_price) ?? "Not on file"}</td>
-                      <td>{formatMonthYear(item.target_close_date) ?? "Not on file"}</td>
+                      <td>{formatMoney(item.purchase_price) ?? <Missing />}</td>
+                      <td>{formatMonthYear(item.target_close_date) ?? <Missing />}</td>
                       <td className={detail.actionsCol}>
-                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openOpportunityMenuId === item.id} onToggle={() => setOpenOpportunityMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenOpportunityMenuId(null)} menuClassName={detail.activityRowMenu}>
-                          <button type="button" onClick={() => { setOpenOpportunityMenuId(null); setEditingOpportunity(item); }}><Sym name="edit" size={14} /> Edit</button>
-                          <MenuItem danger onClick={() => { setOpenOpportunityMenuId(null); setPendingDeleteOpportunity(item); }}><Sym name="delete" size={14} /> Delete</MenuItem>
+                        <Dropdown label={<Icon name="dots" size={14} />} open={openOpportunityMenuId === item.id} onToggle={() => setOpenOpportunityMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenOpportunityMenuId(null)} menuClassName={detail.activityRowMenu}>
+                          <button type="button" onClick={() => { setOpenOpportunityMenuId(null); setEditingOpportunity(item); }}><Icon name="edit" size={14} /> Edit</button>
+                          <MenuItem danger onClick={() => { setOpenOpportunityMenuId(null); setPendingDeleteOpportunity(item); }}><Icon name="trash" size={14} /> Delete</MenuItem>
                         </Dropdown>
                       </td>
                     </tr>
@@ -709,7 +689,7 @@ export default function SearchFundDetail({
             <div className={detail.emptyState}>
               <p className={detail.emptyTitle}>No opportunities yet</p>
               <p className={detail.emptyBody}>Track a target company this fund is pursuing, even before an LOI or purchase price is known.</p>
-              <button type="button" className="dark-action" onClick={() => setOpportunityModal(true)}><Sym name="apartment" size={15} /> Add Opportunity</button>
+              <button type="button" className="dark-action" onClick={() => setOpportunityModal(true)}><Icon name="plus" size={14} /> Add Opportunity</button>
             </div>
           )}
         </div>
@@ -726,7 +706,7 @@ export default function SearchFundDetail({
                 </div>
                 <div className={styles.investorStat}>
                   <span className={styles.investorStatLabel}>Known Search Capital Raised</span>
-                  <span className={styles.investorStatValue}>{formatMoney(fund.known_investment_amount) ?? "Not on file"}</span>
+                  <span className={styles.investorStatValue}>{formatMoney(fund.known_investment_amount) ?? <Missing />}</span>
                 </div>
                 <div className={styles.investorStat}>
                   <span className={styles.investorStatLabel}>{firmLabel(workspaceName, "Backed")}</span>
@@ -752,14 +732,14 @@ export default function SearchFundDetail({
                   {investments.map((item) => (
                     <tr key={item.id}>
                       <td><strong>{item.investor_organization_name}</strong></td>
-                      <td>{formatMoney(item.amount) ?? "Not on file"}</td>
-                      <td>{formatMonthYear(item.invested_at) ?? "Not on file"}</td>
-                      <td>{item.investment_type ?? "Not on file"}</td>
-                      <td>{item.status ? COMMITMENT_STATUS_LABELS[item.status] : "Not on file"}</td>
+                      <td>{formatMoney(item.amount) ?? <Missing />}</td>
+                      <td>{formatMonthYear(item.invested_at) ?? <Missing />}</td>
+                      <td>{item.investment_type ?? <Missing />}</td>
+                      <td>{item.status ? COMMITMENT_STATUS_LABELS[item.status] : <Missing />}</td>
                       <td className={detail.actionsCol}>
-                        <Dropdown label={<Sym name="more_horiz" size={14} />} open={openInvestmentMenuId === item.id} onToggle={() => setOpenInvestmentMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInvestmentMenuId(null)} menuClassName={detail.activityRowMenu}>
-                          <button type="button" onClick={() => { setOpenInvestmentMenuId(null); setEditingInvestment(item); }}><Sym name="edit" size={14} /> Edit</button>
-                          <MenuItem danger onClick={() => { setOpenInvestmentMenuId(null); setPendingDeleteInvestment(item); }}><Sym name="delete" size={14} /> Remove from Fund</MenuItem>
+                        <Dropdown label={<Icon name="dots" size={14} />} open={openInvestmentMenuId === item.id} onToggle={() => setOpenInvestmentMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInvestmentMenuId(null)} menuClassName={detail.activityRowMenu}>
+                          <button type="button" onClick={() => { setOpenInvestmentMenuId(null); setEditingInvestment(item); }}><Icon name="edit" size={14} /> Edit</button>
+                          <MenuItem danger onClick={() => { setOpenInvestmentMenuId(null); setPendingDeleteInvestment(item); }}><Icon name="trash" size={14} /> Remove from Fund</MenuItem>
                         </Dropdown>
                       </td>
                     </tr>
@@ -771,7 +751,7 @@ export default function SearchFundDetail({
             <div className={detail.emptyState}>
               <p className={detail.emptyTitle}>No investors yet</p>
               <p className={detail.emptyBody}>Record an investor backing this fund&apos;s search, even before the amount or terms are known.</p>
-              <button type="button" className="dark-action" onClick={() => setInvestorModal(true)}><Sym name="person_add" size={15} /> Add Investor</button>
+              <button type="button" className="dark-action" onClick={() => setInvestorModal(true)}><Icon name="plus" size={14} /> Add Investor</button>
             </div>
           )}
         </div>
@@ -789,7 +769,7 @@ export default function SearchFundDetail({
                     <div>
                       <div className={detail.activityStreamHead}>
                         <b className={detail.inlineActions}>
-                          <Sym name={INTERACTION_ICON[item.interaction_type]} size={13} />
+                          <Icon name={INTERACTION_ICON[item.interaction_type]} size={13} />
                           {titleCase(item.interaction_type)}
                           {item.person_id && (
                             <>
@@ -800,9 +780,9 @@ export default function SearchFundDetail({
                         </b>
                         <span className={detail.activityStreamActions}>
                           <span>{relativeTime(item.occurred_at)}</span>
-                          <Dropdown variant="inline" label={<Sym name="more_horiz" size={14} />} open={openInteractionMenuId === item.id} onToggle={() => setOpenInteractionMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInteractionMenuId(null)} menuClassName={detail.activityRowMenu}>
-                            <button type="button" onClick={() => { setOpenInteractionMenuId(null); setEditingInteraction(item); }}><Sym name="edit" size={14} /> Edit</button>
-                            <MenuItem danger onClick={() => { setOpenInteractionMenuId(null); setPendingDeleteInteraction(item); }}><Sym name="delete" size={14} /> Delete</MenuItem>
+                          <Dropdown variant="inline" label={<Icon name="dots" size={14} />} open={openInteractionMenuId === item.id} onToggle={() => setOpenInteractionMenuId((current) => current === item.id ? null : item.id)} onDismiss={() => setOpenInteractionMenuId(null)} menuClassName={detail.activityRowMenu}>
+                            <button type="button" onClick={() => { setOpenInteractionMenuId(null); setEditingInteraction(item); }}><Icon name="edit" size={14} /> Edit</button>
+                            <MenuItem danger onClick={() => { setOpenInteractionMenuId(null); setPendingDeleteInteraction(item); }}><Icon name="trash" size={14} /> Delete</MenuItem>
                           </Dropdown>
                         </span>
                       </div>
@@ -817,7 +797,7 @@ export default function SearchFundDetail({
             <div className={detail.emptyState}>
               <p className={detail.emptyTitle}>No activity yet</p>
               <p className={detail.emptyBody}>Calls, meetings, and notes logged about this fund — from any person&apos;s page, or from here — will appear together.</p>
-              <button type="button" className="dark-action" onClick={() => setInteractionModal(true)}><Sym name="phone_in_talk" size={15} /> Log Interaction</button>
+              <button type="button" className="dark-action" onClick={() => setInteractionModal(true)}><Icon name="interaction" size={14} /> Log Interaction</button>
             </div>
           )}
         </div>

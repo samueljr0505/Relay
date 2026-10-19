@@ -11,15 +11,15 @@
 .toast {
   animation: toast-in 0.15s ease-out;
   background: var(--ink);
-  border-radius: 6px;
-  box-shadow: 0 8px 22px #263a591f;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-menu);
   color: #fff;
-  font-size: 13px;
+  font-size: 12px;
   padding: 10px 16px;
 }
 
 .toast.error {
-  background: #a04c3e;
+  background: var(--danger-ink);
 }
 
 @keyframes toast-in {

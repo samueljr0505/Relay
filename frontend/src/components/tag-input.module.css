@@ -1,19 +1,19 @@
 .tagInput {
   align-items: center;
-  background: #fff;
-  border: 1px solid #d5deeb;
-  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
   cursor: text;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  min-height: 38px;
+  min-height: var(--control-height);
   padding: 5px;
 }
 
 .tagInput:focus-within {
-  border-color: #4b42e7;
-  box-shadow: 0 0 0 3px #4b42e71c;
+  border-color: var(--field-focus);
+  box-shadow: var(--focus-ring);
 }
 
 /* The text box blends into the chip container (the container shows the focus ring instead). */
@@ -31,11 +31,11 @@
 
 .chip {
   align-items: center;
-  background: var(--surface-low);
-  border-radius: 4px;
+  background: var(--chip);
+  border-radius: var(--radius-sm);
   color: var(--ink);
   display: inline-flex;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   gap: 5px;
   padding: 3px 6px 3px 8px;
@@ -45,12 +45,12 @@
 .chip button {
   background: transparent;
   border: 0;
-  color: var(--outline);
+  color: var(--muted);
   font-size: 13px;
   line-height: 1;
   padding: 0;
 }
 
 .chip button:hover {
-  color: #a04c3e;
+  color: var(--danger-ink);
 }

@@ -9,8 +9,7 @@ import { PEOPLE_PAGE_SIZE_OPTIONS } from "@/features/people/use-people";
 import { cx } from "@/lib/cx";
 
 import { columnSlug, Row, stageTone, titleCase, View } from "./crm-workspace-model";
-import styles from "./crm-workspace.module.css";
-import { Icon } from "./workspace-icon";
+import styles from "./workspace-table.module.css";
 
 export type ColumnSort = { active: boolean; arrow: "↑" | "↓" | "↕" };
 
@@ -19,7 +18,7 @@ function CellLines({ value }: { value: string }) {
 }
 
 function Placeholder() {
-  return <span className={cx(styles.cellLine, styles.placeholder)}>—</span>;
+  return <span className={cx(styles.cellLine, styles.missing)}>—</span>;
 }
 
 export function renderPeopleCell(row: Row, value: string, column: string): ReactNode {
@@ -87,7 +86,7 @@ export function WorkspaceTable({
 
   return (
     <div className={styles.tableScroll}>
-      <table>
+      <table className={cx(styles.table, styles[view])}>
         <thead>
           <tr>
             <th className={styles.checkCol}>
@@ -120,16 +119,15 @@ export function WorkspaceTable({
                 )}
               </td>
               <td className={cx(styles.primaryCell, row.id && styles.clickable)} onClick={() => { if (row.id) onOpenRow(row.id); }}>
-                <span className={styles.personAvatar} style={{ background: row.color }}>{row.initials ?? row.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</span>
+                <span className={cx(styles.avatar, view === "people" ? styles.person : styles.company)}>{row.initials ?? row.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</span>
                 <strong title={row.name}>{row.name}</strong>
-                {view !== "people" && <Icon name="chevronRight" size={14} />}
-                {row.stage && <small>{row.stage}</small>}
+                                {row.stage && <small>{row.stage}</small>}
               </td>
               {row.values.map((value, index) => {
                 const column = columns[index + 1];
                 if (!isColumnVisible(index + 1)) return null;
                 return (
-                  <td key={`${row.id ?? row.name}-${index}`} data-col={slugged ? columnSlug(column) : undefined} className={isAccentCell(view, column, value, index) ? styles.accentCell : undefined}>
+                  <td key={`${row.id ?? row.name}-${index}`} data-col={slugged ? columnSlug(column) : undefined} className={isAccentCell(view, column, value, index) ? styles.entityLink : undefined}>
                     {renderCell(row, value, column)}
                   </td>
                 );
@@ -179,7 +177,7 @@ export function TablePager({
 }) {
   const first = shownCount ? (page - 1) * pageSize + 1 : 0;
   return (
-    <footer className={styles.dataFooter}>
+    <footer className={styles.footer}>
       <span>Showing <b>{first}–{(page - 1) * pageSize + shownCount}</b> of {total} {noun}</span>
       <label className={styles.perPage}>
         Per page:{" "}

@@ -6,7 +6,7 @@ import { COMMITMENT_STATUS_LABELS, FUND_PHASE_LABEL, fundStatus, SEARCH_TYPE_LAB
 export type View = "people" | "funds" | "companies";
 export type MenuName = "filter" | "company-filters";
 
-export type Row = { id?: string; name: string; values: string[]; color: string; initials?: string; stage?: string; backedByHomeFirm?: boolean; searchText?: string; sortKeys?: Record<string, string> };
+export type Row = { id?: string; name: string; values: string[]; initials?: string; stage?: string; backedByHomeFirm?: boolean; searchText?: string; sortKeys?: Record<string, string> };
 export type PageConfig = { title: string; description: string; tabs: string[]; columns: string[]; placeholder: string; action: string };
 
 export const configs: Record<View, PageConfig> = {
@@ -125,7 +125,6 @@ export function personRow(person: PersonRecord, searchFundsByOrgId: Map<string, 
       operatorPeriod?.organization_industry ?? "—",
       shortDateLabel(operatorPeriod?.started_on ?? null),
     ],
-    color: "#8ba7a2",
   };
 }
 
@@ -136,7 +135,7 @@ export function fundLaunchLabel(date: string | null): string {
 }
 
 /** Column order: Searcher(s), Status, Type, Launch date, GAP, Partnered search, Commitment status, Investors, Operating Companies. */
-export function fundRow(fund: SearchFundRecord, index: number): Row {
+export function fundRow(fund: SearchFundRecord): Row {
   const searcherCount = fund.searchers.length;
   return {
     id: fund.organization_id,
@@ -157,12 +156,11 @@ export function fundRow(fund: SearchFundRecord, index: number): Row {
       fund.investor_count > 0 ? String(fund.investor_count) : "—",
       fund.portfolio_companies.length > 0 ? String(fund.portfolio_companies.length) : "—",
     ],
-    color: index % 2 === 0 ? "#e1dcff" : "#dbeaff",
   };
 }
 
 /** Column order: Search fund, Operator(s), Acquired on, Investors, Board members, Sector, Headquarters, Website. */
-export function companyRow(company: OperatingCompanyRecord, index: number): Row {
+export function companyRow(company: OperatingCompanyRecord): Row {
   return {
     id: company.organization_id,
     name: company.name,
@@ -182,7 +180,6 @@ export function companyRow(company: OperatingCompanyRecord, index: number): Row 
     ],
     // Investors and Board members show only counts, but typing a related name still finds the company.
     searchText: [...company.investors, ...company.board_members, company.industry_detail ?? ""].join(" "),
-    color: index % 2 === 0 ? "#e1dcff" : "#dbeaff",
   };
 }
 
