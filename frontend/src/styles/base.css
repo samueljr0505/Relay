@@ -6,11 +6,11 @@
 }
 
 body {
-  background: #f8faff;
+  background: var(--canvas);
   color: var(--ink);
-  font-family: var(--font-inter), Arial, Helvetica, sans-serif;
+  font-family: var(--font-body);
   margin: 0;
-  min-width: 1120px;
+  min-width: 1180px;
 }
 
 @media (max-width: 1250px) {
@@ -19,8 +19,16 @@ body {
   }
 }
 
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+}
+
 button,
-input {
+input,
+select,
+textarea {
   color: inherit;
   font: inherit;
 }
@@ -29,22 +37,20 @@ button {
   cursor: pointer;
 }
 
+kbd {
+  background: var(--surface);
+  border: 1px solid #d8dce4;
+  border-radius: 3px;
+  color: #747c8e;
+  font: 10px var(--font-body);
+  padding: 1px 4px;
+}
+
 /* Inline SVG icons (see the `Icon` components). */
 .icon {
   display: inline-block;
   flex: 0 0 auto;
   vertical-align: middle;
-}
-
-/* Material Symbols ligature icons (see the `Sym` components). */
-.icon-sym {
-  font-family: "Material Symbols Outlined";
-  font-weight: normal;
-  font-style: normal;
-  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20;
-  line-height: 1;
-  vertical-align: middle;
-  display: inline-block;
 }
 
 /* Hidden visually but still announced by screen readers. */
@@ -63,6 +69,6 @@ button:focus-visible,
 a:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--purple);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

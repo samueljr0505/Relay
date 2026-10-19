@@ -5,14 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 
 const items = [
-  { view: "people" as const, label: "People", icon: "users" as const },
-  { view: "funds" as const, label: "Search Funds", icon: "clock" as const },
+  { view: "people" as const, label: "People", icon: "people" as const },
+  { view: "funds" as const, label: "Search Funds", icon: "funds" as const },
 ];
 
 function renderSidebar(collapsed = false) {
   const onSelect = vi.fn();
   const onToggleCollapsed = vi.fn();
-  render(<WorkspaceSidebar items={items} view="people" collapsed={collapsed} onToggleCollapsed={onToggleCollapsed} onSelect={onSelect} />);
+  render(<WorkspaceSidebar items={items} view="people" collapsed={collapsed} workspaceName="Endurance" member={null} onToggleCollapsed={onToggleCollapsed} onSelect={onSelect} />);
   return { onSelect, onToggleCollapsed, user: userEvent.setup() };
 }
 

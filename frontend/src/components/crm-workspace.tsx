@@ -46,6 +46,10 @@ import { showToast, ToastHost } from "@/components/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/workspace-icon";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
+import { Badge } from "@/components/ui/badge";
+import { Breadcrumb, PageHeader } from "@/components/ui/page-header";
+import { StatusTabs } from "@/components/ui/status-tabs";
+import { SearchInput, TableShell, TableToolbar } from "@/components/ui/table-shell";
 import { ColumnSort, TablePager, WorkspaceTable } from "@/components/workspace-table";
 import { WorkspaceTopbar } from "@/components/workspace-topbar";
 import form from "@/components/ui/form.module.css";
@@ -58,6 +62,7 @@ import { withFirmName } from "@/features/workspace/labels";
 import { cx } from "@/lib/cx";
 
 import styles from "./crm-workspace.module.css";
+import shell from "./workspace-shell.module.css";
 
 
 
@@ -84,9 +89,9 @@ export default function CrmWorkspace() {
   const peopleView = usePeopleView(query);
   const { records: peopleRecords, add: addPerson, remove: removePeople, replace: replacePerson, applyStageChange, refresh: refreshPeople } = peopleView;
   const { items: fundRecords, error: fundsError, save: saveSearchFund, remove: removeSearchFunds, refresh: refreshSearchFunds } = useSearchFunds();
-  const fundRows = useMemo(() => fundRecords.map(fundRow), [fundRecords]);
+  const fundRows = useMemo(() => fundRecords.map((fund) => fundRow(fund)), [fundRecords]);
   const { items: companyRecords, loaded: companiesLoaded, error: companiesError, remove: removeCompanies, refresh: refreshCompanies } = useOperatingCompanies();
-  const companyRows = useMemo(() => companyRecords.map(companyRow), [companyRecords]);
+  const companyRows = useMemo(() => companyRecords.map((company) => companyRow(company)), [companyRecords]);
   const { openPersonId, setOpenPersonId, openPersonFallback, openFundId, setOpenFundId, openCompanyId, setOpenCompanyId, closeAll: closeOpenRecords } = useOpenRecords({ setView, peopleRecords, companiesLoaded, companyRecords });
   const companiesSort = useColumnSort("Company name", "asc", "Acquired on");
   const [companyFilters, setCompanyFilters] = useState<CompanyFilters>(NO_COMPANY_FILTERS);
@@ -128,7 +133,7 @@ export default function CrmWorkspace() {
     if (view !== "funds") return matched;
     return [...matched].sort((a, b) => compareFundRows(a, b, fundsSort.column, fundsSort.direction));
   }, [peopleRows, fundRows, companyRows, companyFilterMatches, query, view, fundsTabIndex, fundsSort.column, fundsSort.direction, companiesSort.column, companiesSort.direction]);
-  const navigation = [{ view: "people" as const, label: "People", icon: "users" as const }, { view: "funds" as const, label: "Search Funds", icon: "clock" as const }, { view: "companies" as const, label: "Operating Companies", icon: "building" as const }];
+  const navigation = [{ view: "people" as const, label: "People", icon: "people" as const }, { view: "funds" as const, label: "Search Funds", icon: "funds" as const }, { view: "companies" as const, label: "Operating Companies", icon: "companies" as const }];
   // Funds are loaded in full and filtered in the browser, so they page over the filtered list.
   const clientPaging = useClientPaging(filteredRows.length);
   const pageRows = (view === "funds" || view === "companies") ? clientPaging.slice(filteredRows) : filteredRows;
@@ -237,11 +242,12 @@ export default function CrmWorkspace() {
   const viewError = view === "people" ? peopleView.error : view === "funds" ? fundsError : companiesError;
   const addAction = () => (view === "people" ? setAddPersonOpen(true) : view === "funds" ? setFundModal({}) : setAddCompanyOpen(true));
 
-  return <main className={styles.app}>
+  return <div className={shell.app}>
     <ToastHost />
-    <WorkspaceTopbar workspaceName={workspaceName} member={signedInMember} />
-    <WorkspaceSidebar items={navigation} view={view} collapsed={sidebarCollapsed} onToggleCollapsed={() => setSidebarCollapsed((collapsed) => !collapsed)} onSelect={selectView} />
-    <section className={cx(styles.content, sidebarCollapsed && styles.sidebarCollapsed)}>
+    <WorkspaceSidebar items={navigation} view={view} collapsed={sidebarCollapsed} workspaceName={workspaceName} member={signedInMember} onToggleCollapsed={() => setSidebarCollapsed((collapsed) => !collapsed)} onSelect={selectView} />
+    <main className={cx(shell.main, sidebarCollapsed && shell.sidebarCollapsed)}>
+    <WorkspaceTopbar label={config.title} />
+    <div className={shell.content}>
       {openPerson ? (
         <PersonDetail
           person={openPerson}
@@ -274,80 +280,72 @@ export default function CrmWorkspace() {
           onCompanyChanged={refreshCompanies}
         />
       ) : <>
-        <div className={styles.contentHead}>
-          <div>
-            <div className={styles.titleLine}>
-              <h1>{config.title}</h1>
-              <span className={styles.recordBadge}>{recordCount} records</span>
-              {view === "funds" && <span className={styles.liveBadge}><i />Live Pipeline</span>}
-            </div>
-            <p>{config.description}</p>
-          </div>
-          <div className={styles.headActions}>
-            <button className="dark-action" onClick={addAction}><Icon name="plus" /> {config.action}</button>
-          </div>
-        </div>
-        <div className={styles.tabsBand}>
-          {config.tabs.map((tab, index) => (
-            <button key={tab} className={tabIsActive(index) ? styles.selected : undefined} onClick={() => selectTab(index)}>{tab}<span>{tabCount(index)}</span></button>
-          ))}
-        </div>
-        <div className={styles.controlRow}>
-          <label className={styles.tableSearch}><Icon name="search" /><input value={query} onChange={(event) => changeSearch(event.target.value)} placeholder={config.placeholder} /></label>
-          <Dropdown
-            open={openMenu === "filter"}
-            onToggle={() => toggleMenu("filter")}
-            onDismiss={closeMenu}
-            menuClassName={styles.columnMenu}
-            label={<><Icon name={view === "companies" ? "layout" : "filter"} />{view === "companies" ? "Columns" : "Filter"} <b>{displayedColumns.length}/{config.columns.length}</b>{view === "people" && peopleView.missingDatesOnly && <b>Unknown dates</b>}</>}
-          >
-            <MenuHeading>Visible columns</MenuHeading>
-            {config.columns.map((column, index) => (
-              <label key={column}>
-                <input type="checkbox" checked={isColumnVisible(index)} disabled={index === PINNED_COLUMN_INDEX} onChange={() => toggleColumn(column)} />
-                {column}
-                {index === PINNED_COLUMN_INDEX && <small>Pinned</small>}
-              </label>
-            ))}
-            {view === "people" && <>
-              <MenuHeading>Show only</MenuHeading>
-              <label><input type="checkbox" checked={peopleView.missingDatesOnly} onChange={(event) => { peopleView.changeMissingDatesOnly(event.target.checked); people.clear(); }} />Unknown stage dates</label>
-            </>}
-          </Dropdown>
-          {view === "companies" && (
-            <CompanyFilterMenu
-              filters={companyFilters}
-              activeCount={activeCompanyFilterCount}
-              fundOptions={companyFundOptions}
-              sectorOptions={companySectorOptions}
-              investorOptions={companyInvestorOptions}
-              open={openMenu === "company-filters"}
-              onToggle={() => toggleMenu("company-filters")}
-              onDismiss={closeMenu}
-              onChange={changeCompanyFilters}
-            />
-          )}
-          {view === "companies" && companies.ids.length > 0 ? (
-            <CompanySelectionBar
-              selectedCount={companies.ids.length}
-              exitedCount={selectedExitedCount}
-              onSetSector={() => setBulkAction("sector")}
-              onExit={() => setBulkAction("exit")}
-              onReactivate={() => setBulkAction("reactivate")}
-              onDelete={() => deleteSelected("companies")}
-            />
-          ) : view !== "companies" && selectedIds.length > 0 && (
-            <div className={styles.selectionActions}>
-              {view === "people" && <>
-                <button type="button" className="light-action" onClick={() => setBulkAction("add-leads")}>Add Lead(s)</button>
-                <button type="button" className="light-action" onClick={() => setBulkAction("set-lead-source")}>Set Lead Source</button>
-              </>}
-              <button type="button" className="danger-action" onClick={() => deleteSelected(view === "people" ? "people" : "funds")}>Delete {selectedIds.length}</button>
-            </div>
-          )}
-        </div>
+        <Breadcrumb items={[{ label: "CRM" }, { label: config.title }]} />
+        <PageHeader
+          title={config.title}
+          description={config.description}
+          badges={<>
+            <Badge>{recordCount} records</Badge>
+            {view === "funds" && <Badge tone="accent" dot>Live Pipeline</Badge>}
+          </>}
+          action={<button className="dark-action" onClick={addAction}><Icon name="plus" /> {config.action}</button>}
+        />
+        <StatusTabs tabs={config.tabs.map((tab, index) => ({ label: tab, count: tabCount(index), active: tabIsActive(index), onSelect: () => selectTab(index) }))} />
         {viewError && <p className={form.formError}>{viewError}</p>}
-        <div className={cx(styles.dataCard, styles[view])}>
+        <TableShell>
+          <TableToolbar search={<SearchInput value={query} onChange={changeSearch} placeholder={config.placeholder} />}>
+            <Dropdown
+              open={openMenu === "filter"}
+              onToggle={() => toggleMenu("filter")}
+              onDismiss={closeMenu}
+              menuClassName={styles.columnMenu}
+              label={<><Icon name={view === "companies" ? "columns" : "filter"} />{view === "companies" ? "Columns" : "Filter"} <b>{displayedColumns.length}/{config.columns.length}</b>{view === "people" && peopleView.missingDatesOnly && <b>Unknown dates</b>}</>}
+            >
+              <MenuHeading>Visible columns</MenuHeading>
+              {config.columns.map((column, index) => (
+                <label key={column}>
+                  <input type="checkbox" checked={isColumnVisible(index)} disabled={index === PINNED_COLUMN_INDEX} onChange={() => toggleColumn(column)} />
+                  {column}
+                  {index === PINNED_COLUMN_INDEX && <small>Pinned</small>}
+                </label>
+              ))}
+              {view === "people" && <>
+                <MenuHeading>Show only</MenuHeading>
+                <label><input type="checkbox" checked={peopleView.missingDatesOnly} onChange={(event) => { peopleView.changeMissingDatesOnly(event.target.checked); people.clear(); }} />Unknown stage dates</label>
+              </>}
+            </Dropdown>
+            {view === "companies" && (
+              <CompanyFilterMenu
+                filters={companyFilters}
+                activeCount={activeCompanyFilterCount}
+                fundOptions={companyFundOptions}
+                sectorOptions={companySectorOptions}
+                investorOptions={companyInvestorOptions}
+                open={openMenu === "company-filters"}
+                onToggle={() => toggleMenu("company-filters")}
+                onDismiss={closeMenu}
+                onChange={changeCompanyFilters}
+              />
+            )}
+            {view === "companies" && companies.ids.length > 0 ? (
+              <CompanySelectionBar
+                selectedCount={companies.ids.length}
+                exitedCount={selectedExitedCount}
+                onSetSector={() => setBulkAction("sector")}
+                onExit={() => setBulkAction("exit")}
+                onReactivate={() => setBulkAction("reactivate")}
+                onDelete={() => deleteSelected("companies")}
+              />
+            ) : view !== "companies" && selectedIds.length > 0 && (
+              <div className={styles.selectionActions}>
+                {view === "people" && <>
+                  <button type="button" className="light-action" onClick={() => setBulkAction("add-leads")}>Add Lead(s)</button>
+                  <button type="button" className="light-action" onClick={() => setBulkAction("set-lead-source")}>Set Lead Source</button>
+                </>}
+                <button type="button" className="danger-action" onClick={() => deleteSelected(view === "people" ? "people" : "funds")}>Delete {selectedIds.length}</button>
+              </div>
+            )}
+          </TableToolbar>
           <WorkspaceTable
             view={view}
             columns={config.columns}
@@ -375,9 +373,10 @@ export default function CrmWorkspace() {
             onPage={goToPage}
             onPageSize={changePageSize}
           />
-        </div>
+        </TableShell>
       </>}
-    </section>
+    </div>
+    </main>
     <BulkActionModals action={bulkAction} onClose={() => setBulkAction(null)} companies={companies} people={people} companyRecords={companyRecords} refreshCompanies={refreshCompanies} refreshPeople={refreshPeople} />
     {addCompanyOpen && <AddOperatingCompanyModal funds={fundRecords} onClose={() => setAddCompanyOpen(false)} onCreated={() => { refreshCompanies(); refreshSearchFunds(); }} />}
     {pendingDelete && <ConfirmDialog error={deleteError} onCancel={cancelDelete} onConfirm={confirmDelete}>{pendingDelete.message}</ConfirmDialog>}
@@ -386,5 +385,5 @@ export default function CrmWorkspace() {
     {addPersonOpen && <AddPersonModal onClose={() => setAddPersonOpen(false)} onCreated={(person) => addPerson(person)} />}
     {editPerson && <EditPersonModal key={editPerson.id} person={editPerson} onClose={() => setEditPersonId(null)} onSaved={(person) => { replacePerson(person); showToast("Person updated."); }} />}
     {editingCompanyOrg && <EditOperatingCompanyModal key={editingCompanyOrg.id} company={editingCompanyOrg} onClose={() => setEditingCompanyOrg(null)} onSaved={() => { setEditingCompanyOrg(null); refreshCompanies(); showToast("Operating company updated."); }} />}
-  </main>;
+  </div>;
 }

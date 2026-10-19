@@ -1,0 +1,317 @@
+/* App shell: the dark sidebar, the slim top bar and the content column every page sits in. */
+
+.app {
+  background: var(--canvas);
+  min-height: 100vh;
+}
+
+/* Sidebar */
+.sidebar {
+  background: var(--sidebar);
+  bottom: 0;
+  color: var(--sidebar-text);
+  display: flex;
+  flex-direction: column;
+  left: 0;
+  padding: 0 12px 14px;
+  position: fixed;
+  top: 0;
+  transition: width 0.18s ease;
+  width: var(--sidebar-width);
+  z-index: var(--z-sidebar);
+}
+
+.sidebar.collapsed {
+  width: var(--sidebar-width-collapsed);
+}
+
+.sidebarToggle {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--muted);
+  display: flex;
+  height: 22px;
+  justify-content: center;
+  position: absolute;
+  right: -11px;
+  top: 21px;
+  width: 22px;
+}
+
+.sidebarToggle:hover {
+  color: var(--accent);
+}
+
+.sidebar.collapsed .sidebarToggle :global(.icon) {
+  transform: rotate(180deg);
+}
+
+.brand {
+  align-items: center;
+  color: #fff;
+  display: flex;
+  font-family: var(--font-heading);
+  font-size: 20px;
+  font-weight: 700;
+  gap: 11px;
+  height: 64px;
+  padding: 0 7px;
+}
+
+.brandMark {
+  align-items: center;
+  border: 1px solid #7886ce;
+  border-radius: var(--radius-md);
+  display: grid;
+  flex: 0 0 auto;
+  height: 24px;
+  place-items: center;
+  transform: rotate(45deg);
+  width: 24px;
+}
+
+.brandMark span {
+  background: #8fa0ff;
+  height: 8px;
+  width: 8px;
+}
+
+.workspaceCard {
+  align-items: center;
+  background: var(--sidebar-raised);
+  border: 1px solid var(--sidebar-line);
+  border-radius: var(--radius-lg);
+  display: flex;
+  gap: 10px;
+  margin: 7px 2px 20px;
+  padding: 10px;
+}
+
+.workspaceAvatar {
+  align-items: center;
+  background: var(--accent);
+  border-radius: var(--radius-sm);
+  color: #fff;
+  display: grid;
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  height: 30px;
+  place-items: center;
+  width: 30px;
+}
+
+.workspaceText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.workspaceText strong {
+  color: #f5f6f9;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspaceText span {
+  color: var(--sidebar-muted);
+  font-size: 10px;
+}
+
+.navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navLabel {
+  color: #6f7889;
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  margin: 0 9px 8px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.navItem {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--sidebar-text);
+  display: flex;
+  font-size: 13px;
+  gap: 11px;
+  height: 38px;
+  padding: 0 9px;
+  text-align: left;
+  width: 100%;
+}
+
+.navItem:hover {
+  background: var(--sidebar-hover);
+}
+
+.navItem.active {
+  background: var(--sidebar-active);
+  box-shadow: inset 2px 0 var(--sidebar-bar);
+  color: #fff;
+  font-weight: 600;
+}
+
+.sidebarFooter {
+  border-top: 1px solid var(--sidebar-line);
+  margin-top: auto;
+  padding: 14px 0 0;
+}
+
+.accountWrap {
+  width: 100%;
+}
+
+.accountAvatar {
+  align-items: center;
+  background: #2d3a55;
+  border-radius: 50%;
+  color: #fff;
+  display: grid;
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 700;
+  height: 30px;
+  place-items: center;
+  width: 30px;
+}
+
+.accountText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+
+.accountText strong {
+  color: #f5f6f9;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accountText span {
+  color: var(--sidebar-muted);
+  font-size: 10px;
+}
+
+.accountDots {
+  color: var(--sidebar-muted);
+  display: inline-flex;
+}
+
+.sidebar.collapsed .brand {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar.collapsed .brandName,
+.sidebar.collapsed .workspaceText,
+.sidebar.collapsed .navItem span,
+.sidebar.collapsed .accountText,
+.sidebar.collapsed .accountDots {
+  display: none;
+}
+
+.sidebar.collapsed .workspaceCard {
+  justify-content: center;
+  margin-left: 0;
+  margin-right: 0;
+  padding: 4px;
+}
+
+.sidebar.collapsed .navLabel {
+  visibility: hidden;
+}
+
+.sidebar.collapsed .navItem {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar.collapsed .accountWrap :global(button) {
+  justify-content: center;
+}
+
+/* Account menu (portaled to <body>, so styled by class rather than by ancestor) */
+.accountMenu {
+  min-width: 220px;
+}
+
+.accountSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3) 6px;
+}
+
+.accountName {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.accountEmail {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Main column */
+.main {
+  margin-left: var(--sidebar-width);
+  min-height: 100vh;
+  transition: margin-left 0.18s ease;
+}
+
+.main.sidebarCollapsed {
+  margin-left: var(--sidebar-width-collapsed);
+}
+
+.topbar {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.95);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  display: flex;
+  font-size: 12px;
+  font-weight: 600;
+  height: var(--topbar-height);
+  padding: 0 28px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.content {
+  margin: 0 auto;
+  max-width: 1600px;
+  padding: 20px 28px 36px;
+}
+
+@media (max-width: 1250px) {
+  .content {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .topbar {
+    padding: 0 20px;
+  }
+}

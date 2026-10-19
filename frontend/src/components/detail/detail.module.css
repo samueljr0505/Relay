@@ -1,4 +1,5 @@
-/* Shared layout for the Person, Search Fund and Operating Company detail pages. */
+/* Shared layout for the Person, Search Fund and Operating Company detail pages: the header and
+   tabs are components in ui/; this file holds the content cards, label/value rows and tables. */
 
 .page {
   display: flex;
@@ -7,49 +8,12 @@
   max-width: 1280px;
 }
 
-/* Top bar: breadcrumb on the left, page-level icon buttons on the right. */
-.topbar {
-  align-items: center;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px #0b1c301a;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  justify-content: space-between;
-  padding: 10px 20px;
-}
-
-.topbarLeft {
-  align-items: center;
-  color: var(--outline);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 12px;
-  gap: 8px;
-}
-
-.topbarRight {
-  align-items: center;
-  display: flex;
-  gap: 4px;
-}
-
-.breadcrumbCode {
-  background: var(--surface-high);
-  border-radius: 4px;
-  color: var(--outline);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 6px;
-}
-
 .iconButton {
   align-items: center;
   background: transparent;
   border: 0;
-  border-radius: 6px;
-  color: var(--outline);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
   display: inline-flex;
   height: 26px;
   justify-content: center;
@@ -57,152 +21,35 @@
 }
 
 .iconButton:hover {
-  background: var(--surface-low);
+  background: var(--chip);
   color: var(--ink);
-}
-
-.iconButton.active {
-  color: var(--purple);
-}
-
-/* Header card: title row, meta rows, actions, tabs. */
-.header {
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px #0b1c301a;
-  padding: 18px 20px;
-}
-
-.titleRow {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.titleRow h1 {
-  color: var(--ink);
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-
-.pill {
-  background: var(--surface-high);
-  border-radius: 9999px;
-  color: var(--ink-variant);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 3px 10px;
-}
-
-.metaRow {
-  color: var(--ink-variant);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 12px;
-  gap: 20px;
-  margin-top: 10px;
-}
-
-.metaRow b {
-  color: var(--outline);
-  font-weight: 400;
-  margin-right: 4px;
-}
-
-.metaRowPrimary {
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 500;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.actions :global(.light-action) {
-  background: var(--surface-low);
-  border: 0;
-  color: var(--ink);
-  font-weight: 500;
-}
-
-.actions :global(.light-action):hover {
-  background: var(--surface);
-}
-
-.actions :global(.dark-action) {
-  font-weight: 500;
-  height: 34px;
 }
 
 .moreMenu {
   min-width: 160px;
 }
 
-.tabs {
-  align-items: center;
-  display: flex;
-  gap: 4px;
-  margin-top: 14px;
-}
-
-.tabs button {
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  color: var(--ink-variant);
-  font-size: 13px;
-  font-weight: 500;
-  padding: 7px 12px;
-}
-
-.tabs button span {
-  background: var(--surface-high);
-  border-radius: 9999px;
-  color: var(--outline);
-  font-size: 11px;
-  font-weight: 600;
-  margin-left: 6px;
-  padding: 1px 6px;
-}
-
-.tabs button.selected {
-  background: var(--surface);
-  color: var(--purple);
-  font-weight: 600;
-}
-
 /* Content cards. */
 .card {
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px #0b1c301a;
-  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 16px;
 }
 
 .cardHead {
   align-items: center;
   display: flex;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .cardHead h3 {
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
+  color: #273147;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
   margin: 0;
-}
-
-.cardCompact {
-  padding: 14px 20px;
 }
 
 .cardCompact .cardHead {
@@ -210,18 +57,16 @@
 }
 
 .cardLabel {
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: #273147;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .summaryGrid {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   grid-template-columns: repeat(3, 1fr);
-  margin-top: 14px;
 }
 
 .summaryGrid.two {
@@ -230,20 +75,20 @@
 
 /* Empty states, centered or inline beside an action. */
 .emptyState {
-  padding: 32px 18px;
+  padding: 28px 18px;
   text-align: center;
 }
 
 .emptyTitle {
   color: var(--ink);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   margin: 0 0 6px;
 }
 
 .emptyBody {
-  color: var(--outline);
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 12px;
   margin: 0 auto 16px;
   max-width: 380px;
 }
@@ -268,38 +113,45 @@
 
 /* Label/value rows ("dossier"), two columns on wide screens. */
 .dossierLabel {
-  color: var(--outline);
-  font-size: 11px;
+  color: var(--faint);
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .dossierRows {
   display: grid;
-  gap: 0 24px;
+  gap: 0 28px;
   grid-template-columns: 1fr 1fr;
 }
 
 .dossierRow {
   align-items: center;
-  border-bottom: 1px solid var(--line);
-  display: flex;
+  border-bottom: 1px solid var(--line-faint);
+  display: grid;
+  font-size: 11.5px;
   gap: 12px;
-  justify-content: space-between;
-  padding: 7px 0;
+  grid-template-columns: minmax(90px, 145px) minmax(0, 1fr);
+  min-height: 39px;
+  padding: 6px 0;
 }
 
 .dossierRowLabel {
-  color: var(--outline);
-  font-size: 12px;
+  color: var(--muted);
 }
 
 .dossierRowValue {
-  color: var(--ink);
-  font-size: 12.5px;
+  color: var(--ink-soft);
   font-weight: 500;
-  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.valueWithActions {
+  align-items: center;
+  display: flex;
+  gap: 6px;
 }
 
 /* A value that can be edited in place: its pencil appears on row hover. */
@@ -315,7 +167,8 @@
   width: 20px;
 }
 
-.dossierRow:hover .dossierValueEditable .iconButton {
+.dossierRow:hover .dossierValueEditable .iconButton,
+.dossierValueEditable .iconButton:focus-visible {
   opacity: 1;
 }
 
@@ -326,9 +179,10 @@
 }
 
 .dossierRowEdit input {
-  border: 1px solid #d5deeb;
-  border-radius: 3px;
-  font-size: 12.5px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
   height: 26px;
   outline: 0;
   padding: 0 8px;
@@ -336,8 +190,8 @@
 }
 
 .dossierRowEdit input:focus {
-  border-color: #4b42e7;
-  box-shadow: 0 0 0 2px #4b42e71c;
+  border-color: #7d89c5;
+  box-shadow: var(--focus-ring);
 }
 
 .dossierRowEdit .iconButton {
@@ -349,7 +203,7 @@
 .relationshipGroups {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .relationshipGroup .dossierLabel {
@@ -358,30 +212,31 @@
 }
 
 .relationshipCard {
-  background: var(--surface-low);
-  border-radius: 8px;
-  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
 }
 
 .relationshipCardHead {
   align-items: center;
   display: flex;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .relationshipCardTitle {
   background: transparent;
   border: 0;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   padding: 0;
 }
 
 button.relationshipCardTitle {
   align-items: center;
-  color: var(--purple);
+  color: var(--link);
   cursor: pointer;
   display: inline-flex;
   gap: 4px;
@@ -392,15 +247,11 @@ button.relationshipCardTitle:hover {
 }
 
 .relationshipCardType {
-  color: var(--outline);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-
-.relationshipCard .dossierRow {
-  border-bottom: 1px solid #fff;
 }
 
 .relationshipCard .dossierRow:last-child {
@@ -409,17 +260,17 @@ button.relationshipCardTitle:hover {
 
 /* Small muted note, e.g. "No operating companies yet." */
 .note {
-  color: var(--outline);
+  color: var(--muted);
   font-size: 11px;
   max-width: 320px;
 }
 
 /* ETA lifecycle card: legend and a horizontal stage timeline. */
 .lifecycleCard {
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px #0b1c301a;
-  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 16px;
 }
 
 .lifecycleHead {
@@ -429,13 +280,9 @@ button.relationshipCardTitle:hover {
   margin-bottom: 14px;
 }
 
-.lifecycleIcon {
-  color: var(--purple);
-}
-
 .lifecycleLegend {
   align-items: center;
-  color: var(--outline);
+  color: var(--muted);
   display: flex;
   flex-wrap: wrap;
   font-size: 11px;
@@ -456,15 +303,15 @@ button.relationshipCardTitle:hover {
 }
 
 .lifecycleLegend i.completed {
-  background: var(--teal);
+  background: var(--tone-green-ink);
 }
 
 .lifecycleLegend i.active {
-  background: var(--purple);
+  background: var(--accent);
 }
 
 .lifecycleLegend i.future {
-  background: var(--surface-highest);
+  background: var(--line-strong);
 }
 
 .etaTimeline {
@@ -488,7 +335,7 @@ button.relationshipCardTitle:hover {
 }
 
 .etaDot {
-  background: var(--outline);
+  background: var(--faint);
   border-radius: 50%;
   flex: 0 0 auto;
   height: 10px;
@@ -504,17 +351,17 @@ button.relationshipCardTitle:hover {
 
 .etaStage.completed .etaDot,
 .etaStage.completed .etaConnector {
-  background: var(--teal);
+  background: var(--tone-green-ink);
 }
 
 .etaStage.active .etaDot {
-  background: var(--purple);
-  box-shadow: 0 0 0 3px var(--lavender);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-line);
 }
 
 .etaStage.planned .etaDot {
-  background: #fff;
-  border: 2px solid var(--outline);
+  background: var(--surface);
+  border: 2px solid var(--faint);
   height: 8px;
   width: 8px;
 }
@@ -523,26 +370,27 @@ button.relationshipCardTitle:hover {
   align-items: center;
   color: var(--ink);
   display: flex;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   gap: 6px;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.05em;
   margin-top: 8px;
   text-transform: uppercase;
 }
 
 .etaCurrentTag {
-  background: var(--purple);
+  background: var(--accent);
   border-radius: 8px;
   color: #fff;
   font-size: 9px;
   font-weight: 600;
+  letter-spacing: 0;
   padding: 1px 6px;
   text-transform: none;
 }
 
 .etaStageDate {
-  color: var(--outline);
+  color: var(--muted);
   font-size: 11px;
   margin-top: 2px;
 }
@@ -552,8 +400,8 @@ button.relationshipCardTitle:hover {
 }
 
 .etaStageMeta {
-  color: var(--ink-variant);
-  font-size: 12px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
   font-weight: 600;
   margin-top: 3px;
 }
@@ -565,26 +413,27 @@ button.relationshipCardTitle:hover {
 }
 
 .investorTable th {
-  color: var(--outline);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  padding: 8px 10px;
+  background: var(--soft);
+  color: #6c7485;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  padding: 0 10px;
   text-align: left;
   text-transform: uppercase;
+  height: 35px;
 }
 
 .investorTable td {
-  border-top: 1px solid var(--line);
-  font-size: 13px;
+  border-top: 1px solid var(--line-faint);
+  color: #4e5669;
+  font-size: 11.5px;
   padding: 12px 10px;
 }
 
-/* Row-actions cell. Matches the People/Search Funds/Companies table's sticky actions column,
-   which these cells used to pick up from the shared `.actions-col` class. */
+/* Row-actions cell, matching the list tables' sticky actions column. */
 .investorTable .actionsCol {
-  background: #edf2fc;
-  box-shadow: inset 1px 0 0 #dde5f1;
+  box-shadow: inset 1px 0 0 var(--line-faint);
   padding-right: 14px;
   position: sticky;
   right: 0;
@@ -592,7 +441,12 @@ button.relationshipCardTitle:hover {
   z-index: 2;
 }
 
+.investorTable th.actionsCol {
+  background: var(--soft);
+}
+
 .investorTable td.actionsCol {
+  background: var(--surface);
   text-align: right;
 }
 
@@ -612,7 +466,7 @@ button.relationshipCardTitle:hover {
 }
 
 .activityStream p {
-  color: var(--ink-variant);
+  color: var(--ink-soft);
   font-size: 12px;
   margin: 4px 0 0;
 }
@@ -626,15 +480,15 @@ button.relationshipCardTitle:hover {
 }
 
 .activityDot.teal {
-  background: var(--teal);
+  background: var(--tone-green-ink);
 }
 
 .activityDot.purple {
-  background: var(--purple);
+  background: var(--accent);
 }
 
 .activityDot.gray {
-  background: var(--outline);
+  background: var(--faint);
 }
 
 .activityStreamHead {
@@ -645,12 +499,12 @@ button.relationshipCardTitle:hover {
 
 .activityStreamHead b {
   color: var(--ink);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .activityStreamHead span {
-  color: var(--outline);
+  color: var(--faint);
   font-size: 11px;
 }
 
@@ -683,30 +537,10 @@ button.relationshipCardTitle:hover {
   }
 }
 
-/* Operating company page: breadcrumb, single-column grids and inline action rows. */
-.breadcrumbLink {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--purple);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  gap: var(--space-1);
-  padding: 0;
-}
-
-.breadcrumbLink:hover {
-  text-decoration: underline;
-}
-
-.breadcrumbCurrent {
-  color: var(--ink);
-  font-weight: 600;
-}
-
+/* Layout helpers shared by the three pages. */
 .summaryGrid.single,
-.dossierRows.single {
+.dossierRows.single,
+.single {
   grid-template-columns: 1fr;
 }
 
@@ -716,6 +550,10 @@ button.relationshipCardTitle:hover {
 
 .cardHead.spaced {
   margin-top: 18px;
+}
+
+.spaceTop {
+  margin-top: 8px;
 }
 
 .hintSpaced {
@@ -771,7 +609,7 @@ button.relationshipCardTitle.strong {
 }
 
 .timelineItem::before {
-  background: var(--purple);
+  background: var(--accent);
   border-radius: 50%;
   content: "";
   height: 8px;
@@ -787,13 +625,13 @@ button.relationshipCardTitle.strong {
 }
 
 .timelineDate {
-  color: var(--ink-variant);
-  font-size: 12px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 
 .timelineDate.unknown {
-  color: var(--outline);
+  color: var(--missing-ink);
   font-style: italic;
 }
 
@@ -805,14 +643,14 @@ button.relationshipCardTitle.strong {
 
 .timelineBody b {
   color: var(--ink);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .timelineBody small {
-  color: var(--outline);
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 11.5px;
 }
 
 @media (max-width: 560px) {

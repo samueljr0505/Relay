@@ -18,7 +18,15 @@ import { updateOrganization } from "@/features/organizations/api";
 import { FUND_PHASE_LABEL, SearchFundRecord } from "@/features/search-funds/types";
 import { firmLabel } from "@/features/workspace/labels";
 import { useWorkspaceName } from "@/features/workspace/workspace-context";
+import { Badge } from "@/components/ui/badge";
+import { EntityHeader } from "@/components/ui/entity-header";
+import { Breadcrumb } from "@/components/ui/page-header";
+import { StatusTabs } from "@/components/ui/status-tabs";
+import { Missing } from "@/components/ui/missing";
+import { INTERACTION_ICON } from "@/components/detail/interaction-icon";
+import { Icon } from "@/components/workspace-icon";
 import { cx } from "@/lib/cx";
+import { initialsOf } from "@/lib/initials";
 
 import styles from "./person-detail.module.css";
 
@@ -72,31 +80,15 @@ function dayLabel(iso: string): string {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" }).toUpperCase();
 }
 
-const INTERACTION_ICON: Record<InteractionType, string> = {
-  email: "mail",
-  call: "call",
-  meeting: "groups",
-  note: "note",
-  other: "chat_bubble",
-};
-
-function Sym({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
-  return (
-    <span className={`icon-sym ${className ?? ""}`} style={{ fontSize: size }}>
-      {name}
-    </span>
-  );
-}
 
 function PersonStagePill({ stage }: { stage: string }) {
   return <StagePill tone={stageTone(stage)}>{titleCase(stage.replace("_operator", " operator"))}</StagePill>;
 }
 
-function Section({ title, icon, tag, compact, children }: { title: string; icon: string; tag?: ReactNode; compact?: boolean; children: ReactNode }) {
+function Section({ title, tag, compact, children }: { title: string; tag?: ReactNode; compact?: boolean; children: ReactNode }) {
   return (
     <div className={cx(detail.card, compact && detail.cardCompact)}>
       <div className={detail.cardHead}>
-        <Sym name={icon} size={18} className={detail.lifecycleIcon} />
         <h3>{title}</h3>
         {tag}
       </div>
@@ -133,13 +125,13 @@ function EditableDossierRow({ label, value, placeholder, onSave }: { label: stri
       {editing ? (
         <span className={detail.dossierRowEdit}>
           <input value={draft} placeholder={placeholder} autoFocus onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") handleSave(); if (event.key === "Escape") { setDraft(value ?? ""); setEditing(false); } }} />
-          <button type="button" className={detail.iconButton} onClick={handleSave} disabled={saving} aria-label={`Save ${label}`}><Sym name="check" size={14} /></button>
-          <button type="button" className={detail.iconButton} onClick={() => { setDraft(value ?? ""); setEditing(false); }} disabled={saving} aria-label="Cancel"><Sym name="close" size={14} /></button>
+          <button type="button" className={detail.iconButton} onClick={handleSave} disabled={saving} aria-label={`Save ${label}`}><Icon name="check" size={14} /></button>
+          <button type="button" className={detail.iconButton} onClick={() => { setDraft(value ?? ""); setEditing(false); }} disabled={saving} aria-label="Cancel"><Icon name="close" size={14} /></button>
         </span>
       ) : (
         <span className={cx(detail.dossierRowValue, detail.dossierValueEditable)}>
           {value || "—"}
-          <button type="button" className={detail.iconButton} onClick={() => setEditing(true)} aria-label={`Edit ${label}`}><Sym name="edit" size={12} /></button>
+          <button type="button" className={detail.iconButton} onClick={() => setEditing(true)} aria-label={`Edit ${label}`}><Icon name="edit" size={12} /></button>
         </span>
       )}
     </div>
@@ -160,13 +152,13 @@ function RelationshipCard({ name, typeLabel, relationship, status, since, extraR
     <div className={detail.relationshipCard}>
       <div className={detail.relationshipCardHead}>
         {onClick ? (
-          <button type="button" className={detail.relationshipCardTitle} onClick={onClick}>{name} <Sym name="arrow_forward" size={13} /></button>
+          <button type="button" className={detail.relationshipCardTitle} onClick={onClick}>{name} <Icon name="arrowRight" size={13} /></button>
         ) : (
           <span className={detail.relationshipCardTitle}>{name}</span>
         )}
         <span className={detail.relationshipCardType}>{typeLabel}</span>
       </div>
-      <div className={detail.dossierRows} style={{ gridTemplateColumns: "1fr" }}>
+      <div className={cx(detail.dossierRows, detail.single)}>
         <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Relationship</span><span className={detail.dossierRowValue}>{relationship}</span></div>
         <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Status</span><span className={detail.dossierRowValue}>{status}</span></div>
         {since && <div className={detail.dossierRow}><span className={detail.dossierRowLabel}>Since</span><span className={detail.dossierRowValue}>{since}</span></div>}
@@ -183,9 +175,9 @@ function RelationshipCard({ name, typeLabel, relationship, status, since, extraR
 function RowActionMenu({ variant = "default", onEdit, onDelete }: { variant?: "default" | "inline"; onEdit: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <Dropdown variant={variant} label={<Sym name="more_horiz" size={14} />} open={open} onToggle={() => setOpen((current) => !current)} onDismiss={() => setOpen(false)} menuClassName={detail.activityRowMenu}>
-      <button type="button" onClick={() => { setOpen(false); onEdit(); }}><Sym name="edit" size={14} /> Edit</button>
-      <MenuItem danger onClick={() => { setOpen(false); onDelete(); }}><Sym name="delete" size={14} /> Delete</MenuItem>
+    <Dropdown variant={variant} label={<Icon name="dots" size={14} />} open={open} onToggle={() => setOpen((current) => !current)} onDismiss={() => setOpen(false)} menuClassName={detail.activityRowMenu}>
+      <button type="button" onClick={() => { setOpen(false); onEdit(); }}><Icon name="edit" size={14} /> Edit</button>
+      <MenuItem danger onClick={() => { setOpen(false); onDelete(); }}><Icon name="trash" size={14} /> Delete</MenuItem>
     </Dropdown>
   );
 }
@@ -200,7 +192,7 @@ function InteractionRow({ interaction, variant = "activity", onEdit, onDelete }:
           {variant === "note" ? (
             <b>{interaction.logged_by_name ?? "Unknown"}</b>
           ) : (
-            <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}><Sym name={INTERACTION_ICON[interaction.interaction_type]} size={13} />{titleCase(interaction.interaction_type)}{interaction.organizations.length ? ` · ${interaction.organizations.map((org) => org.name).join(", ")}` : ""}</b>
+            <b className={detail.activityTypeLabel}><Icon name={INTERACTION_ICON[interaction.interaction_type]} size={13} />{titleCase(interaction.interaction_type)}{interaction.organizations.length ? ` · ${interaction.organizations.map((org) => org.name).join(", ")}` : ""}</b>
           )}
           <span className={detail.activityStreamActions}>
             <span>{relativeTime(interaction.occurred_at)}</span>
@@ -227,7 +219,7 @@ function FeedRow({ item, showHeader, label, onEdit, onDelete }: { item: FeedItem
           <span className={cx(detail.activityDot, detail.gray)} />
           <div>
             <div className={detail.activityStreamHead}>
-              <b style={{ alignItems: "center", display: "inline-flex", gap: 5 }}><Sym name="timeline" size={13} /> Lifecycle Event</b>
+              <b className={detail.activityTypeLabel}><Icon name="route" size={13} /> Lifecycle Event</b>
               <span>{item.dateKnown ? relativeTime(item.date) : "Date unknown"}</span>
             </div>
             <p>{item.subtitle}</p>
@@ -348,7 +340,6 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
   }, [person.id]);
 
   const fullName = `${person.first_name} ${person.last_name}`;
-  const initials = fullName.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
   const stage = person.lifecycle_stage ?? "prospect";
   const stageIndex = STAGE_ORDER.indexOf(stage);
 
@@ -475,40 +466,40 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
     if (stage === "searcher") {
       return [
         current,
-        { label: "Search Fund", value: searcherPeriod?.organization_name ?? "Not on file" },
-        { label: "Search Started", value: searcherPeriod?.started_on ? formatMonthYear(searcherPeriod.started_on) : "Not on file" },
-        { label: "Country", value: person.country ?? "Not on file" },
+        { label: "Search Fund", value: searcherPeriod?.organization_name ?? <Missing /> },
+        { label: "Search Started", value: searcherPeriod?.started_on ? formatMonthYear(searcherPeriod.started_on) : <Missing /> },
+        { label: "Country", value: person.country ?? <Missing /> },
       ];
     }
     if (stage === "operator") {
       return [
         current,
-        { label: "Operating Company", value: operatorPeriod?.organization_name ?? "Not on file" },
-        { label: "Title", value: currentEmployment?.title?.split(" · ")[0] ?? "Not on file" },
-        { label: "Country", value: person.country ?? "Not on file" },
+        { label: "Operating Company", value: operatorPeriod?.organization_name ?? <Missing /> },
+        { label: "Title", value: currentEmployment?.title?.split(" · ")[0] ?? <Missing /> },
+        { label: "Country", value: person.country ?? <Missing /> },
       ];
     }
     if (stage === "exited_operator") {
       return [
         current,
-        { label: "Former Operating Company", value: exitedPeriod?.organization_name ?? operatorPeriod?.organization_name ?? "Not on file" },
-        { label: "Exit Date", value: exitedPeriod?.started_on ? formatMonthYear(exitedPeriod.started_on) : "Not on file" },
-        { label: "Country", value: person.country ?? "Not on file" },
+        { label: "Former Operating Company", value: exitedPeriod?.organization_name ?? operatorPeriod?.organization_name ?? <Missing /> },
+        { label: "Exit Date", value: exitedPeriod?.started_on ? formatMonthYear(exitedPeriod.started_on) : <Missing /> },
+        { label: "Country", value: person.country ?? <Missing /> },
       ];
     }
     return [
       current,
-      { label: "Prospect Score", value: prospectPeriod?.prospect_score != null ? <span className={styles.scoreChip}>{prospectPeriod.prospect_score}</span> : "Not on file" },
-      { label: "Lead Source", value: person.lead_source ?? "Not on file" },
-      { label: "Country", value: person.country ?? "Not on file" },
+      { label: "Prospect Score", value: prospectPeriod?.prospect_score != null ? <span className={styles.scoreChip}>{prospectPeriod.prospect_score}</span> : <Missing /> },
+      { label: "Lead Source", value: person.lead_source ?? <Missing /> },
+      { label: "Country", value: person.country ?? <Missing /> },
     ];
   })();
 
   const relationshipFields: { label: string; value: ReactNode }[] = [
-    { label: "Leads", value: person.leads?.length ? person.leads.join(", ") : "Not on file" },
-    { label: "Last Contact", value: derivedLastContactAt ? relativeTime(derivedLastContactAt) : "Not on file" },
+    { label: "Leads", value: person.leads?.length ? person.leads.join(", ") : <Missing /> },
+    { label: "Last Contact", value: derivedLastContactAt ? relativeTime(derivedLastContactAt) : <Missing /> },
     ...(person.backed_by_home_firm || stage !== "prospect"
-      ? [{ label: firmLabel(workspaceName, "Backed"), value: person.backed_by_home_firm ? <span className={cx(styles.value, styles.teal)}><Sym name="check" size={12} /> Yes</span> : "No" as ReactNode }]
+      ? [{ label: firmLabel(workspaceName, "Backed"), value: person.backed_by_home_firm ? <span className={cx(styles.value, styles.teal)}><Icon name="check" size={12} /> Yes</span> : "No" as ReactNode }]
       : []),
   ];
 
@@ -530,94 +521,88 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
 
   return (
     <div className={detail.page}>
-      <div className={detail.topbar}>
-        <div className={detail.topbarLeft}>
-          <a onClick={onBack} style={{ alignItems: "center", color: "var(--purple)", cursor: "pointer", display: "inline-flex", gap: 4 }}><Sym name="group" size={14} /> People</a>
-          <span className="text-outline-variant">/</span>
-          <b style={{ color: "var(--ink)", fontWeight: 600 }}>{fullName}</b>
-          <span className={detail.breadcrumbCode}>{recordCode(person.id)}</span>
-          <span className={styles.metaDot} />
-          <span style={{ alignItems: "center", display: "inline-flex", gap: 4 }}><Sym name="schedule" size={13} /> Added {relativeTime(person.created_at)}</span>
-        </div>
-        <div className={detail.topbarRight}>
-          <button type="button" className={cx(detail.iconButton, bookmarked && detail.active)} title={bookmarked ? "Remove bookmark" : "Bookmark person"} aria-label={bookmarked ? "Remove bookmark" : "Bookmark person"} aria-pressed={bookmarked} onClick={handleToggleBookmark}>
-            <Sym name={bookmarked ? "bookmark" : "bookmark_border"} size={17} />
+      <div className={styles.crumbRow}>
+        <Breadcrumb items={[{ label: "CRM" }, { label: "People", onClick: onBack }, { label: fullName }]} />
+        <div className={styles.pageTools}>
+          <button type="button" className={cx("icon-button", bookmarked && styles.bookmarked)} title={bookmarked ? "Remove bookmark" : "Bookmark person"} aria-label={bookmarked ? "Remove bookmark" : "Bookmark person"} aria-pressed={bookmarked} onClick={handleToggleBookmark}>
+            <Icon name="bookmark" size={15} />
           </button>
           <Dropdown
-            label={<Sym name="share" size={17} />}
+            variant="icon"
+            label={<Icon name="share" size={15} />}
             open={shareMenuOpen}
             onToggle={() => setShareMenuOpen((current) => !current)}
             onDismiss={() => setShareMenuOpen(false)}
             menuClassName={detail.moreMenu}
           >
             <button type="button" onClick={handleCopyLink} aria-label="Copy link to this person">
-              <Sym name="link" size={15} /> {linkCopied ? "Copied!" : "Copy Link"}
+              <Icon name="link" size={14} /> {linkCopied ? "Copied!" : "Copy Link"}
             </button>
           </Dropdown>
         </div>
       </div>
 
-      <div className={detail.header}>
-        <div className={detail.titleRow}>
-          <span className={styles.avatar}>{initials}</span>
-          <div>
-            <div className={detail.titleRow} style={{ marginBottom: 4 }}>
-              <h1>{fullName}</h1>
-              <PersonStagePill stage={stage} />
-              {sideRoleTypes.map((type) => <span key={type} className={detail.pill}>{titleCase(type)}</span>)}
-              {person.backed_by_home_firm && <span className={styles.backedBadge}><Sym name="stars" size={13} /> {firmLabel(workspaceName, "Backed")}</span>}
-            </div>
-            <div className={cx(detail.metaRow, detail.metaRowPrimary)}>
-              {headerContextParts.join(" · ")}
-            </div>
-            <div className={detail.metaRow}>
-              {person.email && <a className="linkedin-link" style={{ alignItems: "center", display: "inline-flex", gap: 4 }} href={`mailto:${person.email}`}><Sym name="mail" size={13} />{person.email}</a>}
-              {person.linkedin_url && <span className={styles.metaDot} />}
-              {person.linkedin_url && <a className="linkedin-link" style={{ alignItems: "center", display: "inline-flex", gap: 4 }} href={person.linkedin_url} target="_blank" rel="noreferrer"><Sym name="link" size={13} />{person.linkedin_url.replace(/^https?:\/\//, "")}</a>}
-              {person.phone && <span className={styles.metaDot} />}
-              {person.phone && <span style={{ alignItems: "center", display: "inline-flex", gap: 4 }}><Sym name="call" size={13} />{person.phone}</span>}
-              {person.country && <span className={styles.metaDot} />}
-              {person.country && <span style={{ alignItems: "center", display: "inline-flex", gap: 4 }}><Sym name="location_on" size={13} />{person.country}</span>}
-              {headerEducation && <span className={styles.metaDot} />}
-              {headerEducation && <span style={{ alignItems: "center", display: "inline-flex", gap: 4 }}><Sym name="menu_book" size={13} />{headerEducation.title}{headerEducation.record.graduation_year ? ` '${String(headerEducation.record.graduation_year).slice(-2)}` : ""}</span>}
-            </div>
-          </div>
-        </div>
-        <div className={detail.actions}>
-          <button type="button" className="light-action" onClick={() => onRecordLifecycleEvent(person.id)}><Sym name="timeline" size={15} /> Update Stage</button>
-          <button type="button" className="light-action" onClick={() => setInteractionModal("call")}><Sym name="phone_in_talk" size={15} /> Log Interaction</button>
-          <button type="button" className="light-action" onClick={() => setInteractionModal("note")}><Sym name="note_add" size={15} /> Add Note</button>
-          <button type="button" className="dark-action" onClick={() => onEdit(person.id)}><Sym name="edit" size={15} /> Edit</button>
-          <Dropdown
-            variant="subtle"
-            label={<Sym name="more_horiz" size={16} />}
-            open={moreMenuOpen}
-            onToggle={() => setMoreMenuOpen((current) => !current)}
-            onDismiss={() => setMoreMenuOpen(false)}
-            menuClassName={detail.moreMenu}
-          >
-            <MenuItem danger onClick={() => { setMoreMenuOpen(false); onDelete(person.id); }}>
-              <Sym name="delete" size={15} /> Delete Person
-            </MenuItem>
-          </Dropdown>
-        </div>
-        <div className={detail.tabs}>
-          {TABS.map((tab) => {
-            const counts: Partial<Record<Tab, number>> = {
-              Activity: activityFeed.length,
-              Relationships: (searcherPeriod?.organization_name ? 1 : 0) + (operatorPeriod?.organization_name ? 1 : 0) + person.roles.length,
-              Investments: investorRoles.length,
-              Notes: notes.length,
-            };
-            return (
-              <button type="button" key={tab} className={activeTab === tab ? detail.selected : undefined} onClick={() => setActiveTab(tab)}>
-                {tab}
-                {tab !== "Overview" && <span>{counts[tab] ?? 0}</span>}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <EntityHeader
+        logo={initialsOf(fullName)}
+        logoShape="round"
+        eyebrow={`Person · ${recordCode(person.id)}`}
+        title={fullName}
+        badges={
+          <>
+            <PersonStagePill stage={stage} />
+            {sideRoleTypes.map((type) => <Badge key={type}>{titleCase(type)}</Badge>)}
+            {person.backed_by_home_firm && <Badge tone="accent"><Icon name="star" size={11} /> {firmLabel(workspaceName, "Backed")}</Badge>}
+          </>
+        }
+        context={headerContextParts.join(" · ")}
+        meta={
+          <>
+            {person.email && <a className="linkedin-link" href={`mailto:${person.email}`}><Icon name="mail" size={13} />{person.email}</a>}
+            {person.linkedin_url && <a className="linkedin-link" href={person.linkedin_url} target="_blank" rel="noreferrer"><Icon name="link" size={13} />{person.linkedin_url.replace(/^https?:\/\//, "")}</a>}
+            {person.phone && <span><Icon name="phone" size={13} />{person.phone}</span>}
+            {person.country && <span><Icon name="pin" size={13} />{person.country}</span>}
+            {headerEducation && <span><Icon name="book" size={13} />{headerEducation.title}{headerEducation.record.graduation_year ? ` '${String(headerEducation.record.graduation_year).slice(-2)}` : ""}</span>}
+            <span><Icon name="clock" size={13} />Added {relativeTime(person.created_at)}</span>
+          </>
+        }
+        actions={
+          <>
+            <button type="button" className="light-action" onClick={() => onRecordLifecycleEvent(person.id)}><Icon name="route" size={14} /> Update Stage</button>
+            <button type="button" className="light-action" onClick={() => setInteractionModal("note")}><Icon name="plus" size={14} /> Add Note</button>
+            <button type="button" className="dark-action" onClick={() => setInteractionModal("call")}><Icon name="interaction" size={14} /> Log Interaction</button>
+            <button type="button" className="light-action" onClick={() => onEdit(person.id)}><Icon name="edit" size={14} /> Edit</button>
+            <Dropdown
+              variant="subtle"
+              label={<Icon name="dots" size={16} />}
+              open={moreMenuOpen}
+              onToggle={() => setMoreMenuOpen((current) => !current)}
+              onDismiss={() => setMoreMenuOpen(false)}
+              menuClassName={detail.moreMenu}
+            >
+              <MenuItem danger onClick={() => { setMoreMenuOpen(false); onDelete(person.id); }}>
+                <Icon name="trash" size={14} /> Delete Person
+              </MenuItem>
+            </Dropdown>
+          </>
+        }
+      />
+
+      <StatusTabs
+        tabs={TABS.map((tab) => {
+          const counts: Partial<Record<Tab, number>> = {
+            Activity: activityFeed.length,
+            Relationships: (searcherPeriod?.organization_name ? 1 : 0) + (operatorPeriod?.organization_name ? 1 : 0) + person.roles.length,
+            Investments: investorRoles.length,
+            Notes: notes.length,
+          };
+          return {
+            label: tab,
+            count: tab === "Overview" ? undefined : String(counts[tab] ?? 0),
+            active: activeTab === tab,
+            onSelect: () => setActiveTab(tab),
+          };
+        })}
+      />
 
       {activeTab === "Activity" && (
         <div className={detail.card}>
@@ -635,7 +620,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
             <div className={detail.emptyState}>
               <p className={detail.emptyTitle}>No activity yet</p>
               <p className={detail.emptyBody}>Calls, meetings, lifecycle events, notes, and other relationship activity will appear here.</p>
-              <button type="button" className="dark-action" onClick={() => setInteractionModal("call")}><Sym name="phone_in_talk" size={15} /> Log Interaction</button>
+              <button type="button" className="dark-action" onClick={() => setInteractionModal("call")}><Icon name="interaction" size={14} /> Log Interaction</button>
             </div>
           )}
         </div>
@@ -648,7 +633,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
             <div className={detail.emptyState}>
               <p className={detail.emptyTitle}>No notes yet</p>
               <p className={detail.emptyBody}>Capture internal context about this relationship.</p>
-              <button type="button" className="dark-action" onClick={() => setInteractionModal("note")}><Sym name="note_add" size={15} /> Add Note</button>
+              <button type="button" className="dark-action" onClick={() => setInteractionModal("note")}><Icon name="plus" size={14} /> Add Note</button>
             </div>
           )}
         </div>
@@ -763,8 +748,8 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
       {activeTab === "Overview" && (
         <>
           <div className={detail.lifecycleCard}>
-            <div className={detail.lifecycleHead} style={{ justifyContent: "space-between" }}>
-              <div style={{ alignItems: "center", display: "flex", gap: 8 }}><Sym name="route" size={17} className={detail.lifecycleIcon} /><span className={detail.cardLabel}>ETA Journey</span></div>
+            <div className={cx(detail.lifecycleHead, detail.spread)}>
+              <span className={detail.cardLabel}>ETA Journey</span>
               <div className={detail.lifecycleLegend}>
                 <span><i className={detail.completed} /> Completed</span>
                 <span><i className={detail.active} /> Active</span>
@@ -791,8 +776,8 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
           </div>
 
           <div className={cx(detail.summaryGrid, detail.two)}>
-            <Section title="ETA Profile" icon="badge">
-              <div className={detail.dossierRows} style={{ gridTemplateColumns: "1fr" }}>
+            <Section title="ETA Profile">
+              <div className={cx(detail.dossierRows, detail.single)}>
                 {etaProfileFields.map((field) => (
                   <div key={field.label} className={detail.dossierRow}>
                     <span className={detail.dossierRowLabel}>{field.label}</span>
@@ -801,8 +786,8 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
                 ))}
               </div>
             </Section>
-            <Section title="Relationship" icon="handshake">
-              <div className={detail.dossierRows} style={{ gridTemplateColumns: "1fr" }}>
+            <Section title="Relationship">
+              <div className={cx(detail.dossierRows, detail.single)}>
                 {relationshipFields.map((field) => (
                   <div key={field.label} className={detail.dossierRow}>
                     <span className={detail.dossierRowLabel}>{field.label}</span>
@@ -813,16 +798,16 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
             </Section>
           </div>
 
-          <Section title="Background" icon="school">
+          <Section title="Background">
             <div className={styles.backgroundColumns}>
               <div>
                 <span className={detail.dossierLabel}>Education</span>
                 {educationEntries.length ? (
-                  <div className={detail.dossierRows} style={{ gridTemplateColumns: "1fr", marginTop: 8 }}>
+                  <div className={cx(detail.dossierRows, detail.single, detail.spaceTop)}>
                     {educationEntries.map((entry) => (
                       <div key={entry.id} className={detail.dossierRow}>
                         <span className={detail.dossierRowLabel}>{entry.subtitle || "Education"}</span>
-                        <span className={detail.dossierRowValue} style={{ alignItems: "center", display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                        <span className={cx(detail.dossierRowValue, detail.valueWithActions)}>
                           {entry.title}
                           <RowActionMenu onEdit={() => setEducationModal({ record: entry.record })} onDelete={() => setPendingDeleteEducation(entry.record)} />
                         </span>
@@ -830,16 +815,16 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
                     ))}
                   </div>
                 ) : (
-                  <p className={styles.subtext}>Not on file</p>
+                  <p className={styles.subtext}><Missing /></p>
                 )}
-                <button type="button" className={styles.sectionLink} style={{ marginTop: 8 }} onClick={() => setEducationModal({})}>+ Add Education</button>
+                <button type="button" className={cx(styles.sectionLink, detail.spaceTop)} onClick={() => setEducationModal({})}>+ Add Education</button>
               </div>
               <div>
                 <span className={detail.dossierLabel}>Employment History</span>
                 {employmentEntries.length ? (
-                  <ul className={styles.timelineList} style={{ marginTop: 8 }}>
+                  <ul className={styles.timelineList}>
                     {employmentEntries.map((entry, index) => (
-                      <li key={entry.id} className={cx(styles.timelineItem, index === 0 ? styles.accent : styles.muted)} style={{ alignItems: "center", display: "flex", justifyContent: "space-between" }}>
+                      <li key={entry.id} className={cx(styles.timelineItem, index === 0 ? styles.accent : styles.muted)}>
                         <div>
                           <div className={styles.timelineTitle}>{entry.title}</div>
                           <div className={styles.timelineSubtitle}>{entry.subtitle}</div>
@@ -849,14 +834,14 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
                     ))}
                   </ul>
                 ) : (
-                  <p className={styles.subtext}>Not on file</p>
+                  <p className={styles.subtext}><Missing /></p>
                 )}
-                <button type="button" className={styles.sectionLink} style={{ marginTop: 8 }} onClick={() => setEmploymentModal({})}>+ Add Employment</button>
+                <button type="button" className={cx(styles.sectionLink, detail.spaceTop)} onClick={() => setEmploymentModal({})}>+ Add Employment</button>
               </div>
             </div>
           </Section>
 
-          <Section title="Recent Activity" icon="history" compact tag={activityFeed.length > 0 ? <button type="button" className={styles.sectionLink} onClick={() => setActiveTab("Activity")}>View all →</button> : undefined}>
+          <Section title="Recent Activity" compact tag={activityFeed.length > 0 ? <button type="button" className={styles.sectionLink} onClick={() => setActiveTab("Activity")}>View all →</button> : undefined}>
             {activityFeed.length ? (
               <ul className={detail.activityStream}>
                 {activityFeed.slice(0, 5).map((item) => (
@@ -866,12 +851,12 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
             ) : (
               <div className={cx(detail.emptyState, detail.emptyStateInline)}>
                 <p className={detail.emptyBody}>No activity yet. Calls, meetings, lifecycle events, notes, and other relationship activity will appear here.</p>
-                <button type="button" className="light-action" onClick={() => setInteractionModal("call")}><Sym name="phone_in_talk" size={14} /> Log Interaction</button>
+                <button type="button" className="light-action" onClick={() => setInteractionModal("call")}><Icon name="interaction" size={14} /> Log Interaction</button>
               </div>
             )}
           </Section>
 
-          <Section title="Recent Notes" icon="note" compact tag={notes.length > 0 ? <button type="button" className={styles.sectionLink} onClick={() => setActiveTab("Notes")}>View all →</button> : undefined}>
+          <Section title="Recent Notes" compact tag={notes.length > 0 ? <button type="button" className={styles.sectionLink} onClick={() => setActiveTab("Notes")}>View all →</button> : undefined}>
             {notes.length ? (
               <ul className={detail.activityStream}>
                 {notes.slice(0, 3).map((item) => <InteractionRow key={item.id} interaction={item} variant="note" onEdit={() => setEditingInteraction(item)} onDelete={() => setPendingDeleteInteraction(item)} />)}
@@ -879,7 +864,7 @@ export default function PersonDetail({ person, searchFunds, onBack, onEdit, onRe
             ) : (
               <div className={cx(detail.emptyState, detail.emptyStateInline)}>
                 <p className={detail.emptyBody}>No notes yet. Capture internal context about this relationship.</p>
-                <button type="button" className="light-action" onClick={() => setInteractionModal("note")}><Sym name="note_add" size={14} /> Add Note</button>
+                <button type="button" className="light-action" onClick={() => setInteractionModal("note")}><Icon name="plus" size={14} /> Add Note</button>
               </div>
             )}
           </Section>

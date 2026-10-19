@@ -1,43 +1,93 @@
 /* Design tokens. The only values meant to be shared by every stylesheet in the app. */
 
 :root {
-  --ink: #14233b;
-  --ink-variant: #45464d;
-  --muted: #707887;
-  --line: #e3e8f0;
-  --blue-band: #eef3ff;
-  --blue-soft: #e8effd;
-  --purple: #4d43e6;
-  --link: #4036e6;
-  --surface-low: #eff4ff;
-  --surface: #e5eeff;
-  --surface-high: #dce9ff;
-  --surface-highest: #d3e4fe;
-  --outline: #76777d;
-  --teal: #0c9488;
-  --lavender: #e2dfff;
-  --lavender-dim: #c3c0ff;
-  --lavender-ink: #0f0069;
-  --lavender-ink-dim: #3323cc;
+  /* Text */
+  --ink: #172033;
+  --ink-soft: #374055;
+  --label: #525b6e;
+  --muted: #687085;
+  --faint: #9299a8;
+
+  /* Surfaces and borders */
+  --canvas: #f7f8fa;
+  --surface: #fff;
+  --soft: #f7f8fa;
+  --chip: #edeff3;
+  --chip-strong: #e3e6ec;
+  --hover: #f8f9fd;
+  --line: #e2e5eb;
+  --line-strong: #d5d9e2;
+  --line-faint: #e9ebef;
+  --footer: #fafbfc;
+  --field-focus: #7d89c5;
+
+  /* Accent */
+  --accent: #3348a5;
+  --accent-dark: #283b8b;
+  --accent-soft: #eef1ff;
+  --accent-line: #cbd2ed;
+  --link: #344a9d;
+
+  /* Sidebar */
+  --sidebar: #111827;
+  --sidebar-raised: #182131;
+  --sidebar-active: #26334a;
+  --sidebar-hover: #1b2535;
+  --sidebar-line: #2a3241;
+  --sidebar-text: #aab1c0;
+  --sidebar-muted: #8790a1;
+  --sidebar-bar: #8292ed;
+
+  /* Status tones (badges, pills, notices) */
+  --tone-neutral-bg: #eef0f4;
+  --tone-neutral-ink: #555f73;
+  --tone-accent-bg: var(--accent-soft);
+  --tone-accent-ink: var(--accent);
+  --tone-green-bg: #e7f2ee;
+  --tone-green-ink: #2f6b5e;
+  --tone-amber-bg: #f6efe2;
+  --tone-amber-ink: #8a6a3a;
+  --missing-ink: #9a6a48;
+  --missing-dot: #dba878;
+  --danger-ink: #a04c3e;
+  --danger-surface: #fff0ed;
+  --danger-line: #f0c5bb;
+
+  /* Type */
+  --font-body: var(--font-dm-sans), "DM Sans", system-ui, sans-serif;
+  --font-heading: var(--font-manrope), "Manrope", system-ui, sans-serif;
+
+  /* Shape and control sizes */
+  --radius-sm: 5px;
+  --radius-md: 6px;
+  --radius-lg: 7px;
+  --control-height: 34px;
+  --focus-ring: 0 0 0 2px var(--accent-soft);
+  --shadow-menu: 0 8px 24px rgba(23, 32, 51, 0.12);
+  --shadow-modal: 0 18px 45px rgba(13, 22, 40, 0.2);
+  --scrim: rgba(15, 23, 40, 0.48);
+
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --danger-ink: #a04c3e;
-  --danger-surface: #fff0ed;
-  --danger-line: #f0c5bb;
-  --focus-ring: 0 0 0 3px #4b42e71c;
-  --radius-sm: 3px;
+
+  /* Shell */
+  --sidebar-width: 232px;
+  --sidebar-width-collapsed: 64px;
+  --topbar-height: 52px;
+
   /* Layers for everything positioned on <body>, lowest to highest. A dropdown menu is portaled to
      <body> (see dropdown.tsx), so it must sit above a modal it was opened from. */
-  --z-modal: 10;
-  --z-popover: 20;
+  --z-sidebar: 10;
+  --z-modal: 50;
+  --z-popover: 60;
   --z-toast: 100;
 }
 
 @theme inline {
-  --color-background: #f8faff;
+  --color-background: #f7f8fa;
   --color-foreground: var(--ink);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-body);
+  --font-heading: var(--font-heading);
 }

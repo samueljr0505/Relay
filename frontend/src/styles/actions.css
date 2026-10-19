@@ -1,22 +1,36 @@
 /* Button and link looks shared by nearly every screen and modal. Kept global on purpose: they are
    the app's design-system primitives, used as plain class names (`className="dark-action"`).
    A component that needs a variation scopes it in its own module, e.g.
-   `.detailActions :global(.light-action)`. */
+   `.detailActions :global(.light-action)`.
 
-.light-action {
-  background: #fff;
-  border: 0;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px #0b1c301a;
-  color: #344056;
+   Class names predate the current look: `dark-action` is the primary (accent) button and
+   `light-action` the secondary (outlined) one. */
+
+.light-action,
+.dark-action,
+.danger-action {
+  align-items: center;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
   font-size: 12px;
-  height: 32px;
-  padding: 0 10px;
+  font-weight: 600;
+  gap: 7px;
+  height: var(--control-height);
+  justify-content: center;
+  padding: 0 12px;
   white-space: nowrap;
 }
 
+.light-action {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 1px 1px rgba(20, 28, 48, 0.03);
+  color: var(--ink-soft);
+}
+
 .light-action:hover {
-  background: var(--surface-low);
+  background: #f8f9fb;
+  border-color: #c6cbd6;
 }
 
 .light-action:disabled {
@@ -25,38 +39,41 @@
 }
 
 .light-action:disabled:hover {
-  background: #fff;
+  background: var(--surface);
+  border-color: var(--line-strong);
 }
 
 .dark-action {
-  align-items: center;
-  background: #050505;
-  border: 1px solid #050505;
-  border-radius: 2px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
   color: #fff;
-  display: inline-flex;
-  font-size: 12px;
-  gap: 7px;
-  height: 34px;
-  padding: 0 14px;
-  white-space: nowrap;
+}
+
+.dark-action:hover {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+
+.dark-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .danger-action {
-  background: #fff0ed;
-  border: 1px solid #f0c5bb;
-  border-radius: 3px;
-  color: #a04c3e;
-  font-size: 12px;
-  height: 35px;
+  background: var(--danger-surface);
+  border: 1px solid var(--danger-line);
+  color: var(--danger-ink);
   margin-left: auto;
-  padding: 0 11px;
+}
+
+.danger-action:hover {
+  background: #ffe7e1;
 }
 
 .link-button {
   background: transparent;
   border: 0;
-  color: var(--purple);
+  color: var(--accent);
   cursor: pointer;
   font-size: 11px;
   font-weight: 600;
@@ -68,7 +85,7 @@
 }
 
 .linkedin-link {
-  color: #4237e5;
+  color: var(--link);
   text-decoration: none;
 }
 
@@ -78,4 +95,27 @@
 
 .link-button--danger {
   color: var(--danger-ink);
+}
+
+/* Square button holding one icon (close, more, next page). */
+.icon-button {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: #626a7c;
+  display: inline-grid;
+  height: 32px;
+  padding: 0;
+  place-items: center;
+  width: 32px;
+}
+
+.icon-button:hover {
+  background: #f5f6f8;
+}
+
+.icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }

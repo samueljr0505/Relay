@@ -1,0 +1,15 @@
+.missing {
+  align-items: center;
+  color: var(--missing-ink);
+  display: inline-flex;
+  font-style: italic;
+  gap: 6px;
+}
+
+.missing::before {
+  background: var(--missing-dot);
+  border-radius: 50%;
+  content: "";
+  height: 5px;
+  width: 5px;
+}

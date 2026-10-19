@@ -183,11 +183,11 @@ describe("opening a record from a link", () => {
     fakeApi({ people: [person("Ann"), person("Bo")] });
     render(<CrmWorkspace />);
 
-    expect(await screen.findByText("Ann Chen", { selector: "b" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Ann Chen" })).toBeInTheDocument();
     expect(screen.queryByRole("row", { name: /Bo Chen/ })).not.toBeInTheDocument();
     expect(window.location.search).toBe("?person=id-ann");
 
-    await user.click(screen.getByText("People", { selector: "a" }));
+    await user.click(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("button", { name: "People" }));
     expect(await screen.findByRole("row", { name: /Bo Chen/ })).toBeInTheDocument();
     expect(window.location.search).toBe("");
   });
@@ -197,7 +197,7 @@ describe("opening a record from a link", () => {
     fakeApi({ people: [person("Ann")], unlistedPeople: [person("Zed")] });
     render(<CrmWorkspace />);
 
-    expect(await screen.findByText("Zed Chen", { selector: "b" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Zed Chen" })).toBeInTheDocument();
   });
 
   it("forgets a linked person who no longer exists", async () => {

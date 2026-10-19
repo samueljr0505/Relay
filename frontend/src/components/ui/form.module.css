@@ -31,10 +31,10 @@
 
 .field label,
 .fieldHead label {
-  color: #4e5868;
+  color: var(--label);
   display: block;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .fieldHead {
@@ -44,21 +44,21 @@
 }
 
 .requiredMark {
-  color: #c23b3b;
+  color: var(--danger-ink);
   margin-left: 3px;
 }
 
 .fieldError {
-  color: #a04c3e;
+  color: var(--danger-ink);
   font-size: 11px;
   margin: 0;
 }
 
 /* A value shown where a field would be but not editable, e.g. who logged an activity. */
 .staticLabel {
-  color: #4e5868;
-  font-size: 12px;
-  font-weight: 700;
+  color: var(--label);
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .staticValue {
@@ -68,25 +68,26 @@
 }
 
 .fieldHint {
-  color: var(--outline);
+  color: var(--muted);
   font-size: 11px;
   margin: 0;
 }
 
 .formError {
-  background: #fff0ed;
-  border: 1px solid #f0c5bb;
-  color: #a04c3e;
+  background: var(--danger-surface);
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-sm);
+  color: var(--danger-ink);
   font-size: 12px;
   margin: 0;
   padding: 8px;
 }
 
 .formWarning {
-  background: #fff8e6;
-  border: 1px solid #f0d9a6;
-  border-radius: 4px;
-  color: #8a6d1f;
+  background: var(--tone-amber-bg);
+  border: 1px solid var(--tone-amber-ink);
+  border-radius: var(--radius-sm);
+  color: var(--tone-amber-ink);
   font-size: 12px;
   margin: 0;
   padding: 8px;
@@ -101,7 +102,7 @@
 .formWarningActions button {
   background: transparent;
   border: 0;
-  color: #4b42e7;
+  color: var(--accent);
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
@@ -126,24 +127,25 @@
 }
 
 .sectionHead span {
-  color: var(--outline);
-  font-size: 11px;
-  font-weight: 700;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
 .sectionHead i {
-  background: #edf0f5;
+  background: var(--line);
   flex: 1;
   height: 1px;
 }
 
 /* Tinted box holding fields that depend on an earlier choice. */
 .dynamicFields {
-  background: var(--surface-low);
-  border-radius: 8px;
+  background: var(--soft);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-md);
   padding: 14px;
 }
 
@@ -157,8 +159,8 @@
 
 /* Segmented lifecycle-stage picker. */
 .stageTabs {
-  background: var(--surface-low);
-  border-radius: 8px;
+  background: var(--chip);
+  border-radius: var(--radius-md);
   display: grid;
   gap: 6px;
   grid-template-columns: repeat(4, 1fr);
@@ -169,13 +171,13 @@
   align-items: center;
   background: transparent;
   border: 0;
-  border-radius: 6px;
-  color: #4e5868;
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
   display: flex;
   font-size: 12px;
   font-weight: 600;
   gap: 6px;
-  height: 32px;
+  height: 30px;
   justify-content: center;
 }
 
@@ -187,24 +189,24 @@
 }
 
 .stageTab.prospect i {
-  background: var(--outline);
+  background: var(--faint);
 }
 
 .stageTab.searcher i {
-  background: var(--purple);
+  background: var(--accent);
 }
 
 .stageTab.operator i {
-  background: var(--teal);
+  background: var(--tone-green-ink);
 }
 
 .stageTab.exited i {
-  background: #645efb;
+  background: var(--sidebar-bar);
 }
 
 .stageTab.active {
-  background: #fff;
-  box-shadow: 0 1px 3px #0b1c301a;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(23, 32, 51, 0.1);
   color: var(--ink);
 }
 
@@ -215,26 +217,27 @@
 }
 
 .scorePill {
-  background: #fff;
-  border: 1px solid #d5deeb;
-  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
   flex: 1;
   font-size: 12px;
   font-weight: 700;
-  height: 34px;
+  height: var(--control-height);
 }
 
 .scorePill.active {
-  background: var(--surface);
-  border-color: var(--purple);
-  box-shadow: 0 0 0 1px var(--purple);
-  color: var(--purple);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--accent);
 }
 
 .yesNoToggle {
-  background: #fff;
-  border: 1px solid #d5deeb;
-  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
   display: flex;
   gap: 2px;
   padding: 2px;
@@ -243,8 +246,8 @@
 .yesNoToggle button {
   background: transparent;
   border: 0;
-  border-radius: 3px;
-  color: #4e5868;
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
   flex: 1;
   font-size: 12px;
   font-weight: 600;
@@ -252,7 +255,7 @@
 }
 
 .yesNoToggle button.active {
-  background: var(--ink);
+  background: var(--accent);
   color: #fff;
 }
 
@@ -268,8 +271,8 @@
 
 .searchRow {
   align-items: center;
-  background: var(--surface-low);
-  border-radius: 6px;
+  background: var(--soft);
+  border-radius: var(--radius-md);
   display: flex;
   justify-content: space-between;
   padding: 8px 12px;
@@ -277,9 +280,9 @@
 
 /* Explicit confirmation shown under a search result before a consequential action. */
 .confirmPanel {
-  background: var(--surface-low);
-  border-left: 3px solid var(--ink);
-  border-radius: 6px;
+  background: var(--soft);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
   display: grid;
   gap: var(--space-2);
   margin-top: 6px;
@@ -330,7 +333,7 @@
 }
 
 .checkboxGroup .checkboxOption input {
-  accent-color: var(--purple);
+  accent-color: var(--accent);
   flex: 0 0 auto;
   height: auto;
   margin: 2px 0 0;
@@ -339,6 +342,6 @@
 }
 
 .checkboxGroup .checkboxOption:has(input:disabled) {
-  color: var(--outline);
+  color: var(--muted);
   cursor: default;
 }
